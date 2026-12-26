@@ -68,6 +68,7 @@ All paths below start with `/api`. Send JSON for POST, PUT and PATCH, including 
 | GET /art/{key} | Embedded image by content key |
 | GET or HEAD /stream/{id} | Original audio. Single byte ranges return 206 or 416 |
 | GET /stream/{id}?format=mp3&start=12.5 | Converted stream starting at 12.5 seconds. Add eq=1 to apply the stored curve on the server for clients without local EQ |
+| GET /stream/{id}?part=0&rate=48000&format=wav | Bounded audio for scheduled playback. Supports wav or mp3, 44100 or 48000 Hz, and a zero-based 16-second part number |
 | GET or POST /scan | Read status or enqueue a full refresh |
 | WS /events | Scan snapshots with scanning, revision, errors, unavailable, changed, manual and analysis (total, done, failed, revision). Done includes failures. A new analysis revision signals fresh results |
 | PUT or DELETE /likes/{id} | Like or unlike a track |
@@ -86,3 +87,9 @@ const tracks = await fetch('/api/tracks').then(response => response.json())
 const events = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/events')
 events.onmessage = event => console.log(JSON.parse(event.data))
 ```
+
+## Scheduled audio
+
+The optional `part` query requests independently decodable, stereo FFmpeg windows. They share the three encoder slots with MP3 streams. Each job writes a temporary file outside the music mount, finalizes its WAV or MP3 timing headers, reads the bounded result and removes the file. The first request skips input seeking to preserve AAC priming. Later windows include a second of preroll and up to 250 ms beyond their nominal end.
+
+Header counts are sample frames at the requested rate. `X-Yam-Frames` gives the audible count before cutting out the margins. `X-Yam-Lead` is the preroll. Play at most `X-Yam-Window` frames after it. A remaining count at or below that limit identifies the last window. MP3 decoders that expose encoder padding can use `X-Yam-Coded-Frames` and `X-Yam-Skip` to align the decoded signal. Direct range streaming and continuous MP3 conversion omit the part parameter.

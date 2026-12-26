@@ -1,6 +1,7 @@
 import asyncio
 import shutil
 import subprocess
+import tempfile
 import wave
 from pathlib import Path
 
@@ -194,6 +195,10 @@ async def test_transcode_and_formats(server):
     assert lib.reconcile(False) == (5, 0)
     data = await (await c.get("/api/tracks")).json()
     for t in data[:-1]:
+        window = await c.get(f"/api/stream/{t['id']}?part=0&rate=48000")
+        assert window.status == 200 and window.content_type == "audio/wav"
+        assert 47_000 <= int(window.headers["X-Yam-Frames"]) <= 52_000
+        await window.read()
         assert (t["artist"], t["title"], t["track_number"], t["year"]) == (
             "Sunset",
             "Cloud",
@@ -421,3 +426,68 @@ async def test_device_signout_and_password_change(server):
     await c.post("/api/logout", json={})
     assert (await c.post("/api/login", json=ADMIN)).status == 401
     assert (await c.post("/api/login", json=new)).status == 200
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
+async def test_transition_windows(server):
+    import io
+
+    import numpy as np
+
+    from apps.server.main import WINDOW
+
+    c = server
+    url = "/api/stream/1?part="
+    assert (await c.get(url + "0")).status == 401
+    await c.post("/api/setup", json=ADMIN)
+    for invalid in ("-1", "abc", "0&format=raw", "0&rate=999999"):
+        assert (await c.get(url + invalid)).status == 400
+    target = next(c.app[LIB].roots[0].rglob("*.wav"))
+    rate = 44100
+    frames = WINDOW * rate + 7633
+    # A non-periodic signal exposes a single duplicated or missing sample.
+    signal = np.random.default_rng(42).integers(-8000, 8000, (frames, 2), dtype="<i2")
+    with wave.open(str(target), "wb") as file:
+        file.setparams((2, 2, rate, 0, "NONE", "NONE"))
+        file.writeframes(signal.tobytes())
+    for fmt in ("wav", "mp3"):
+        pieces = []
+        total = 0
+        for part in (0, 1):
+            res = await c.get(f"{url}{part}&rate={rate}&format={fmt}")
+            assert res.status == 200
+            body = io.BytesIO(await res.read())
+            lead = int(res.headers["X-Yam-Lead"])
+            size = int(res.headers["X-Yam-Window"])
+            decoded = int(res.headers["X-Yam-Frames"])
+            take = min(size, decoded - lead)
+            total += take
+            assert lead == part * rate and size == WINDOW * rate
+            if fmt == "wav":
+                with wave.open(body, "rb") as f:
+                    assert f.getnframes() == decoded
+                    f.setpos(lead)
+                    pieces.append(f.readframes(take))
+            else:
+                # Decode a seekable file independently of the server parser.
+                with tempfile.NamedTemporaryFile(suffix=".mp3") as tmp:
+                    tmp.write(body.getvalue())
+                    tmp.flush()
+                    pcm = subprocess.check_output(
+                        [
+                            "ffmpeg",
+                            "-v",
+                            "error",
+                            "-i",
+                            tmp.name,
+                            "-f",
+                            "s16le",
+                            "pipe:1",
+                        ]
+                    )
+                    assert len(pcm) == decoded * 4
+        assert total == frames
+        if fmt == "wav":
+            assert b"".join(pieces) == signal.tobytes()
+    assert (await c.get(url + "3")).status == 416
+    assert (await c.get("/api/stream/1", headers={"Range": "bytes=0-3"})).status == 206

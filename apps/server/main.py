@@ -9,7 +9,9 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import time
+import wave
 from contextlib import closing
 from pathlib import Path
 
@@ -694,6 +696,125 @@ async def transcode(request, path):
     return response
 
 
+# Decodable, bounded windows for Web Audio. Keep the range and streaming
+# endpoints unchanged for normal playback. One second of preroll lets the
+# resampler and compressed codecs settle before each interior cut.
+WINDOW = 16
+
+
+def mp3_timing(data):
+    """Count audible samples in our FFmpeg stereo MPEG-1 CBR output only.
+
+    The Info frame includes the encoder delay and end padding packed into two
+    12-bit fields. Duration estimates from file size count both as music.
+    """
+    info = data[36:180]  # 4-byte MPEG header + 32 bytes of stereo side info
+    require(
+        len(info) == 144 and info[:8] == b"Info\x00\x00\x00\x0f",
+        "Missing MP3 timing information",
+        422,
+    )
+    count = int.from_bytes(info[8:12])
+    trim = int.from_bytes(info[141:144])
+    coded = count * 1152
+    delay = trim >> 12
+    # MPEG-1 Layer III synthesis adds another 529 samples at the decoder.
+    return coded - delay - (trim & 4095), coded, delay + 529
+
+
+async def audio_window(request, path):
+    part = int(request.query["part"])
+    rate = int(request.query.get("rate", "48000"))
+    fmt = request.query.get("format", "wav")
+    require(0 <= part <= 625000 and rate in (44100, 48000) and fmt in ("mp3", "wav"))
+    mp3 = fmt == "mp3"
+    lead = 1 if part else 0
+    slots = request.app[ENCODERS]
+    require(not slots.locked(), "Encoders busy", 503)
+    async with slots:
+        # A seekable output lets FFmpeg finalize the WAV length or MP3 Xing
+        # delay/padding tags. Never create output alongside the source file.
+        with tempfile.TemporaryDirectory(prefix="yam-window-") as folder:
+            target = Path(folder) / ("audio." + fmt)
+            codec = (
+                [
+                    "-c:a",
+                    "libmp3lame",
+                    "-b:a",
+                    "192k",
+                    "-id3v2_version",
+                    "0",
+                    "-write_xing",
+                    "1",
+                ]
+                if mp3
+                else ["-c:a", "pcm_s16le"]
+            )
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    # Avoid input -ss 0, which can discard the first AAC
+                    # packet. Seek early, then align timestamps after decode.
+                    *(["-ss", str(part * WINDOW - lead - 1)] if part else []),
+                    "-i",
+                    str(path),
+                    *(["-ss", "1"] if part else []),
+                    "-af",
+                    f"aresample={rate}:first_pts=0",
+                    "-map",
+                    "0:a:0",
+                    "-map_metadata",
+                    "-1",
+                    "-vn",
+                    "-t",
+                    str(lead + WINDOW + 0.25),
+                    "-ar",
+                    str(rate),
+                    "-ac",
+                    "2",
+                    *codec,
+                    str(target),
+                )
+            except FileNotFoundError:
+                raise Problem("FFmpeg unavailable", 503)
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=20)
+            except TimeoutError:
+                raise Problem("Audio conversion timed out", 504)
+            finally:
+                if proc.returncode is None:
+                    proc.kill()
+                    await proc.wait()
+            require(proc.returncode == 0, "Cannot decode this track", 422)
+            data = await asyncio.to_thread(target.read_bytes)
+            try:
+                if mp3:
+                    frames, coded, skip = mp3_timing(data)
+                else:
+                    with wave.open(str(target), "rb") as wav:
+                        frames = coded = wav.getnframes()
+                        skip = 0
+            except (wave.Error, EOFError):
+                raise Problem("No audio in this window", 416)
+    require(frames > lead * rate, "No audio in this window", 416)
+    return web.Response(
+        body=data,
+        content_type="audio/mpeg" if mp3 else "audio/wav",
+        headers={
+            "X-Yam-Frames": str(frames),
+            "X-Yam-Coded-Frames": str(coded),
+            "X-Yam-Skip": str(skip),
+            "X-Yam-Lead": str(lead * rate),
+            "X-Yam-Window": str(WINDOW * rate),
+        },
+    )
+
+
 @routes.get("/api/stream/{id}")
 async def stream(request):
     row = (
@@ -714,6 +835,8 @@ async def stream(request):
         "File unavailable",
         404,
     )
+    if "part" in request.query:
+        return await audio_window(request, path)
     if request.query.get("format") == "mp3":
         return await transcode(request, path)
     types = {

@@ -1,0 +1,12 @@
+**
+!requirements.txt
+!apps/
+!apps/web/
+!apps/web/*
+!apps/server/
+!apps/server/*.py
+!apps/server/*.sql
+!packages/
+!packages/library_scanner/
+!packages/library_scanner/*.py
+**/__pycache__/

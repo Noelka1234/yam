@@ -1,0 +1,725 @@
+import { icon } from './icons.js'
+import { landscape } from './art.js'
+import { clock, createPlayer } from './player.js'
+
+const $ = (selector) => document.querySelector(selector)
+const all = (selector) => [...document.querySelectorAll(selector)]
+const root = $('#root'),
+  dialog = $('dialog'),
+  menu = $('#menu')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const esc = (value) =>
+  String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Local Music</div>'
+const btn = (action, symbol, label, attr = '') =>
+  `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
+const tracks = new Map()
+let me,
+  player,
+  page = 'home',
+  selected,
+  rows = [],
+  albums = [],
+  artistNames = [],
+  limit = 80
+let stopArt, toastTimer, scanRevision, menuTrack, socket
+const lists = () => me.playlists.find((p) => p.id === selected)
+const icons = {
+  home: 'home',
+  songs: 'music',
+  albums: 'albums',
+  artists: 'user',
+  likes: 'heart',
+  history: 'time',
+  queue: 'queue',
+  settings: 'user',
+}
+const labels = {
+  home: 'Home',
+  songs: 'Songs',
+  albums: 'Albums',
+  artists: 'Artists',
+  likes: 'Liked songs',
+  history: 'Recently played',
+  queue: 'Play queue',
+  settings: 'Profiles & settings',
+}
+
+async function api(path, method = 'GET', body = {}) {
+  const options = { method }
+  if (method !== 'GET') {
+    options.headers = { 'Content-Type': 'application/json' }
+    options.body = JSON.stringify(body)
+    options.keepalive = options.body.length < 50000
+  }
+  const response = await fetch('/api/' + path, options)
+  if (response.status === 401 && me) location.reload()
+  const data = await response.json().catch(() => ({ error: 'Server error' }))
+  if (!response.ok) throw Error(data.error || 'Request failed')
+  return data
+}
+function notify(text, ok = false) {
+  const el = $('#toast')
+  el.innerHTML = (ok ? icon('check') : '') + esc(text)
+  el.classList.add('open')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('open'), 2900)
+}
+function burst(target, heart = false) {
+  if (reduced.matches || !target) return
+  const { left, top, width, height } = target.getBoundingClientRect()
+  for (let i = 0; i < (heart ? 10 : 48); i++) {
+    const p = document.createElement('i'),
+      angle = Math.random() * Math.PI * 2
+    const radius = heart ? 25 : 60 + Math.random() * 180
+    p.className = heart ? 'spark' : 'confetti'
+    p.style.cssText = `top:${top + height / 2}px;left:${left + width / 2}px;background:${['var(--accent)', '#ffcc7b', '#db94fd', '#ff7089'][i % 4]}`
+    document.body.append(p)
+    p.animate(
+      [
+        { transform: 'scale(.4)' },
+        { opacity: 1, offset: 0.35 },
+        {
+          transform: `translate(${Math.cos(angle) * radius}px,${Math.sin(angle) * radius + (heart ? 0 : 55)}px) rotate(370deg)`,
+          opacity: 0,
+        },
+      ],
+      { duration: heart ? 420 : 1060, easing: 'ease-out' },
+    ).onfinish = () => p.remove()
+  }
+}
+function fail(form, message) {
+  form.querySelector('.error').textContent = message
+  form.classList.remove('shake')
+  void form.offsetWidth
+  form.classList.add('shake')
+}
+const credentials = (
+  setup,
+) => `<label>Username<span class="field">${icon('user')}<input name="name" autocomplete="username" required maxlength="60" placeholder="Your name"></span></label>
+  <label>Password<span class="field">${icon('lock')}<input name="password" type="password" required minlength="8" maxlength="256" placeholder="${setup ? 'At least 8 characters' : 'Your password'}" autocomplete="${setup ? 'new' : 'current'}-password"></span></label>`
+function signIn({ setup, keyRequired }) {
+  root.innerHTML = `<main class="welcome">
+    <section class="poster"><canvas></canvas>${brand}<div class="tagline">Your music,<br>on your terms<span>.</span></div></section>
+    <section class="entry"><form id="auth">
+      <small><i class="dot"></i> ${setup ? 'SERVER SETUP' : 'SERVER ONLINE'}</small>
+      <h1>${setup ? 'Create your profile' : 'Welcome back'}</h1>
+      <p>${setup ? 'Your first profile manages this server and its listeners.' : 'Sign in to your music library.'}</p>
+      ${credentials(setup)}
+      ${keyRequired ? '<label>Setup key<input name="key" type="password" required></label>' : ''}
+      <div class="error" role="alert"></div>
+      <button class="primary">${setup ? 'Create profile' : 'Sign in'} ${icon('arrow')}</button>
+      <button type="button" class="address" data-act="server">${icon('server', 17)} ${esc(location.host)} ${icon('down', 15)}</button>
+    </form></section></main>`
+  stopArt = landscape($('canvas'))
+  $('#auth').onsubmit = async (e) => {
+    e.preventDefault()
+    const form = e.target
+    form.querySelector('.primary').disabled = true
+    try {
+      await api(setup ? 'setup' : 'login', 'POST', Object.fromEntries(new FormData(form)))
+      await boot()
+      notify('Connected to your server', true)
+    } catch (error) {
+      fail(form, error.message)
+      form.querySelector('.primary').disabled = false
+    }
+  }
+}
+function modal(title, fields, submit, handler) {
+  dialog.innerHTML = `<form><div class="heading"><h2>${esc(title)}</h2>${btn('dismiss', 'close', 'Close', 'type="button"')}</div>
+    ${fields}<div class="error" role="alert"></div><button class="primary">${esc(submit)}</button></form>`
+  dialog.showModal()
+  dialog.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault()
+    e.submitter.disabled = true
+    try {
+      await handler(Object.fromEntries(new FormData(e.target)))
+      dialog.close()
+    } catch (error) {
+      fail(e.target, error.message)
+    } finally {
+      e.submitter.disabled = false
+    }
+  }
+}
+function changeServer() {
+  modal(
+    'Connect to server',
+    `<label>Server URL or IP<input name="url" required value="${esc(location.origin)}" placeholder="192.168.1.20:8080"></label>
+    <p>Opens the server in this window. Sign in there to access its library.</p>`,
+    'Open server',
+    ({ url }) => {
+      if (!/^[a-z]+:\/\//i.test(url)) url = 'http://' + url
+      const next = new URL(url)
+      if (
+        !['http:', 'https:'].includes(next.protocol) ||
+        next.username ||
+        next.password ||
+        next.pathname !== '/' ||
+        next.search ||
+        next.hash
+      )
+        throw Error('Enter a server origin with an optional port')
+      location.assign(next.origin)
+    },
+  )
+}
+function avatars() {
+  const names = [me.name, ...me.profiles.filter((n) => n !== me.name)]
+  return `<button class="avatars" data-act="settings" aria-label="Profiles and settings" title="Profiles and settings">${names
+    .slice(0, 4)
+    .map((n) => `<span title="${esc(n)}">${esc(n[0].toUpperCase())}</span>`)
+    .join('')}${icon('down', 16)}</button>`
+}
+function navigation() {
+  $('#nav').innerHTML =
+    ['home', 'songs', 'albums', 'artists', 'likes', 'history']
+      .map((key) => `<button data-act="${key}">${icon(icons[key])}${labels[key]}</button>`)
+      .join('') +
+    `<div class="heading"><small>PLAYLISTS</small>${btn('create', 'plus', 'New playlist')}</div>` +
+    me.playlists
+      .map(
+        (p) =>
+          `<button data-act="playlist" data-id="${p.id}">${icon('list')}<span>${esc(p.name)}</span></button>`,
+      )
+      .join('') +
+    (!me.playlists.length ? '<button data-act="create" class="subtle">Create a playlist</button>' : '')
+  $('#people').innerHTML = avatars()
+  markPage()
+}
+function markPage() {
+  all('#nav button').forEach((b) =>
+    b.classList.toggle(
+      'active',
+      b.dataset.act === page && (page !== 'playlist' || +b.dataset.id === selected),
+    ),
+  )
+}
+function shell() {
+  stopArt?.()
+  root.innerHTML = `<aside>${brand}${btn('sidebar', 'close', 'Close navigation', 'class="mobile"')}
+    <nav id="nav"></nav>
+    <button id="connection" data-act="settings"><i class="dot"></i><span>Server online</span></button></aside>
+    <button id="shade" data-act="sidebar" aria-label="Dismiss navigation"></button>
+    <main class="library">
+      <header>${btn('sidebar', 'bars', 'Navigation', 'class="mobile"')}
+        <div class="search">${icon('search')}<input id="query" type="text" placeholder="Search songs, artists, albums" aria-label="Search">
+        ${btn('clear', 'close', 'Clear search', 'hidden')}</div>
+        <div class="quick"><div class="blob"><i></i><i></i><i></i></div>
+        ${btn('quick', 'plus', 'Quick actions', 'aria-expanded="false"')}
+        ${btn('create', 'list', 'New playlist', 'tabindex="-1"')}
+        ${me.admin ? btn('scan', 'scan', 'Scan library', 'tabindex="-1"') : btn('likes', 'heart', 'Liked songs', 'tabindex="-1"')}</div>
+        <div id="people"></div>
+      </header>
+      <section id="content"><div class="grid">${'<div class="skeleton"></div>'.repeat(6)}</div></section>
+    </main>
+    <footer><div id="now"></div>
+      <div class="transport"><div class="controls">
+        ${btn('', 'shuffle', 'Shuffle', 'id="shuffle" aria-pressed="false"')}
+        ${btn('', 'prev', 'Previous', 'id="prev"')}${btn('', 'play', 'Play', 'id="toggle"')}
+        ${btn('', 'next', 'Next', 'id="next"')}${btn('', 'repeat', 'Repeat queue', 'id="repeat" aria-pressed="false"')}</div>
+        <div class="timeline"><span id="elapsed">0:00</span><input id="seek" aria-label="Seek" type="range" min="0" step=".1" value="0"><span id="duration">0:00</span></div>
+      </div>
+      <div class="tools">${btn('queue', 'queue', 'Play queue')}${btn('', 'volume', 'Mute', 'id="mute"')}
+        <input id="volume" aria-label="Volume" type="range" min="0" max="1" step=".01" value="1"></div>
+    </footer>
+    <label id="conversion" hidden><input type="checkbox" id="convert"><span class="box">${icon('check', 16)}</span>Stream as MP3 on this device</label>`
+  navigation()
+  const query = $('#query')
+  query.oninput = () => {
+    $('[data-act="clear"]').hidden = !query.value
+    go(query.value ? 'search' : 'home', null, false)
+  }
+}
+function cover(t) {
+  if (!t) return '<span class="cover blank">' + icon('disc', 32) + '</span>'
+  if (t.art && /\.(png|webp|gif|jpg)$/.test(t.art))
+    return `<img class="cover" loading="lazy" src="/api/art/${esc(t.art)}" alt="">`
+  let hash = 0
+  for (const char of t.album + t.album_artist) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return `<span class="cover abstract motif${hash % 4}" style="--h:${hash % 360};--rot:${hash % 120}deg"></span>`
+}
+const likeButton = (id) =>
+  btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
+function playerChanged() {
+  const t = player.current()
+  $('#now').innerHTML =
+    `${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${$('audio').paused ? 'Paused' : 'Now playing'}</small>
+    <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span></div>${t ? likeButton(t.id) : ''}`
+  const queue = $('.tools [data-act="queue"]')
+  queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
+  if (page === 'queue') render()
+  else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
+}
+function go(next, id = null, clear = true) {
+  if (clear) {
+    $('#query').value = ''
+    $('[data-act="clear"]').hidden = true
+  }
+  page = next
+  selected = id
+  limit = 80
+  document.body.classList.remove('open-nav')
+  markPage()
+  render()
+  window.scrollTo(0, 0)
+}
+function albumKey(t) {
+  return JSON.stringify([t.album_artist, t.album])
+}
+function cards(items) {
+  return `<div class="grid">${items
+    .map(
+      (t) => `<div class="card">
+    <button class="open-album" data-act="album" data-id="${t.id}"><div class="stack">${cover(t)}</div><b>${esc(t.album)}</b><span>${esc(t.album_artist)}</span></button>
+    ${btn('playAlbum', 'play', 'Play ' + t.album, `class="float-play" data-id="${t.id}"`)}</div>`,
+    )
+    .join('')}</div>`
+}
+function albumSongs(t) {
+  return [...tracks.values()]
+    .filter((v) => albumKey(v) === albumKey(t))
+    .sort(
+      (a, b) =>
+        a.disc_number - b.disc_number || a.track_number - b.track_number || a.title.localeCompare(b.title),
+    )
+}
+function song(t, i) {
+  const active = page === 'queue' ? player.index === i : player.current()?.id === t.id
+  return `<div class="row ${active ? 'current' : ''}" data-id="${t.id}">
+    <button class="song" data-act="play" data-index="${i}" aria-label="Play ${esc(t.title)}">
+      <span class="num">${i + 1}</span>${cover(t)}<span><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span></button>
+    <button class="album" data-act="album" data-id="${t.id}">${esc(t.album)}</button>
+    ${likeButton(t.id)}<time>${clock(t.duration)}</time>${btn('more', 'more', 'Song options', `data-id="${t.id}" data-index="${i}"`)}</div>`
+}
+function songList() {
+  return `<div class="songs">${rows.slice(0, limit).map(song).join('')}</div>` + more(rows.length)
+}
+const more = (n) => (n > limit ? '<button class="secondary" data-act="moreRows">Show more</button>' : '')
+const learn = (act, label) => `<button class="learn" data-act="${act}">${label}${icon('arrow', 16)}</button>`
+const heading = (title, action = '') => `<div class="heading"><h2>${esc(title)}</h2>${action}</div>`
+const counted = (n, word) => `<span class="pop">${n.toLocaleString()}</span> ${word}${n === 1 ? '' : 's'}`
+function settings() {
+  return `<h1>Profiles & settings</h1>
+    <article>${heading(me.name, avatars())}<p>${me.admin ? 'Administrator' : 'Listener'} · ${esc(location.host)}</p>
+    <div class="actions">${me.admin ? '<button class="primary" data-act="user">Add profile</button>' : ''}
+    <button class="secondary" data-act="logout">Sign out</button>${learn('server', 'Change server')}</div></article>
+    <article>${heading('Appearance')}<div class="actions">${['ember', 'lagoon', 'paper']
+      .map(
+        (theme) =>
+          `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
+      )
+      .join('')}</div></article>
+    <article>${heading('Playback')}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p></article>
+    <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
+    ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>`
+}
+function render() {
+  stopArt?.()
+  root.append($('#conversion'))
+  $('#conversion').hidden = true
+  const library = [...tracks.values()]
+  const fromIds = (ids) => ids.map((id) => tracks.get(id)).filter(Boolean)
+  const target = $('#content')
+  let html = '',
+    title = labels[page],
+    sub = '',
+    extra = ''
+  rows = library
+  if (page === 'settings') html = settings()
+  else if (page === 'home') {
+    const recent = fromIds([...new Set(me.history.map((h) => h.track))])
+    const full = library.length > 0
+    html = `<section class="banner"><canvas></canvas><div class="glow"></div><div class="hero-text">
+      <small>${icon('music', 16)} YOUR LIBRARY</small>
+      <h1>${full ? 'Library mix' : 'Welcome, ' + esc(me.name)}</h1>
+      <p>${full ? counted(library.length, 'song') + ' &nbsp;·&nbsp; ' + counted(albums.length, 'album') + ' &nbsp;·&nbsp; ' + counted(artistNames.length, 'artist') : 'Add music to your server to start listening.'}</p>
+      ${full ? '<button class="primary" data-act="mix">' + icon('shuffle', 18) + ' Shuffle all</button>' : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div></section>`
+    if (full) {
+      rows = (recent.length ? recent : library).slice(0, 8)
+      html +=
+        heading('Recently added', learn('albums', 'All albums')) +
+        cards(albums.slice(0, 6)) +
+        heading(
+          recent.length ? 'Recently played' : 'Songs',
+          learn(recent.length ? 'history' : 'songs', 'View all'),
+        ) +
+        songList()
+    } else
+      html +=
+        '<article><h2>Your library is empty</h2><p>Copy audio files into a mounted music folder. New songs appear automatically after the next scan.</p></article>'
+  } else if (page === 'albums') html = '<h1>Albums</h1>' + cards(albums.slice(0, limit)) + more(albums.length)
+  else if (page === 'artists')
+    html =
+      '<h1>Artists</h1><div class="grid">' +
+      artistNames
+        .slice(0, limit)
+        .map(
+          ([name, t]) =>
+            `<button class="card artist" data-act="artist" data-id="${t.id}">${cover(t)}<b>${esc(name)}</b></button>`,
+        )
+        .join('') +
+      '</div>' +
+      more(artistNames.length)
+  else {
+    if (page === 'likes') rows = fromIds(me.likes)
+    if (page === 'history') rows = fromIds(me.history.map((h) => h.track))
+    if (page === 'queue') rows = fromIds(player.queue)
+    if (page === 'playlist') {
+      const list = lists()
+      if (!list) return go('home')
+      title = list.name
+      rows = fromIds(list.tracks)
+      extra =
+        btn('rename', 'edit', 'Rename playlist') +
+        '<button class="subtle" data-act="delete">Delete playlist</button>'
+    }
+    if (page === 'album' || page === 'artist') {
+      const t = tracks.get(selected)
+      if (!t) return go('home')
+      if (page === 'album') {
+        title = t.album
+        sub = [t.album_artist, t.year, t.genre].filter(Boolean).join(' · ')
+        rows = albumSongs(t)
+      } else {
+        title = t.artist
+        rows = library.filter((v) => v.artist === title)
+      }
+    }
+    if (page === 'search') {
+      title = 'Search results'
+      const term = $('#query').value.trim().toLowerCase()
+      rows = library.filter((t) =>
+        [t.title, t.artist, t.album, t.album_artist, t.genre, t.year].join(' ').toLowerCase().includes(term),
+      )
+    }
+    html =
+      `<div class="collection">${page === 'album' ? cover(rows[0]) : ''}<div><h1>${esc(title)}</h1>
+      <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
+      <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
+      (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
+  }
+  target.innerHTML = html
+  if ($('#pref')) {
+    $('#pref').append($('#conversion'))
+    $('#conversion').hidden = false
+  }
+  if ($('canvas')) stopArt = landscape($('canvas'))
+}
+function options(trigger, id) {
+  menuTrack = id
+  const t = tracks.get(id)
+  const entry = (act, symbol, label) =>
+    `<button data-act="${act}" data-id="${id}" data-index="${trigger.dataset.index}">${icon(symbol, 17)}${label}</button>`
+  menu.innerHTML =
+    entry('enqueue', 'queue', 'Add to queue') +
+    entry('choose', 'list', 'Add to playlist') +
+    entry('artist', 'user', 'View artist') +
+    entry('album', 'disc', 'View album') +
+    (page === 'playlist' ? entry('remove', 'close', 'Remove from playlist') : '') +
+    (page === 'queue' ? entry('dequeue', 'close', 'Remove from queue') : '') +
+    `<p>${esc([t.format.toUpperCase(), t.year, t.genre].filter(Boolean).join(' · '))}</p>`
+  menu.hidden = false
+  const box = trigger.getBoundingClientRect()
+  const above = box.bottom + menu.offsetHeight > innerHeight
+  menu.style.top = Math.max(8, above ? box.top - menu.offsetHeight : box.bottom) + 'px'
+  menu.style.left = Math.max(8, box.right - menu.offsetWidth) + 'px'
+  menu.style.transformOrigin = above ? 'bottom right' : 'top right'
+  menu.querySelector('button').focus({ preventScroll: true })
+}
+async function refreshProfile() {
+  me = await api('me')
+  navigation()
+}
+function playlistForm(id, rename = false) {
+  modal(
+    rename ? 'Rename playlist' : 'New playlist',
+    `<label>Playlist name<input name="name" autofocus required maxlength="60" value="${rename ? esc(lists().name) : ''}" placeholder="Road trip"></label>`,
+    rename ? 'Save' : 'Create playlist',
+    async (body) => {
+      const result = await api(rename ? 'playlists/' + selected : 'playlists', rename ? 'PUT' : 'POST', body)
+      if (id) await api('playlists/' + result.id + '/tracks/' + id, 'PUT')
+      await refreshProfile()
+      go('playlist', rename ? selected : result.id)
+      notify(rename ? 'Playlist saved' : 'Playlist created', true)
+      if (!rename) burst($('.collection h1'))
+    },
+  )
+}
+function chooseList() {
+  if (!me.playlists.length) return playlistForm(menuTrack)
+  dialog.innerHTML =
+    heading('Add to playlist', btn('dismiss', 'close', 'Close')) +
+    me.playlists
+      .map(
+        (p) =>
+          `<button class="choice" data-act="add" data-id="${p.id}">${icon(p.tracks.includes(menuTrack) ? 'check' : 'list')}${esc(p.name)}</button>`,
+      )
+      .join('') +
+    '<button data-act="newWithSong" class="secondary">New playlist</button>'
+  dialog.showModal()
+}
+async function like(id, element) {
+  const liked = me.likes.includes(id)
+  await api('likes/' + id, liked ? 'DELETE' : 'PUT')
+  me.likes = liked ? me.likes.filter((n) => n !== id) : [id, ...me.likes]
+  all(`[data-act="like"][data-id="${id}"]`).forEach((b) => b.setAttribute('aria-pressed', !liked))
+  if (!liked) burst(element, true)
+  if (page === 'likes') render()
+}
+function quick(open) {
+  const group = $('.quick')
+  if (!group) return
+  group.classList.toggle('expanded', open)
+  group.querySelector('button').setAttribute('aria-expanded', open)
+  group.querySelectorAll('button:not(:first-of-type)').forEach((b) => (b.tabIndex = open ? 0 : -1))
+}
+async function action(b) {
+  const { act, theme } = b.dataset,
+    id = Number(b.dataset.id),
+    at = Number(b.dataset.index)
+  if (act !== 'quick') quick(false)
+  if (Object.hasOwn(labels, act) || ['playlist', 'artist', 'album'].includes(act)) return go(act, id)
+  switch (act) {
+    case 'sidebar':
+      document.body.classList.toggle('open-nav')
+      break
+    case 'server':
+      changeServer()
+      break
+    case 'dismiss':
+      dialog.close()
+      break
+    case 'more':
+      options(b, id)
+      break
+    case 'moreRows':
+      limit += 80
+      render()
+      break
+    case 'quick':
+      quick(!$('.expanded'))
+      break
+    case 'clear': {
+      const field = $('#query')
+      if (!reduced.matches)
+        await field.animate(
+          [{ opacity: 1 }, { opacity: 0, filter: 'blur(6px)', transform: 'translateX(-8px)' }],
+          190,
+        ).finished
+      go('home')
+      field.focus()
+      break
+    }
+    case 'play':
+      player.start(
+        rows.map((t) => t.id),
+        at,
+      )
+      break
+    case 'playAlbum':
+      player.start(albumSongs(tracks.get(id)).map((t) => t.id))
+      break
+    case 'mix': {
+      const ids = [...tracks.keys()]
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[ids[i], ids[j]] = [ids[j], ids[i]]
+      }
+      player.start(ids)
+      break
+    }
+    case 'like':
+      await like(id, b)
+      break
+    case 'enqueue':
+      player.add(id)
+      break
+    case 'dequeue':
+      player.remove(at)
+      break
+    case 'choose':
+      chooseList()
+      break
+    case 'create':
+      playlistForm()
+      break
+    case 'rename':
+      playlistForm(null, true)
+      break
+    case 'newWithSong':
+      dialog.close()
+      playlistForm(menuTrack)
+      break
+    case 'delete':
+      modal(
+        'Delete playlist?',
+        `<p>${esc(lists().name)} will be removed. Your music files will stay on the server.</p>`,
+        'Delete',
+        async () => {
+          await api('playlists/' + selected, 'DELETE')
+          await refreshProfile()
+          go('home')
+          notify('Playlist deleted', true)
+        },
+      )
+      break
+    case 'add':
+    case 'remove':
+      await api(
+        'playlists/' + (act === 'add' ? id : selected) + '/tracks/' + menuTrack,
+        act === 'add' ? 'PUT' : 'DELETE',
+      )
+      dialog.close()
+      await refreshProfile()
+      render()
+      notify(act === 'add' ? 'Added to playlist' : 'Removed from playlist', true)
+      break
+    case 'user':
+      modal('Add profile', credentials(true), 'Create profile', async (data) => {
+        await api('users', 'POST', data)
+        await refreshProfile()
+        render()
+        notify('Profile created', true)
+      })
+      break
+    case 'theme':
+      await api('me', 'PUT', { theme })
+      document.body.dataset.theme = me.theme = theme
+      all('.theme').forEach((button) => button.setAttribute('aria-pressed', button === b))
+      notify('Theme saved', true)
+      break
+    case 'scan':
+      await api('scan', 'POST')
+      notify('Scanning music folders…')
+      break
+    case 'logout':
+      $('audio').pause()
+      await player.save()
+      await api('logout', 'POST')
+      location.reload()
+  }
+}
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-act]')
+  menu.hidden = true
+  if (button) action(button).catch((err) => notify(err.message))
+  else if (!e.target.closest('.quick')) quick(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    menu.hidden = true
+    quick(false)
+    document.body.classList.remove('open-nav')
+  }
+  if (e.code === 'Space' && e.target === document.body && player && !dialog.open) {
+    e.preventDefault()
+    player.toggle()
+  }
+})
+document.addEventListener('pointermove', (e) => {
+  const card = e.target.closest('.card')
+  if (!card || reduced.matches || e.pointerType !== 'mouse') return
+  const box = card.getBoundingClientRect()
+  card.style.transform = `perspective(620px) rotateY(${12 * ((e.clientX - box.x) / box.width - 0.5)}deg) rotateX(${-12 * ((e.clientY - box.y) / box.height - 0.5)}deg)`
+})
+document.addEventListener('pointerout', (e) => {
+  const card = e.target.closest('.card')
+  if (card && !card.contains(e.relatedTarget)) card.style.transform = ''
+})
+window.addEventListener('scroll', () => (menu.hidden = true))
+async function catalogue() {
+  const data = await api('tracks')
+  tracks.clear()
+  const records = new Map(),
+    artists = new Map()
+  for (const t of data) {
+    tracks.set(t.id, t)
+    if (!records.has(albumKey(t))) records.set(albumKey(t), t)
+    artists.set(t.artist, t)
+  }
+  albums = [...records.values()]
+  artistNames = [...artists].sort(([a], [b]) => a.localeCompare(b))
+}
+document.addEventListener(
+  'error',
+  (event) => {
+    const img = event.target
+    if (img instanceof HTMLImageElement && img.matches('.cover') && !img.src.endsWith('/icon.svg'))
+      img.src = '/icon.svg'
+  },
+  true,
+)
+function listen() {
+  socket = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/events',
+  )
+  socket.onmessage = async (e) => {
+    const scan = JSON.parse(e.data)
+    const el = $('#connection span')
+    el.classList.toggle('shine', scan.scanning)
+    el.textContent = scan.scanning
+      ? 'Scanning…'
+      : scan.errors
+        ? scan.errors + ' scan errors'
+        : 'Server online'
+    if (scan.scanning) return
+    if (
+      scanRevision !== scan.revision &&
+      (scan.changed || scanRevision === undefined || scanRevision + 1 !== scan.revision)
+    ) {
+      try {
+        await Promise.all([catalogue(), refreshProfile()])
+        player.restore()
+        render()
+      } catch (error) {
+        notify(error.message)
+        return
+      }
+    }
+    if (scan.manual && scan.revision !== scanRevision) {
+      notify(scan.errors ? 'Scan completed with errors' : 'Scan complete', !scan.errors)
+    }
+    scanRevision = scan.revision
+  }
+  socket.onclose = () => {
+    $('#connection span').textContent = 'Reconnecting…'
+    scanRevision = undefined
+    setTimeout(listen, 3500)
+  }
+}
+async function boot() {
+  const status = await api('status')
+  if (!status.authenticated) return signIn(status)
+  me = await api('me')
+  document.body.dataset.theme = me.theme
+  shell()
+  scanRevision = (await api('scan')).revision
+  await catalogue()
+  player = createPlayer({
+    tracks,
+    state: me.playback,
+    api,
+    notify,
+    changed: playerChanged,
+    played: (id) => {
+      me.history.unshift({ track: id, played: Math.floor(Date.now() / 1000) })
+      me.history.length = Math.min(200, me.history.length)
+      api('history/' + id, 'POST').catch((e) => notify(e.message))
+    },
+  })
+  player.init()
+  render()
+  listen()
+}
+boot().catch((error) => {
+  root.innerHTML = `<article><h2>Cannot reach your library</h2><p>${esc(error.message)}</p><button class="primary" data-act="server">Change server</button></article>`
+})
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('/sw.js').catch(() => notify('Offline shell unavailable'))

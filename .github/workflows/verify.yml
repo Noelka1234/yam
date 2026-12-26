@@ -1,0 +1,31 @@
+name: Verify Local Music
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and start the single-container stack
+        run: |
+          mkdir music
+          BIND_ADDRESS=127.0.0.1 docker compose up --build --wait --wait-timeout 90
+          curl -fsS http://127.0.0.1:8080/api/status | grep '"setup": true'
+          curl -fsS http://127.0.0.1:8080/ | grep 'Local Music'
+          docker compose exec -T music ffmpeg -version
+          docker compose down
+      - name: Verify the API, scanner and PWA
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium --only-shell
+          python -m pytest -q
+          python -m tests.browser

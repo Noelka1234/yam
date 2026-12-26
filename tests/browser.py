@@ -1,0 +1,226 @@
+"""Run with python -m tests.browser after playwright install chromium."""
+
+import asyncio
+import os
+import tempfile
+import wave
+from pathlib import Path
+
+from aiohttp.test_utils import TestServer
+from playwright.sync_api import sync_playwright
+
+from apps.server.main import create_app
+
+
+def fixture(music):
+    for i, album in enumerate(
+        [
+            "Tide Pools",
+            "Sunset Radio",
+            "Outlines",
+            "Palm House",
+            "Midnight Drive",
+            "Soft Focus",
+        ]
+    ):
+        path = (
+            music
+            / [
+                "June Ellis",
+                "Glass Lake",
+                "The Relays",
+                "North",
+                "City Limit",
+                "Marin",
+            ][i]
+            / album
+        )
+        path.mkdir(parents=True)
+        for j, song in enumerate(["First Light", "Drifting", "Wildflowers"]):
+            with wave.open(str(path / f"{j + 1} - {song}.wav"), "wb") as file:
+                file.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+                file.writeframes(bytes(8000 * 2 * 45))
+
+
+def exercise(url, music):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        p = browser.new_page(viewport={"width": 1440, "height": 920})
+        p.set_default_timeout(4500)
+        errors = []
+        p.on("pageerror", lambda error: errors.append(str(error)))
+        p.on(
+            "response",
+            lambda r: (
+                errors.append((r.url, r.status))
+                if r.status >= 400
+                and not (r.url.endswith("/api/users") and r.status == 409)
+                else None
+            ),
+        )
+        p.add_init_script("""
+          window.effects = []
+          document.addEventListener('animationstart', e=>effects.push(e.animationName))
+          document.addEventListener('transitionstart', e=>effects.push(e.target.id+':'+e.propertyName))
+          const original = Element.prototype.animate
+          Element.prototype.animate = function(...args) {
+            effects.push('animate:'+this.id+':'+this.className)
+            return original.apply(this,args)
+          }
+        """)
+
+        def click(action):
+            p.locator(f'[data-act="{action}"]:visible').first.click()
+
+        def shot(name):
+            if os.getenv("SCREENSHOTS"):
+                p.wait_for_timeout(500)
+                p.screenshot(
+                    path=str(Path(os.environ["SCREENSHOTS"]) / (name + ".png"))
+                )
+
+        def fit():
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+        def animation(selector, name):
+            actual = p.eval_on_selector(
+                selector, "el=>getComputedStyle(el).animationName"
+            )
+            assert name in actual, (name, actual)
+
+        p.goto(url)
+        p.wait_for_selector("#auth")
+        shot("auth")
+        p.fill("#auth input[name=name]", "Alex")
+        p.fill("#auth input[name=password]", "temporary-password")
+        with p.expect_response("**/api/tracks") as result:
+            p.click("#auth .primary")
+        assert result.value.ok
+        p.wait_for_selector(".stack")
+        shot("home")
+        animation(".grid", "rise")
+        animation(".glow", "drift")
+        animation("sup", "pop")
+        p.locator(".card").first.hover(position={"x": 30, "y": 30})
+        assert p.locator(".card").first.evaluate(
+            "el=>el.style.transform.includes('rotateY')"
+        )
+        assert p.locator(".stack").first.evaluate(
+            "el=>getComputedStyle(el,'::before').transform!='none'"
+        )
+        p.locator(".learn").first.hover()
+        p.wait_for_timeout(300)
+        assert p.eval_on_selector(
+            ".learn",
+            "el=>getComputedStyle(el,'::after').transform.startsWith('matrix(1,')",
+        )
+        click("playAlbum")
+        p.wait_for_selector("sup:has-text('3')")
+        click("mix")
+        p.wait_for_selector("body.playing")
+        animation("#play-status", "sweep")
+        animation(".swap", "rise")
+        animation("#now .text-reveal", "rise")
+        p.click("#mute")
+        p.wait_for_selector("#mute[aria-label=Unmute]")
+        animation("#mute svg", "flip")
+        p.click("#mute")
+        click("like")
+        p.wait_for_selector("[data-act=like][aria-pressed=true]")
+        animation("[data-act=like][aria-pressed=true] svg", "pop")
+        click("more")
+        animation("#menu", "morph")
+        click("choose")
+        p.fill("dialog input", "Road trip")
+        p.click("dialog .primary")
+        p.wait_for_selector(".collection")
+        p.wait_for_selector(".confetti", state="attached")
+        p.wait_for_selector("#toast.open path")
+        shot("playlist")
+        click("quick")
+        p.wait_for_selector(".expanded")
+        assert p.eval_on_selector(
+            ".blob", "el=>getComputedStyle(el).filter.includes('goo')"
+        )
+        p.locator(".quick [data-act=scan]").click()
+        p.wait_for_selector("#toast:has-text('Scan complete')")
+        p.fill("#query", "glass")
+        assert p.locator(".row").count() == 3
+        click("clear")
+        p.wait_for_selector(".banner")
+        click("settings")
+        click("user")
+        p.fill("dialog input[name=name]", "Alex")
+        p.fill("dialog input[name=password]", "test-passphrase")
+        p.click("dialog .primary")
+        p.wait_for_selector(".shake")
+        p.fill("dialog input[name=name]", "Jamie")
+        p.click("dialog .primary")
+        p.wait_for_selector("#people .avatars span:nth-child(2)")
+        p.hover("#people .avatars")
+        p.wait_for_timeout(320)
+        assert p.eval_on_selector(
+            "#people .avatars span", "el=>getComputedStyle(el).transform!='none'"
+        )
+        p.click(".box")
+        assert p.is_checked("#convert")
+        p.wait_for_timeout(400)
+        assert p.eval_on_selector(
+            ".box path", "el=>getComputedStyle(el).strokeDashoffset=='0px'"
+        )
+        p.click(".box")
+        p.click("[data-theme=lagoon]")
+        p.wait_for_selector("body[data-theme=lagoon]")
+        p.locator("#nav [data-act=home]").click()
+        p.set_viewport_size({"width": 390, "height": 844})
+        shot("mobile")
+        fit()
+        effects = p.evaluate("window.effects")
+        for effect in [
+            "sweep",
+            "rise",
+            "drift",
+            "pop",
+            "shake",
+            "morph",
+            "flip",
+            "toast:opacity",
+            "animate:query:",
+            "animate::spark",
+            "animate::confetti",
+        ]:
+            assert effect in effects, (effect, effects)
+        p.emulate_media(reduced_motion="reduce")
+        animation(".grid", "none")
+        click("queue")
+        fit()
+        p.reload()
+        p.wait_for_selector("#now b")
+        assert p.locator("#now b").inner_text() != "Nothing playing"
+        assert p.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
+        for f in music.rglob("*.wav"):
+            f.unlink()
+        p.wait_for_selector("text=Your library is empty", timeout=7000)
+        shot("empty")
+        assert not errors, errors
+        browser.close()
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        music = root / "music"
+        fixture(music)
+        os.environ.update(
+            DATA_DIR=str(root / "data"),
+            MUSIC_DIRS=str(music),
+            SCAN_INTERVAL="2",
+            SETUP_KEY="",
+            SECURE_COOKIE="0",
+        )
+        async with TestServer(create_app()) as server:
+            await asyncio.to_thread(exercise, str(server.make_url("/")), music)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

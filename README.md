@@ -33,6 +33,16 @@ Yam uses FFmpeg and NumPy on your server to measure each track in the background
 
 Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
 
+### Gapless playback and crossfade
+
+Open **Profiles & settings → Playback → Between songs** in the web player. Yam remembers this choice for your profile in this browser.
+
+- **Direct streaming** is the default. Use it for original file playback and low server load.
+- **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
+- **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
+
+Both timed modes use local FFmpeg and Web Audio. They send stereo 16-bit PCM at 44.1 or 48 kHz, or 192 kbps MP3 when **Stream as MP3** is checked. The same browser EQ and volume control apply across the join. PCM uses more bandwidth than compressed files. If the server cannot prepare audio in time or the browser suspends playback, a gap is possible. Yam falls back to direct streaming when a window fails.
+
 ### Profiles and customization
 
 In **Profiles & settings** you can change your password or sign out other devices. Under **Appearance → Custom CSS & JavaScript**, try **Insert example**, then **Preview** before saving. Code is opt-in and stored per profile in this browser. Use only code you trust. Visit `/?safe=1` on your server to bypass it and reset both tabs.
@@ -77,7 +87,7 @@ The current mobile client is the responsive PWA. A native wrapper can start with
 
 MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
 
-Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. Seamless transitions between different files depend on the browser and codecs.
+Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Gapless playback and crossfade](#gapless-playback-and-crossfade).
 
 ## Development
 
@@ -93,6 +103,6 @@ python -m tests.browser
 MUSIC_DIRS=/path/to/music DATA_DIR=./data PORT=8080 python -m apps.server.main
 ```
 
-Tests use temporary WAV files with silence, tones and pulses alongside isolated accounts. Install FFmpeg for the decoder, transcoder and browser tests. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
+To run just the audio transition checks, use `python -m tests.transitions`. Tests use temporary WAV files with silence, tones and pulses alongside isolated accounts. Install FFmpeg for the decoder, transcoder and browser tests. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
 
 The repository uses the [MIT license](LICENSE). Third-party software, including Mutagen and FFmpeg, retains its own licenses.

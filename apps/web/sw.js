@@ -1,10 +1,11 @@
 // Only static UI resources belong in the offline cache.
-const cacheName = 'yam-shell-2'
+const cacheName = 'yam-shell-3'
 const shell = [
   '/',
   '/app.js',
   '/player.js',
   '/equalizer.js',
+  '/timeline.js',
   '/customize.js',
   '/art.js',
   '/icons.js',

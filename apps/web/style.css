@@ -1992,3 +1992,47 @@ dialog,
 }
 .shortcut-hint { margin-top: 16px; color: var(--dim); font-size: 13px; }
 kbd { font: inherit; border: 1px solid var(--line); padding: 1px 5px; border-radius: 3px; }
+
+.transitions {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.transitions select {
+  max-width: 100%;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font: inherit;
+  padding: 9px;
+}
+.transitions p,
+#fade-setting {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+#fade-setting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#fade-setting input {
+  min-width: 0;
+  height: 36px;
+}
+#fade-setting output {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (max-width: 480px) {
+  .transitions {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}

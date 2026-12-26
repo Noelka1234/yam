@@ -298,7 +298,7 @@ const likeButton = (id) =>
 function playerChanged() {
   const t = player.current()
   $('#now').innerHTML =
-    `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${$('audio').paused ? 'Paused' : 'Now playing'}</small>
+    `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${player.playing ? 'Now playing' : 'Paused'}</small>
     <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span><span id="custom-caption" hidden></span></div></button>${t ? likeButton(t.id) : ''}`
   const queue = $('.tools [data-act="queue"]')
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
@@ -425,7 +425,7 @@ function listening() {
     song.bpm && Math.round(song.bpm) + ' BPM',
     song.musical_key,
   ].filter(Boolean)
-  const next = tracks.get(player.queue[player.index + 1])
+  const next = player.nextTrack()
   return `<section class="listening">${cover(song)}<div>
     <small>NOW PLAYING / ${player.index + 1} OF ${player.queue.length}</small>
     <h1>${esc(song.title)}</h1>
@@ -453,7 +453,13 @@ function settings() {
           `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
       )
       .join('')}</div></article>
-    <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p><p class="shortcut-hint">Keyboard: <kbd>/</kbd> search · <kbd>Space</kbd> play/pause · <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> previous/next</p></article>
+    <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
+    <div class="transitions">
+      <label for="transition">Between songs</label>
+      <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option></select>
+      <label id="fade-setting" hidden>Overlap <input id="fade" type="range" min="1" max="10" step="1"><output for="fade"></output></label>
+      <p id="transition-note"></p>
+    </div><p class="shortcut-hint">Keyboard: <kbd>/</kbd> search · <kbd>Space</kbd> play/pause · <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> previous/next</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
     <p id="analysis">${esc(analysisText())}</p>
     ${unavailable ? `<p>${counted(unavailable, 'song')} unavailable. Check your music folders. Returning files recover their likes and playlist entries.</p>` : ''}
@@ -591,6 +597,7 @@ function render() {
   if ($('#pref')) {
     $('#pref').append($('#conversion'))
     $('#conversion').hidden = false
+    player.bindTransitions()
   }
   custom?.refresh()
 }
@@ -884,7 +891,7 @@ async function action(b) {
       notify('Scanning music folders…')
       break
     case 'logout':
-      $('audio').pause()
+      player.pause()
       await player.save()
       await api('logout', 'POST')
       location.reload()
@@ -1038,6 +1045,7 @@ async function boot() {
   player = createPlayer({
     tracks,
     state: me.playback,
+    profile: me.profileKey,
     revision: me.playbackRevision,
     eq: me.eq,
     api,
@@ -1078,7 +1086,7 @@ async function boot() {
             ].map((k) => [k, song[k]]),
           )
         : null
-      return { page, theme: me.theme, track, playing: !$('audio').paused }
+      return { page, theme: me.theme, track, playing: player.playing }
     },
     notify,
   )

@@ -1,0 +1,163 @@
+typedef Json = Map<String, dynamic>;
+
+List<int> ids(dynamic list) => List<int>.from(list as List? ?? const []);
+
+String clock(Duration value) {
+  final seconds = value.inSeconds.clamp(0, 99999999);
+  final s = (seconds % 60).toString().padLeft(2, '0');
+  return '${seconds ~/ 60}:$s';
+}
+
+Duration seconds(num value) => Duration(milliseconds: (value * 1000).round());
+
+class Song {
+  Song.fromJson(Json json)
+    : id = json['id'],
+      title = json['title'],
+      artist = json['artist'],
+      album = json['album'],
+      albumArtist = json['album_artist'] ?? json['artist'],
+      format = json['format'],
+      duration = seconds(json['duration']),
+      disc = json['disc_number'] ?? 0,
+      number = json['track_number'] ?? 0,
+      year = json['year']?.toString(),
+      genre = json['genre'],
+      art = json['art'],
+      bpm = (json['bpm'] as num?)?.round(),
+      key = json['musical_key'],
+      energy = (json['energy'] as num?)?.toDouble();
+
+  final int id, disc, number;
+  final Duration duration;
+  final String title, artist, album, albumArtist, format;
+  final String? genre, year, art, key;
+  final int? bpm;
+  final double? energy;
+
+  (String, String) get albumKey => (albumArtist, album);
+  late final String search = [
+    title,
+    artist,
+    album,
+    albumArtist,
+    genre,
+    year,
+  ].nonNulls.join(' ').toLowerCase();
+  String get details => [
+    format.toUpperCase(),
+    year,
+    genre,
+    if (bpm != null) '$bpm BPM',
+    key,
+    if (energy != null) '${(energy! * 100).round()}% energy',
+  ].nonNulls.join(' · ');
+
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'album_artist': albumArtist,
+    'genre': genre,
+    'year': year,
+    'art': art,
+    'format': format,
+    'duration': duration.inMilliseconds / 1000,
+    'track_number': number,
+    'disc_number': disc,
+    'bpm': bpm,
+    'musical_key': key,
+    'energy': energy,
+  };
+}
+
+class Mix {
+  Mix.fromJson(Json json) : title = json['title'], tracks = ids(json['tracks']);
+  final String title;
+  final List<int> tracks;
+}
+
+class Playlist {
+  Playlist.fromJson(Json json)
+    : id = json['id'],
+      name = json['name'],
+      tracks = ids(json['tracks']);
+  final int id;
+  String name;
+  List<int> tracks;
+}
+
+class CurveSettings {
+  CurveSettings(this.enabled, this.bands);
+  CurveSettings.fromJson(Json json)
+    : enabled = json['enabled'] ?? false,
+      bands = json['bands'] == null ? List.filled(10, 0) : ids(json['bands']);
+  final bool enabled;
+  final List<int> bands;
+  Json toJson() => {'enabled': enabled, 'bands': bands};
+}
+
+class Profile {
+  Profile.fromJson(Json json)
+    : key = json['profileKey'],
+      name = json['name'],
+      admin = json['admin'] == 1,
+      theme = json['theme'] ?? 'paper',
+      likes = ids(json['likes']).toSet(),
+      history = [
+        for (final entry in (json['history'] ?? [])) entry['track'] as int,
+      ],
+      lists = [
+        for (final entry in (json['playlists'] ?? [])) Playlist.fromJson(entry),
+      ],
+      eq = CurveSettings.fromJson(json['eq'] ?? {}),
+      resume = json['playback'] ?? {},
+      revision = json['playbackRevision'];
+
+  final String key, name;
+  final bool admin;
+  String theme;
+  CurveSettings eq;
+  final Set<int> likes;
+  final List<int> history;
+  final List<Playlist> lists;
+  final Json resume;
+  final String? revision;
+}
+
+class Catalogue {
+  Catalogue(Iterable<Song> items) {
+    for (final song in items) {
+      songs[song.id] = song;
+      albums.putIfAbsent(song.albumKey, () => []).add(song);
+      artists.putIfAbsent(song.artist, () => []).add(song);
+    }
+    for (final album in albums.values) {
+      album.sort((a, b) {
+        final disc = a.disc.compareTo(b.disc);
+        if (disc != 0) return disc;
+        return a.number.compareTo(b.number);
+      });
+    }
+  }
+
+  final songs = <int, Song>{};
+  final albums = <(String, String), List<Song>>{};
+  final artists = <String, List<Song>>{};
+
+  List<Song> resolve(Iterable<int> ids) =>
+      ids.map((id) => songs[id]).nonNulls.toList();
+  List<Song> find(String term) {
+    final parts = term.trim().toLowerCase().split(RegExp(r'\s+'));
+    return songs.values.where((s) => parts.every(s.search.contains)).toList();
+  }
+}
+
+class Failure implements Exception {
+  const Failure(this.message, [this.status]);
+  final String message;
+  final int? status;
+  @override
+  String toString() => message;
+}

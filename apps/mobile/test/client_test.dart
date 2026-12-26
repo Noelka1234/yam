@@ -1,0 +1,208 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yam/data/client.dart';
+import 'package:yam/data/device.dart';
+import 'package:yam/data/models.dart';
+import 'package:yam/playback/output.dart';
+import 'package:yam/playback/player.dart';
+import 'package:yam/playback/queue.dart';
+
+import 'helpers.dart';
+
+void main() {
+  test('private IPv4 and IPv6, hostnames, malformed addresses', () {
+    expect(
+      serverOrigin('192.168.0.202:8040').origin,
+      'http://192.168.0.202:8040',
+    );
+    expect(serverOrigin('[::1]:8080').origin, 'http://[::1]:8080');
+    expect(serverOrigin('yam.local').origin, 'http://yam.local');
+    expect(
+      serverOrigin('music.example.org:8443').origin,
+      'https://music.example.org:8443',
+    );
+    for (final value in [
+      'https://x@y.example',
+      'http://public.example',
+      'https://music.example/app',
+      'https://x#a',
+      'https://x?a',
+      'http://',
+      'file://x',
+      'http://172.32.0.2',
+      '127.0.0.1:80000',
+      'a b',
+    ]) {
+      expect(() => serverOrigin(value), throwsA(isA<Failure>()), reason: value);
+    }
+  });
+
+  test('HTTP redirects never receive session credentials', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final client = YamClient(
+      Uri.parse('http://127.0.0.1:${server.port}'),
+      session: 'local-test',
+    );
+    addTearDown(() async {
+      client.close();
+      await server.close(force: true);
+    });
+    int requests = 0;
+    server.listen((request) async {
+      requests++;
+      expect(request.uri.path, '/api/me');
+      expect(request.cookies.single.value, 'local-test');
+      await request.response.redirect(Uri.parse('/somewhere'));
+    });
+    await expectLater(client.profile(), throwsA(isA<Failure>()));
+    expect(requests, 1);
+  });
+
+  test('shuffle covers queue positions once, previous follows history and edits retain the active track', () {
+    final q = PlayOrder(random: Random(42));
+    q.replace([tone(0), tone(1), tone(2), tone(0)], 1);
+    q.setShuffle(true);
+    final visited = [q.index];
+    for (int i = 1; i < q.songs.length; i++) {
+      q.index = q.next(automatic: true)!;
+      visited.add(q.index);
+    }
+    expect(visited.toSet(), {0, 1, 2, 3});
+    expect(q.next(automatic: true), isNull);
+    expect(q.next(step: -1), visited[2]);
+    q.repeat = Repeat.one;
+    expect(q.next(automatic: true), q.index);
+    q.repeat = Repeat.all;
+    expect(q.next(automatic: true), 1);
+    final previous = q.songs[q.next(step: -1)!];
+    final active = q.current;
+    q.move(0, 3);
+    expect(q.current, same(active));
+    q.add(tone(5), next: true);
+    expect(q.songs[q.next()!].id, 5);
+    q.remove(q.next()!);
+    expect(q.songs[q.next(step: -1)!], same(previous));
+    q.repeat = Repeat.off;
+    expect(q.next(automatic: true), isNull);
+    expect(q.current, same(active));
+  });
+
+  const base = String.fromEnvironment('YAM_TEST_URL');
+  test(
+    'Yam account, API ranges, offline playback, playlists and mix feedback',
+    () async {
+      final uri = serverOrigin(base);
+      expect(uri.host, '127.0.0.1');
+      final api = YamClient(uri);
+      final temporary = await Directory.systemTemp.createTemp('yam-fixture');
+      final out = TestOutput();
+      final player = YamPlayer(out);
+      addTearDown(() async {
+        player.dispose();
+        out.dispose();
+        api.close();
+        await temporary.delete(recursive: true);
+      });
+      expect((await api.inspect())['setup'], isTrue);
+      await api.signIn(
+        name: 'Mobile',
+        password: 'isolated-password',
+        key: 'test-only-key',
+        setup: true,
+      );
+      final user = await api.profile();
+      final songs = await api.catalogue(size: 4);
+      expect(songs.songs.length, 18);
+      final picks = songs.songs.values.toList();
+      final first = picks.first;
+      final id = first.id;
+      final source = YamSource(
+        api,
+        id,
+        convert: false,
+        eq: false,
+        offset: Duration.zero,
+      );
+      final range = await source.request(0, 4);
+      expect(range.offset, 0);
+      expect(range.contentLength, 4);
+      expect(range.sourceLength, greaterThan(1000));
+      expect((await range.stream.toList()).expand((a) => a), [82, 73, 70, 70]);
+      await api.send('likes/$id', method: 'PUT');
+      final pid = (await api.send(
+        'playlists',
+        data: {'name': 'On the go'},
+      ))['id'];
+      await api.send('playlists/$pid/tracks/$id', method: 'PUT');
+      final saved = await api.profile();
+      expect(saved.likes, {id});
+      expect(saved.lists.single.tracks, [id]);
+      expect((await api.get('mixes'))['daily'], hasLength(3));
+      expect((await api.get('radio/$id'))['tracks'], isNot(contains(id)));
+      final files = DeviceFiles(temporary, user.key);
+      await files.download(api, first, convert: false, progress: (_) {});
+      final restored = DeviceFiles(temporary, user.key);
+      await restored.load();
+      expect(restored.saved[id]?.title, first.title);
+      final songFile = restored.audio(id)!;
+      expect(await songFile.length(), range.sourceLength);
+      player.attach(api, restored, user, songs);
+      await player.start(picks);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(player.playing, isTrue);
+      expect(out.source, isNot(isA<YamSource>()));
+      await player.skipToNext();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(out.source, isA<YamSource>());
+      await player.seek(const Duration(seconds: 11));
+      await player.save();
+      final resume = await api.profile();
+      expect(resume.history.length, 2);
+      expect(resume.resume['index'], 1);
+      expect(resume.resume['position'], 11);
+      out.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(player.current?.id, picks[2].id);
+      final eq = CurveSettings(true, [5, 4, 3, 2, 1, 0, 0, 0, 0, -1]);
+      await api.send('me', method: 'PUT', data: {'eq': eq.toJson()});
+      final converted = YamSource(
+        api,
+        id,
+        convert: true,
+        eq: true,
+        offset: const Duration(seconds: 1),
+      );
+      final audio = await converted.request();
+      expect(audio.rangeRequestsSupported, isFalse);
+      expect(audio.contentType, 'audio/mpeg');
+      expect((await audio.stream.first).take(3), [73, 68, 51]);
+      await player.detach();
+      player.attach(null, restored, user, Catalogue(restored.saved.values));
+      await player.start([first]);
+      expect(player.playing, isTrue);
+      expect(out.source, isNot(isA<YamSource>()));
+      await player.detach();
+      user.eq = eq;
+      player.attach(api, restored, user, songs);
+      await player.start([first]);
+      expect(out.source, isA<YamSource>());
+      out.failures.add(null);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(out.source, isNot(isA<YamSource>()));
+      expect(player.playing, isTrue);
+      await player.detach();
+      await restored.clear();
+      expect(await songFile.exists(), isFalse);
+      await api.send('logout');
+      await expectLater(
+        api.profile(),
+        throwsA(isA<Failure>().having((e) => e.status, 'status', 401)),
+      );
+    },
+    skip: base.isEmpty
+        ? 'Run python -m tests.mobile for server integration.'
+        : false,
+  );
+}

@@ -1,0 +1,446 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../playback/output.dart';
+import '../playback/player.dart';
+import 'client.dart';
+import 'device.dart';
+import 'models.dart';
+
+String describeFailure(Object error) => switch (error) {
+  Failure e => e.message,
+  FileSystemException _ => 'Check available space on this device.',
+  TimeoutException _ => 'Server timed out. Check the connection and retry.',
+  IOException _ => 'The server connection was interrupted.',
+  _ => 'Could not complete the request. Check the server and try again.',
+};
+
+class Library extends ChangeNotifier {
+  Library(this.device, this.player);
+
+  final DeviceStore device;
+  final YamPlayer player;
+  YamClient? api;
+  DeviceFiles? files;
+  Profile? profile;
+  Catalogue catalogue = Catalogue([]);
+  List<Mix> daily = [], personal = [], moods = [];
+  Map<int, double?> downloads = {};
+  final _pending = <Song>[];
+  String? error, previewTheme;
+  String server = '';
+  Json? status;
+  bool loading = true, offline = false, refreshing = false;
+  bool _exiting = false, _downloading = false;
+  int _epoch = 0;
+  Json? _session;
+  Json? scan;
+  Timer? _monitor;
+  String? _day;
+  void Function(String message)? message;
+
+  void show(String text) => message?.call(text);
+  List<Song> get saved => files?.saved.values.toList() ?? [];
+  bool has(Song song) => files?.saved.containsKey(song.id) ?? false;
+  bool get connected => profile != null;
+  Profile get user => profile!;
+  YamClient get online {
+    if (api == null || offline) {
+      throw const Failure('Reconnect to your server first.');
+    }
+    return api!;
+  }
+
+  Future<void> guard(Future<void> Function() perform) async {
+    try {
+      await perform();
+    } catch (e) {
+      show(describeFailure(e));
+    }
+  }
+
+  Future<void> initialize() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      server = await device.lastServer ?? '';
+      _session = await device.restore();
+      if (_session != null) await reconnect();
+    } catch (e) {
+      error = describeFailure(e);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> inspect(Uri uri) async {
+    error = null;
+    api?.close();
+    status = null;
+    api = YamClient(uri);
+    final info = await api!.inspect();
+    await device.rememberServer(uri);
+    status = info;
+    server = uri.origin;
+    notifyListeners();
+  }
+
+  void changeAddress() {
+    api?.close();
+    api = null;
+    error = null;
+    status = null;
+    notifyListeners();
+  }
+
+  Future<void> login(String name, String password, String key) async {
+    final client = online;
+    await client.signIn(
+      name: name,
+      password: password,
+      key: key,
+      setup: status!['setup'],
+    );
+    final listener = await client.profile();
+    await device.save(client, listener);
+    _session = await device.restore();
+    final onDevice = await device.files(listener.key);
+    await onDevice.load();
+    await _connect(client, listener, onDevice);
+  }
+
+  Future<void> reconnect() async {
+    final data = _session;
+    if (data == null || _exiting) return;
+    final id = _epoch;
+    final store = files ?? await device.files(data['key']);
+    if (files == null) await store.load();
+    final client = YamClient(
+      serverOrigin(data['origin']),
+      session: data['cookie'],
+      profileKey: data['key'],
+    );
+    try {
+      final listener = await client.profile();
+      if (id != _epoch) {
+        client.close();
+        return;
+      }
+      await _connect(client, listener, store);
+    } catch (e) {
+      client.close();
+      if (id != _epoch) return;
+      if (e is Failure && (e.status == 401 || e.status == 409)) {
+        await device.forget();
+        await store.clear();
+        _session = null;
+        if (connected) await logout(expired: true);
+        throw const Failure('Your session expired. Sign in again.');
+      }
+      if (connected) rethrow;
+      if (store.saved.isEmpty) rethrow;
+      files = store;
+      api = null;
+      offline = true;
+      profile = Profile.fromJson({
+        'name': data['name'],
+        'profileKey': data['key'],
+        'theme': data['theme'],
+      });
+      catalogue = Catalogue(store.saved.values);
+      player.attach(null, store, user, catalogue);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _connect(
+    YamClient client,
+    Profile listener,
+    DeviceFiles store,
+  ) async {
+    final id = _epoch;
+    final (library, results, check) = await (
+      client.catalogue(),
+      client.get('mixes'),
+      client.get('scan'),
+    ).wait;
+    if (id != _epoch) {
+      client.close();
+      return;
+    }
+    final restore = !connected;
+    api = client;
+    files = store;
+    offline = false;
+    profile = listener;
+    status = null;
+    error = null;
+    catalogue = library;
+    scan = check;
+    _setMixes(results);
+    client.expired = () {
+      if (_epoch == id && !_exiting) unawaited(logout(expired: true));
+    };
+    player.attach(client, store, listener, catalogue, restore: restore);
+    _monitor?.cancel();
+    _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
+    notifyListeners();
+  }
+
+  Future<void> _poll() async {
+    final client = api;
+    if (!connected || refreshing || client == null || _exiting) return;
+    try {
+      final next = await client.get('scan');
+      if (client != api) return;
+      final day = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+      final previous = scan;
+      scan = next;
+      if (next['scanning'] != true &&
+          (previous?['revision'] != next['revision'] &&
+                  (next['changed'] != 0 ||
+                      next['revision'] != previous?['revision'] + 1) ||
+              previous?['analysis']?['revision'] !=
+                  next['analysis']?['revision'] ||
+              day != _day)) {
+        await refresh();
+      } else {
+        notifyListeners();
+      }
+    } catch (_) {
+      /* A background poll must not interrupt playback. */
+    }
+  }
+
+  void _setMixes(Json json) {
+    List<Mix> read(String group) => [
+      for (final m in json[group] ?? [])
+        if ((m['tracks'] as List).isNotEmpty) Mix.fromJson(m),
+    ];
+    _day = json['day'];
+    daily = read('daily');
+    personal = read('mixes');
+    moods = read('moods');
+  }
+
+  Future<void> refresh({bool all = true}) async {
+    if (refreshing || !connected) return;
+    refreshing = true;
+    final id = _epoch;
+    notifyListeners();
+    try {
+      if (offline) return await reconnect();
+      final client = online;
+      final (latest, results, updated) = await (
+        client.profile(),
+        client.get('mixes'),
+        all ? client.catalogue() : Future.value(catalogue),
+      ).wait;
+      if (id != _epoch || api != client) return;
+      catalogue = updated;
+      _setMixes(results);
+      final eqChanged =
+          user.eq.enabled != latest.eq.enabled ||
+          !listEquals(user.eq.bands, latest.eq.bands);
+      profile = latest;
+      player.updateProfile(latest);
+      if (eqChanged) await player.applyEq();
+    } finally {
+      refreshing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<Song>> radio(Song song) async {
+    final mix = await online.get('radio/${song.id}');
+    final tracks = catalogue.resolve(ids(mix['tracks']));
+    if (tracks.isEmpty) {
+      throw const Failure('No matching songs in this library yet.');
+    }
+    return tracks;
+  }
+
+  Future<void> like(Song song) async {
+    final listener = user;
+    final id = song.id;
+    final liked = listener.likes.contains(id);
+    await online.send('likes/$id', method: liked ? 'DELETE' : 'PUT');
+    liked ? listener.likes.remove(id) : listener.likes.add(id);
+    notifyListeners();
+  }
+
+  void preview(String? value) {
+    previewTheme = value;
+    notifyListeners();
+  }
+
+  Future<void> setTheme(String theme) async {
+    final listener = user;
+    await online.send('me', method: 'PUT', data: {'theme': theme});
+    if (profile?.key != listener.key) return;
+    user.theme = theme;
+    preview(null);
+    if (_session != null) {
+      _session!['theme'] = theme;
+      await device.updateTheme(listener.key, theme);
+    }
+  }
+
+  Future<void> equalizer(CurveSettings eq) async {
+    await online.send('me', method: 'PUT', data: {'eq': eq.toJson()});
+    user.eq = eq;
+    notifyListeners();
+    await player.applyEq();
+  }
+
+  Future<Playlist> create(String name) async {
+    final result = await online.send('playlists', data: {'name': name.trim()});
+    final list = Playlist.fromJson({'id': result['id'], 'name': name.trim()});
+    user.lists.add(list);
+    notifyListeners();
+    return list;
+  }
+
+  Future<void> updateList(Playlist list, {String? name}) async {
+    await online.send(
+      'playlists/${list.id}',
+      method: name == null ? 'DELETE' : 'PUT',
+      data: {'name': ?name},
+    );
+    if (name == null) {
+      user.lists.removeWhere((p) => p.id == list.id);
+    } else {
+      list.name = name.trim();
+    }
+    notifyListeners();
+  }
+
+  Future<void> entry(Playlist list, Song song, {bool remove = false}) async {
+    await online.send(
+      'playlists/${list.id}/tracks/${song.id}',
+      method: remove ? 'DELETE' : 'PUT',
+    );
+    if (remove) {
+      list.tracks.remove(song.id);
+    } else if (!list.tracks.contains(song.id)) {
+      list.tracks.add(song.id);
+    }
+    notifyListeners();
+  }
+
+  void download(Iterable<Song> songs) {
+    if (offline) return;
+    for (final song in songs) {
+      if (has(song) || downloads.containsKey(song.id)) continue;
+      _pending.add(song);
+      downloads[song.id] = null;
+    }
+    notifyListeners();
+    if (!_downloading) unawaited(_drain());
+  }
+
+  void cancelPending() {
+    for (final song in _pending) {
+      downloads.remove(song.id);
+    }
+    _pending.clear();
+    notifyListeners();
+  }
+
+  Future<void> _drain() async {
+    _downloading = true;
+    final id = _epoch;
+    while (_pending.isNotEmpty && id == _epoch) {
+      final song = _pending.removeAt(0);
+      var last = DateTime(0);
+      try {
+        await files!.download(
+          online,
+          song,
+          convert: requiresMP3(song),
+          progress: (fraction) {
+            if (_epoch != id ||
+                DateTime.now().difference(last).inMilliseconds < 350) {
+              return;
+            }
+            last = DateTime.now();
+            downloads[song.id] = fraction;
+            notifyListeners();
+          },
+        );
+      } catch (e) {
+        if (id == _epoch) {
+          show('Could not download ${song.title}. ${describeFailure(e)}');
+          if (e is FileSystemException) cancelPending();
+        }
+      } finally {
+        if (id == _epoch) {
+          downloads.remove(song.id);
+          notifyListeners();
+        }
+      }
+    }
+    if (id == _epoch) _downloading = false;
+  }
+
+  Future<void> removeDownload(Song song) async {
+    await files!.remove(song.id);
+    if (offline) catalogue = Catalogue(saved);
+    notifyListeners();
+  }
+
+  Future<void> logout({bool expired = false}) async {
+    if (_exiting) return;
+    _exiting = true;
+    _monitor?.cancel();
+    _epoch++;
+    final old = api;
+    old?.expired = null;
+    if (!expired && old != null) {
+      try {
+        await player.save().timeout(const Duration(seconds: 3));
+        await old.send('logout').timeout(const Duration(seconds: 5));
+      } catch (_) {
+        show(
+          'Signed out here. Revoke this session from the web player when your server is available.',
+        );
+      }
+    }
+    old?.close();
+    await player.detach();
+    try {
+      await device.forget();
+      await files?.clear();
+    } finally {
+      _pending.clear();
+      downloads.clear();
+      _downloading = false;
+      _session = null;
+      api = null;
+      profile = null;
+      previewTheme = null;
+      status = null;
+      files = null;
+      offline = false;
+      scan = null;
+      catalogue = Catalogue([]);
+      daily = [];
+      personal = [];
+      moods = [];
+      error = expired ? 'Your session expired. Sign in again.' : null;
+      _exiting = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _monitor?.cancel();
+    api?.close();
+    super.dispose();
+  }
+}

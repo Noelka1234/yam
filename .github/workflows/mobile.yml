@@ -1,0 +1,83 @@
+name: Verify mobile clients
+on:
+  push:
+    paths: ['apps/mobile/**', 'tests/mobile.py', '.github/workflows/mobile.yml']
+  pull_request:
+    paths: ['apps/mobile/**', 'tests/mobile.py', '.github/workflows/mobile.yml']
+permissions:
+  contents: read
+env:
+  CI: true
+  FLUTTER_SUPPRESS_ANALYTICS: true
+jobs:
+  mobile:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Android
+            runner: ubuntu-latest
+          - target: iOS
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'Android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        if: matrix.target == 'Android'
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned Flutter SDK
+        run: |
+          git clone --branch 3.50.4 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Restore dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Test with local Yam server
+        if: matrix.target == 'Android'
+        run: |
+          flutter analyze --no-pub
+          cd ../..
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install -r requirements-dev.txt
+          python -m tests.mobile
+      - name: Build Android debug APK
+        if: matrix.target == 'Android'
+        run: flutter build apk --debug --target-platform android-arm64 --no-pub
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'Android'
+        with:
+          name: yam-android-arm64-debug
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and launch iOS simulator app
+        if: matrix.target == 'iOS'
+        run: |
+          flutter build ios --simulator --debug --no-pub
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$device" dev.noelka.yam
+          sleep 8
+          xcrun simctl io "$device" screenshot launch.png
+          xcrun simctl terminate "$device" dev.noelka.yam
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'iOS'
+        with:
+          name: yam-simulator
+          path: apps/mobile/launch.png
+          retention-days: 7

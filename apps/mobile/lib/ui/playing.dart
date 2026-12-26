@@ -1,0 +1,443 @@
+part of 'shell.dart';
+
+class _MiniPlayer extends StatelessWidget {
+  const _MiniPlayer({this.safe = true});
+  final bool safe;
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library;
+    final player = library.player;
+    return SafeArea(
+      top: false,
+      bottom: safe,
+      child: ListenableBuilder(
+        listenable: player,
+        builder: (context, _) {
+          final song = player.current;
+          if (song == null) return const SizedBox.shrink();
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Progress(player, compact: true),
+              ListTile(
+                onTap: () => context.open(const _NowPlaying()),
+                contentPadding: const EdgeInsets.only(left: 16, right: 6),
+                visualDensity: VisualDensity.compact,
+                title: Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+                subtitle: Text(
+                  player.problem == null
+                      ? song.artist
+                      : 'Playback failed · Tap to retry',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.note,
+                ),
+                leading: Cover(song, size: 44),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PlayButton(player),
+                    IconButton(
+                      tooltip: 'Next',
+                      onPressed: player.skipToNext,
+                      icon: const Icon(Icons.skip_next_rounded),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PlayButton extends StatelessWidget {
+  const _PlayButton(this.player, {this.large = false});
+  final YamPlayer player;
+  final bool large;
+  @override
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: player.playing ? 'Pause' : 'Play',
+      iconSize: large ? 38 : 30,
+      onPressed: () =>
+          context.library.guard(player.playing ? player.pause : player.play),
+      style: large
+          ? IconButton.styleFrom(
+              backgroundColor: context.colors.onSurface,
+              foregroundColor: context.colors.surface,
+              fixedSize: const Size(68, 68),
+            )
+          : null,
+      icon: Icon(
+        player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      ),
+    );
+    if (!player.busy) return button;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        button,
+        IgnorePointer(
+          child: SizedBox.square(
+            dimension: large ? 68 : 40,
+            child: const CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Progress extends StatefulWidget {
+  const _Progress(this.player, {super.key, this.compact = false});
+  final YamPlayer player;
+  final bool compact;
+  @override
+  State<_Progress> createState() => _ProgressState();
+}
+
+class _ProgressState extends State<_Progress> {
+  double? drag;
+  late final stream = widget.player.positions;
+  @override
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    final duration = player.current?.duration ?? Duration.zero;
+    return StreamBuilder<Duration>(
+      stream: stream,
+      builder: (context, snapshot) {
+        final max = math.max(1, duration.inMilliseconds).toDouble();
+        final value = (drag ?? player.position.inMilliseconds.toDouble()).clamp(
+          0.0,
+          max,
+        );
+        if (widget.compact) {
+          return LinearProgressIndicator(
+            value: value / max,
+            minHeight: 2,
+            backgroundColor: context.colors.outlineVariant,
+            color: context.colors.primary,
+            stopIndicatorColor: Colors.transparent,
+          );
+        }
+        return Column(
+          children: [
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: Slider(
+                value: value,
+                max: max,
+                semanticFormatterCallback: (n) =>
+                    clock(Duration(milliseconds: n.round())),
+                onChanged: (v) => setState(() => drag = v),
+                onChangeEnd: (v) {
+                  setState(() => drag = null);
+                  unawaited(
+                    context.library.guard(
+                      () => player.seek(Duration(milliseconds: v.round())),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  clock(Duration(milliseconds: value.round())),
+                  style: context.note,
+                ),
+                Text(clock(duration), style: context.note),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _NowPlaying extends StatelessWidget {
+  const _NowPlaying();
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library;
+    final player = library.player;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final song = player.current;
+        if (song == null) {
+          return const _Screen(
+            'Now playing',
+            Notice('The queue is empty', 'Choose a song in your library.'),
+            player: false,
+          );
+        }
+        final order = player.order;
+        final liked = library.user.likes.contains(song.id);
+        final repeat = order.repeat;
+        return Scaffold(
+          appBar: AppBar(
+            centerTitle: true,
+            leading: IconButton(
+              tooltip: 'Minimize',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 30),
+            ),
+            title: Text('NOW PLAYING', style: context.label),
+            actions: [
+              IconButton(
+                tooltip: 'Song options',
+                onPressed: () => _options(context, song),
+                icon: const Icon(Icons.more_horiz),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final wide =
+                    bounds.maxWidth > 680 && bounds.maxWidth > bounds.maxHeight;
+                final size = wide
+                    ? math.min(bounds.maxWidth * .4, bounds.maxHeight - 36)
+                    : math.min(
+                        458.0,
+                        math.min(
+                          bounds.maxWidth - 52,
+                          math.max(
+                            142.0,
+                            math.min(
+                              bounds.maxHeight - 347,
+                              bounds.maxHeight * .49,
+                            ),
+                          ),
+                        ),
+                      );
+                final artwork = Center(
+                  child: Cover(song, size: math.max(100, size)),
+                );
+                final controls = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.title,
+                                style: context.display(34),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                song.artist,
+                                style: context.note.copyWith(fontSize: 17),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!library.offline)
+                          IconButton(
+                            tooltip: liked ? 'Unlike' : 'Like song',
+                            iconSize: 28,
+                            onPressed: () =>
+                                library.guard(() => library.like(song)),
+                            color: liked ? context.colors.primary : null,
+                            icon: Icon(
+                              liked ? Icons.favorite : Icons.favorite_outline,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (player.problem != null)
+                      Text(
+                        player.problem!,
+                        style: TextStyle(color: context.colors.error),
+                      ),
+                    _Progress(player, key: ValueKey(song.id)),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          tooltip: 'Shuffle',
+                          isSelected: order.shuffled,
+                          onPressed: player.shuffle,
+                          icon: Icon(
+                            Icons.shuffle,
+                            color: order.shuffled
+                                ? context.colors.primary
+                                : context.muted,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Previous',
+                          iconSize: 34,
+                          onPressed: player.skipToPrevious,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                        ),
+                        _PlayButton(player, large: true),
+                        IconButton(
+                          tooltip: 'Next',
+                          iconSize: 34,
+                          onPressed: player.skipToNext,
+                          icon: const Icon(Icons.skip_next_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Repeat ${repeat.name}',
+                          onPressed: player.repeat,
+                          isSelected: repeat != Repeat.off,
+                          icon: Icon(
+                            repeat == Repeat.one
+                                ? Icons.repeat_one
+                                : Icons.repeat,
+                            color: repeat != Repeat.off
+                                ? context.colors.primary
+                                : context.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    const Divider(),
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Equalizer',
+                          onPressed: library.offline
+                              ? null
+                              : () => context.open(const _Equalizer()),
+                          icon: Icon(
+                            Icons.tune,
+                            color: library.user.eq.enabled
+                                ? context.colors.primary
+                                : null,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            player.converted
+                                ? 'MP3 · 192 kbps'
+                                : library.has(song)
+                                ? 'Downloaded'
+                                : song.format.toUpperCase(),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            style: context.note,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Play queue',
+                          onPressed: () => context.open(const _QueuePage()),
+                          icon: const Icon(Icons.queue_music),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  child: Center(
+                    child: wide
+                        ? Row(
+                            children: [
+                              Expanded(child: artwork),
+                              const SizedBox(width: 32),
+                              Expanded(child: controls),
+                            ],
+                          )
+                        : ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Column(
+                              children: [
+                                artwork,
+                                const SizedBox(height: 26),
+                                controls,
+                              ],
+                            ),
+                          ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QueuePage extends StatelessWidget {
+  const _QueuePage();
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library, player = library.player;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final tracks = player.order.songs;
+        if (tracks.isEmpty) {
+          return const _Screen(
+            'Play queue',
+            Notice('The queue is empty', 'Choose a song from your library.'),
+          );
+        }
+        return _Screen(
+          'Play queue · ${tracks.length}',
+          ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            itemCount: tracks.length,
+            itemBuilder: (context, index) => KeyedSubtree(
+              key: ValueKey((index, tracks[index].id)),
+              child: _Track(tracks, index, queue: true),
+            ),
+            onReorderItem: player.move,
+          ),
+          player: false,
+          actions: [
+            TextButton(
+              onPressed: () async {
+                if (await _confirm(
+                  context,
+                  'Clear queue?',
+                  'This will stop playback.',
+                  'Clear',
+                )) {
+                  await player.clear();
+                  if (context.mounted) Navigator.pop(context);
+                }
+              },
+              child: const Text('Clear'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

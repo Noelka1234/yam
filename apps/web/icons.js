@@ -1,4 +1,5 @@
 const paths = {
+  eq: 'M5 3v9m0 4v5M3 12h4v4H3zM12 3v3m0 4v11M10 6h4v4h-4zM19 3v11m0 4v3M17 14h4v4h-4z',
   home: 'M3 10 12 3l9 7v10H15v-7H9v7H3z',
   music: 'M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
   albums: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

@@ -217,3 +217,86 @@ async def test_offline_root_and_symlink(server):
     old.symlink_to(next(backup.rglob("*.wav")))
     assert (await c.get("/api/stream/1")).status == 404
     assert lib.reconcile(False) == (1, 0)
+
+
+async def test_eq_and_listening_outcomes_are_private(server):
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    await c.post("/api/users", json=OTHER)
+    eq = {"enabled": True, "bands": [6, 4, 2, 1, 0, 0, 0, 0, 0, -1]}
+    assert (await c.put("/api/me", json={"eq": eq})).status == 200
+    for invalid in ([1], [13] * 10, [False] * 10):
+        assert (
+            await c.put("/api/me", json={"eq": {"enabled": True, "bands": invalid}})
+        ).status == 400
+    result = await (await c.post("/api/history/1", json={})).json()
+    url = f"/api/history/{result['play']}"
+    data = {"track": 1, "outcome": "finish"}
+    await c.post("/api/login", json=OTHER)
+    assert (await c.put(url, json=data)).status == 404
+    assert not (await (await c.get("/api/me")).json())["eq"]["enabled"]
+    assert (await (await c.get("/api/mixes")).json())["mixes"][0][
+        "title"
+    ] == "Library picks"
+    await c.post("/api/login", json=ADMIN)
+    assert (await c.put(url, json=data)).status == 200
+    assert (await c.put(url, json=data)).status == 404
+    assert (await (await c.get("/api/me")).json())["eq"] == eq
+
+
+async def test_daily_mixes_adapt_and_rotate(server):
+    from datetime import datetime, timedelta, timezone
+    from apps.server.mixes import daily_mixes
+    from apps.server.main import DB
+
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    db = c.app[DB]
+    path = c.app[LIB].data
+    today = datetime.now(timezone.utc)
+    with db:
+        for i in range(2, 61):
+            db.execute(
+                """INSERT INTO tracks(root,path,stamp,title,artist,album,album_artist,duration,format)
+                          VALUES ('root',?,'0',?,?,'Record','Various',180,'mp3')""",
+                (str(i), f"Song {i}", f"Artist {i % 8}"),
+            )
+    cold = daily_mixes(path, 1, today)
+    assert cold == daily_mixes(path, 1, today)
+    assert cold["mixes"] != daily_mixes(path, 1, today + timedelta(days=1))["mixes"]
+    with db:
+        db.executemany(
+            "INSERT INTO history(user,track,outcome) VALUES(1,?,?)",
+            [(5, "finish"), (6, "skip")] * 4,
+        )
+    warm = await (await c.get("/api/mixes")).json()
+    rotation, deep, radio = warm["mixes"]
+    assert rotation["tracks"][0] == 5
+    assert radio["title"] == "Artist 5 radio"
+    assert 5 not in deep["tracks"]
+    for mix in warm["mixes"]:
+        assert len(set(mix["tracks"])) == len(mix["tracks"]) == 25
+        assert 6 not in mix["tracks"]
+    await c.put("/api/likes/7", json={})
+    assert 7 in daily_mixes(path, 1, today)["mixes"][0]["tracks"]
+
+
+async def test_upgrade_preserves_profile_and_history(server):
+    from apps.server.main import DB
+
+    await server.post("/api/setup", json=ADMIN)
+    await server.post("/api/history/1", json={})
+    db = server.app[DB]
+    with db:
+        db.execute("ALTER TABLE history DROP COLUMN outcome")
+    upgraded = create_app()
+    try:
+        assert (
+            upgraded[DB].execute("SELECT name FROM users").fetchone()[0]
+            == ADMIN["name"]
+        )
+        assert tuple(
+            upgraded[DB].execute("SELECT track,outcome FROM history").fetchone()
+        ) == (1, None)
+    finally:
+        upgraded[DB].close()

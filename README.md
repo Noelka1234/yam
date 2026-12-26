@@ -1,4 +1,4 @@
-# Local Music
+# Yam
 
 Stream a music collection you control from a single self-hosted container. The Python server, SQLite catalogue, FFmpeg and installable web player run together. Playback, artwork, search, authentication and playlists work on your LAN without a cloud account or an external metadata service.
 
@@ -18,7 +18,24 @@ docker compose logs -f music
 
 Open [localhost on port 8080](http://localhost:8080) or enter the host's address, for example `http://192.168.1.20:8080`. Create the first profile with the setup key. This account can rescan and create other listeners under **Profiles & settings**. Without a setup key, the first person who reaches an unconfigured server can claim it. Finish setup on a trusted network.
 
-The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Library mix** to shuffle everything. The song menu adds items to playlists and the queue.
+The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Shuffle all** to shuffle everything. The song menu adds items to playlists and the queue.
+
+## Daily mixes and EQ
+
+Choose a numbered mix on Home, then select **Play mix** or **Track list**. New listeners start with selections from their own library. **On rotation** favors repeat listens and likes. **Deep cuts** brings back less familiar tracks from artists and genres you play. The third mix builds a radio queue around a favorite artist. The selections rotate at midnight UTC and adapt when you return to Home. Nothing leaves your server.
+
+Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
+
+### Upgrading an existing installation
+
+Run these commands in the original checkout. Keeping the same Compose project and directory preserves the named data volume, relative music path and local port settings.
+
+```sh
+git pull --ff-only
+docker compose up --build -d
+```
+
+The first start migrates the database automatically. Existing themes are preserved. Select **Paper** for the warm light palette. New profiles start with Paper.
 
 ### Configuration
 

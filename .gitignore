@@ -219,7 +219,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local Music runtime data and private CLI exports
+# Yam runtime data and private CLI exports
 /data/
 /music/
 /scan_results*.json

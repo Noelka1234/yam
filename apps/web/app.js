@@ -1,5 +1,5 @@
 import { icon } from './icons.js'
-import { landscape } from './art.js'
+import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -15,7 +15,7 @@ const esc = (value) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
-const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Local Music</div>'
+const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Yam</div>'
 const btn = (action, symbol, label, attr = '') =>
   `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
 const tracks = new Map()
@@ -27,7 +27,12 @@ let me,
   albums = [],
   artistNames = [],
   limit = 80
-let stopArt, toastTimer, scanRevision, menuTrack, socket
+let daily = { mixes: [] },
+  activeMix = 0,
+  toastTimer,
+  scanRevision,
+  menuTrack,
+  socket
 const lists = () => me.playlists.find((p) => p.id === selected)
 const icons = {
   home: 'home',
@@ -78,7 +83,7 @@ function burst(target, heart = false) {
       angle = Math.random() * Math.PI * 2
     const radius = heart ? 25 : 60 + Math.random() * 180
     p.className = heart ? 'spark' : 'confetti'
-    p.style.cssText = `top:${top + height / 2}px;left:${left + width / 2}px;background:${['var(--accent)', '#ffcc7b', '#db94fd', '#ff7089'][i % 4]}`
+    p.style.cssText = `top:${top + height / 2}px;left:${left + width / 2}px;background:${['var(--accent)', 'var(--text)', 'var(--dim)', 'var(--accent)'][i % 4]}`
     document.body.append(p)
     p.animate(
       [
@@ -105,7 +110,7 @@ const credentials = (
   <label>Password<span class="field">${icon('lock')}<input name="password" type="password" required minlength="8" maxlength="256" placeholder="${setup ? 'At least 8 characters' : 'Your password'}" autocomplete="${setup ? 'new' : 'current'}-password"></span></label>`
 function signIn({ setup, keyRequired }) {
   root.innerHTML = `<main class="welcome">
-    <section class="poster"><canvas></canvas>${brand}<div class="tagline">Your music,<br>on your terms<span>.</span></div></section>
+    <section class="poster">${brand}${sleeve(0)}<div class="tagline">Your Audio Machine</div></section>
     <section class="entry"><form id="auth">
       <small><i class="dot"></i> ${setup ? 'SERVER SETUP' : 'SERVER ONLINE'}</small>
       <h1>${setup ? 'Create your profile' : 'Welcome back'}</h1>
@@ -116,7 +121,6 @@ function signIn({ setup, keyRequired }) {
       <button class="primary">${setup ? 'Create profile' : 'Sign in'} ${icon('arrow')}</button>
       <button type="button" class="address" data-act="server">${icon('server', 17)} ${esc(location.host)} ${icon('down', 15)}</button>
     </form></section></main>`
-  stopArt = landscape($('canvas'))
   $('#auth').onsubmit = async (e) => {
     e.preventDefault()
     const form = e.target
@@ -202,7 +206,6 @@ function markPage() {
   )
 }
 function shell() {
-  stopArt?.()
   root.innerHTML = `<aside>${brand}${btn('sidebar', 'close', 'Close navigation', 'class="mobile"')}
     <nav id="nav"></nav>
     <button id="connection" data-act="settings"><i class="dot"></i><span>Server online</span></button></aside>
@@ -226,7 +229,7 @@ function shell() {
         ${btn('', 'next', 'Next', 'id="next"')}${btn('', 'repeat', 'Repeat queue', 'id="repeat" aria-pressed="false"')}</div>
         <div class="timeline"><span id="elapsed">0:00</span><input id="seek" aria-label="Seek" type="range" min="0" step=".1" value="0"><span id="duration">0:00</span></div>
       </div>
-      <div class="tools">${btn('queue', 'queue', 'Play queue')}${btn('', 'volume', 'Mute', 'id="mute"')}
+      <div class="tools">${btn('eq', 'eq', 'Equalizer', 'id="equalizer"')}${btn('queue', 'queue', 'Play queue')}${btn('', 'volume', 'Mute', 'id="mute"')}
         <input id="volume" aria-label="Volume" type="range" min="0" max="1" step=".01" value="1"></div>
     </footer>
     <label id="conversion" hidden><input type="checkbox" id="convert"><span class="box">${icon('check', 16)}</span>Stream as MP3 on this device</label>`
@@ -262,6 +265,7 @@ function go(next, id = null, clear = true) {
     $('#query').value = ''
     $('[data-act="clear"]').hidden = true
   }
+  if (next === 'home') refreshMixes()
   page = next
   selected = id
   limit = 80
@@ -316,12 +320,11 @@ function settings() {
           `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
       )
       .join('')}</div></article>
-    <article>${heading('Playback')}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p></article>
+    <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
     ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>`
 }
 function render() {
-  stopArt?.()
   root.append($('#conversion'))
   $('#conversion').hidden = true
   const library = [...tracks.values()]
@@ -336,15 +339,37 @@ function render() {
   else if (page === 'home') {
     const recent = fromIds([...new Set(me.history.map((h) => h.track))])
     const full = library.length > 0
-    html = `<section class="banner"><canvas></canvas><div class="glow"></div><div class="hero-text">
-      <small>${icon('music', 16)} YOUR LIBRARY</small>
-      <h1>${full ? 'Library mix' : 'Welcome, ' + esc(me.name)}</h1>
-      <p>${full ? counted(library.length, 'song') + ' &nbsp;·&nbsp; ' + counted(albums.length, 'album') + ' &nbsp;·&nbsp; ' + counted(artistNames.length, 'artist') : 'Add music to your server to start listening.'}</p>
-      ${full ? '<button class="primary" data-act="mix">' + icon('shuffle', 18) + ' Shuffle all</button>' : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div></section>`
+    const mixes = daily.mixes
+    if (!mixes[activeMix]) activeMix = 0
+    const mix = mixes[activeMix]
+    const picks = mix ? fromIds(mix.tracks) : []
+    const artists = [...new Set(picks.map((t) => t.artist))].slice(0, 3)
+    const date = new Date(daily.day + 'T00:00:00Z').toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    })
+    html = `<section class="banner">
+      <div class="hero-text">
+        <small>${full ? 'DAILY MIX / ' + esc(date) : 'YAM / LIBRARY'}</small>
+        <h1>${full && mix ? esc(mix.title) : 'Welcome, ' + esc(me.name)}</h1>
+        <p>${full ? esc(artists.join(' · ')) : 'Add songs to your music folder to get started.'}</p>
+        <div class="actions">${picks.length ? `<button class="primary" data-act="playMix">${icon('play', 16)} Play mix</button>${learn('daily', 'Track list')}` : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div>
+      </div>
+      ${sleeve(activeMix)}
+      ${full ? `<div class="mix-index">${mixes.map((m, i) => `<button data-act="selectMix" data-id="${i}" aria-pressed="${i === activeMix}"><small>0${i + 1}</small><span>${esc(m.title)}</span></button>`).join('')}</div>` : ''}
+    </section>`
     if (full) {
       rows = (recent.length ? recent : library).slice(0, 8)
       html +=
-        heading('Recently added', learn('albums', 'All albums')) +
+        heading(
+          'Recently added',
+          '<div class="actions"><button data-act="mix" class="shuffle-all">' +
+            icon('shuffle', 16) +
+            ' Shuffle all</button>' +
+            learn('albums', 'All albums') +
+            '</div>',
+        ) +
         cards(albums.slice(0, 6)) +
         heading(
           recent.length ? 'Recently played' : 'Songs',
@@ -368,6 +393,14 @@ function render() {
       '</div>' +
       more(artistNames.length)
   else {
+    if (page === 'daily') {
+      const mix = daily.mixes[activeMix]
+      if (!mix) return go('home')
+      rows = fromIds(mix.tracks)
+      title = mix.title
+      sub = 'Daily mix ' + (activeMix + 1)
+      extra = learn('home', 'All mixes')
+    }
     if (page === 'likes') rows = fromIds(me.likes)
     if (page === 'history') rows = fromIds(me.history.map((h) => h.track))
     if (page === 'queue') rows = fromIds(player.queue)
@@ -410,7 +443,6 @@ function render() {
     $('#pref').append($('#conversion'))
     $('#conversion').hidden = false
   }
-  if ($('canvas')) stopArt = landscape($('canvas'))
 }
 function options(trigger, id) {
   menuTrack = id
@@ -487,6 +519,19 @@ async function action(b) {
   if (act !== 'quick') quick(false)
   if (Object.hasOwn(labels, act) || ['playlist', 'artist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'eq':
+      player.equalizer.open()
+      break
+    case 'selectMix':
+      activeMix = id
+      render()
+      break
+    case 'daily':
+      go('daily')
+      break
+    case 'playMix':
+      player.start(daily.mixes[activeMix].tracks.filter((id) => tracks.has(id)))
+      break
     case 'sidebar':
       document.body.classList.toggle('open-nav')
       break
@@ -635,7 +680,8 @@ document.addEventListener('pointerout', (e) => {
 })
 window.addEventListener('scroll', () => (menu.hidden = true))
 async function catalogue() {
-  const data = await api('tracks')
+  const [data, mixes] = await Promise.all([api('tracks'), api('mixes')])
+  daily = mixes
   tracks.clear()
   const records = new Map(),
     artists = new Map()
@@ -705,18 +751,33 @@ async function boot() {
   player = createPlayer({
     tracks,
     state: me.playback,
+    eq: me.eq,
     api,
     notify,
     changed: playerChanged,
     played: (id) => {
       me.history.unshift({ track: id, played: Math.floor(Date.now() / 1000) })
       me.history.length = Math.min(200, me.history.length)
-      api('history/' + id, 'POST').catch((e) => notify(e.message))
+      return api('history/' + id, 'POST').catch((e) => notify(e.message))
     },
   })
   player.init()
   render()
   listen()
+  setInterval(() => {
+    if (page === 'home' && new Date().toISOString().slice(0, 10) !== daily.day) refreshMixes()
+  }, 60000)
+}
+async function refreshMixes() {
+  try {
+    const next = await api('mixes')
+    if (page === 'home' && JSON.stringify(next) !== JSON.stringify(daily)) {
+      daily = next
+      render()
+    }
+  } catch (error) {
+    notify(error.message)
+  }
 }
 boot().catch((error) => {
   root.innerHTML = `<article><h2>Cannot reach your library</h2><p>${esc(error.message)}</p><button class="primary" data-act="server">Change server</button></article>`

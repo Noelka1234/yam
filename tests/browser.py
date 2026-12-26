@@ -60,6 +60,13 @@ def exercise(url, music):
         )
         p.add_init_script("""
           window.effects = []
+          window.filters = []
+          const makeFilter = AudioContext.prototype.createBiquadFilter
+          AudioContext.prototype.createBiquadFilter = function() {
+            const filter=makeFilter.call(this)
+            filters.push(filter)
+            return filter
+          }
           document.addEventListener('animationstart', e=>effects.push(e.animationName))
           document.addEventListener('transitionstart', e=>effects.push(e.target.id+':'+e.propertyName))
           const original = Element.prototype.animate
@@ -114,6 +121,32 @@ def exercise(url, music):
             ".learn",
             "el=>getComputedStyle(el,'::after').transform.startsWith('matrix(1,')",
         )
+        assert p.title() == "Yam"
+        p.locator(".mix-index button").nth(1).click()
+        click("playMix")
+        p.wait_for_selector("body.playing")
+        click("daily")
+        assert p.locator(".row").count() == 9
+        with p.expect_response(
+            lambda r: "/api/history/" in r.url and r.request.method == "PUT"
+        ) as skipped:
+            p.click("#next")
+        assert skipped.value.ok
+        click("eq")
+        p.click(".presets button:has-text('Bass')")
+        p.locator(".bands input").first.press("ArrowUp")
+        shot("eq")
+        p.wait_for_timeout(200)
+        assert p.evaluate("""() => {
+          const gain=new Float32Array(2)
+          const frequencies=new Float32Array([32,1000])
+          filters[0].getFrequencyResponse(frequencies,gain,new Float32Array(2))
+          return filters.length===10 && gain[0]>2 && gain[1]<1.1
+        }""")
+        p.click("dialog .primary")
+        p.wait_for_selector("#equalizer[aria-pressed=true]")
+        click("home")
+        p.wait_for_selector(".stack")
         click("playAlbum")
         p.wait_for_selector("sup:has-text('3')")
         click("mix")
@@ -174,6 +207,11 @@ def exercise(url, music):
         p.locator("#nav [data-act=home]").click()
         p.set_viewport_size({"width": 390, "height": 844})
         shot("mobile")
+        click("eq")
+        shot("mobile-eq")
+        assert p.locator(".bands input").first.input_value() == "7"
+        p.click(".bypass")
+        p.click("dialog [data-act=dismiss]")
         fit()
         effects = p.evaluate("window.effects")
         for effect in [
@@ -196,6 +234,7 @@ def exercise(url, music):
         fit()
         p.reload()
         p.wait_for_selector("#now b")
+        p.wait_for_selector("#equalizer[aria-pressed=true]")
         assert p.locator("#now b").inner_text() != "Nothing playing"
         assert p.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
         for f in music.rglob("*.wav"):

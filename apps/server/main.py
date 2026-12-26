@@ -1,4 +1,4 @@
-"""Single-process Local Music HTTP server."""
+"""Single-process Yam HTTP server."""
 
 import asyncio
 import hashlib
@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 from .library import Library, connect
+from .mixes import daily_mixes
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 DB = web.AppKey("db", sqlite3.Connection)
@@ -183,7 +184,7 @@ async def account(request):
                     409,
                 )
             uid = db.execute(
-                "INSERT INTO users(name,salt,password,admin) VALUES(?,?,?,?)",
+                "INSERT INTO users(name,salt,password,admin,theme) VALUES(?,?,?,?,'paper')",
                 (name, salt, hashed, setup),
             ).lastrowid
             if not setup:
@@ -225,6 +226,8 @@ async def profile(request):
     db, uid = request.app[DB], request[UID]
     data = dict(request[USER])
     data["playback"] = json.loads(data["playback"])
+    eq = db.execute("SELECT settings FROM equalizers WHERE user=?", (uid,)).fetchone()
+    data["eq"] = json.loads(eq[0]) if eq else {"enabled": False, "bands": [0] * 10}
     data["profiles"] = [r[0] for r in db.execute("SELECT name FROM users ORDER BY id")]
     data["likes"] = [
         r[0]
@@ -257,6 +260,19 @@ async def profile(request):
 async def update(request):
     db, uid, body = request.app[DB], request[UID], request[BODY]
     with db:
+        if "eq" in body:
+            eq = body["eq"]
+            require(isinstance(eq, dict) and type(eq.get("enabled")) is bool)
+            bands = eq.get("bands")
+            require(
+                isinstance(bands, list)
+                and len(bands) == 10
+                and all(type(v) is int and -12 <= v <= 12 for v in bands)
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO equalizers VALUES (?,?)",
+                (uid, json.dumps({"enabled": eq["enabled"], "bands": bands})),
+            )
         if "theme" in body:
             require(body["theme"] in ("ember", "lagoon", "paper"))
             db.execute("UPDATE users SET theme=? WHERE id=?", (body["theme"], uid))
@@ -303,12 +319,40 @@ async def mark(request):
     pair = request[UID], item_id(request)
     with db:
         if request.method == "POST":
-            db.execute("INSERT INTO history(user,track) VALUES(?,?)", pair)
+            cursor = db.execute("INSERT INTO history(user,track) VALUES(?,?)", pair)
+            return reply({"play": cursor.lastrowid})
         elif request.method == "PUT":
             db.execute("INSERT OR IGNORE INTO likes VALUES(?,?)", pair)
         else:
             db.execute("DELETE FROM likes WHERE user=? AND track=?", pair)
     return reply({})
+
+
+@routes.put("/api/history/{id}")
+async def outcome(request):
+    value = request[BODY].get("outcome")
+    track = request[BODY].get("track")
+    require(type(track) is int and value in ("skip", "finish"))
+    db = request.app[DB]
+    with db:
+        row = db.execute(
+            "UPDATE history SET outcome=? WHERE rowid=? AND user=? AND track=? AND outcome IS NULL",
+            (
+                value,
+                item_id(request),
+                request[UID],
+                track,
+            ),
+        )
+        require(row.rowcount, "Play unavailable", 404)
+    return reply({})
+
+
+@routes.get("/api/mixes")
+async def mixes(request):
+    return reply(
+        await asyncio.to_thread(daily_mixes, request.app[LIB].data, request[UID])
+    )
 
 
 @routes.post("/api/playlists")
@@ -523,6 +567,10 @@ def create_app():
     app = web.Application(middlewares=[guard], client_max_size=2**21)
     app[DB] = connect(data)
     app[DB].executescript(Path(__file__).with_name("schema.sql").read_text())
+    if "outcome" not in {
+        r["name"] for r in app[DB].execute("PRAGMA table_info(history)")
+    }:
+        app[DB].execute("ALTER TABLE history ADD COLUMN outcome TEXT")
     app[LIB] = Library(data, roots, max(2, int(os.getenv("SCAN_INTERVAL", "60"))))
     app[ATTEMPTS] = {}
     app[HASH_SLOTS] = asyncio.Semaphore(2)

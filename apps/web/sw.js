@@ -1,9 +1,10 @@
 // Only static UI resources belong in the offline cache.
-const cacheName = 'local-music-shell-1'
+const cacheName = 'yam-shell-1'
 const shell = [
   '/',
   '/app.js',
   '/player.js',
+  '/equalizer.js',
   '/art.js',
   '/icons.js',
   '/style.css',
@@ -34,6 +35,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response
       })
-      .catch(() => caches.match(url.pathname)),
+      .catch(() => caches.open(cacheName).then((cache) => cache.match(url.pathname))),
   )
 })

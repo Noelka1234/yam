@@ -1,3 +1,4 @@
+import { createEqualizer } from './equalizer.js'
 import { icon } from './icons.js'
 
 export const clock = (seconds) => {
@@ -5,7 +6,7 @@ export const clock = (seconds) => {
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
-export function createPlayer({ tracks, state, api, notify, changed, played }) {
+export function createPlayer({ tracks, state, api, notify, changed, played, eq }) {
   const audio = document.querySelector('audio')
   const el = (id) => document.getElementById(id)
   let queue = [],
@@ -18,6 +19,19 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
     loaded = false,
     random = false,
     saving = Promise.resolve()
+  const equalizer = createEqualizer(audio, eq, api, notify)
+  let playEvent
+  function report(outcome) {
+    const event = playEvent
+    playEvent = null
+    if (event)
+      event.promise
+        .then((result) => result && api('history/' + result.play, 'PUT', { track: event.track, outcome }))
+        .catch((e) => notify(e.message))
+  }
+  function skip() {
+    if (playEvent && position() < Math.min(30, playEvent.duration * 0.4)) report('skip')
+  }
   let requestedPlay = false
   const current = () => tracks.get(queue[index])
   const position = () => audio.currentTime + offset
@@ -51,6 +65,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
   }
   function play() {
+    equalizer.wake()
     requestedPlay = true
     if (current())
       audio.play().catch((e) => {
@@ -69,6 +84,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
   function load(resume = true, seconds = 0) {
     loaded = true
     started = false
+    playEvent = null
     const t = current()
     if (t) {
       source(seconds, resume, el('convert').checked)
@@ -105,6 +121,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
       save()
       return
     }
+    if (!auto && direction > 0) skip()
     const jump =
       random && direction > 0 && queue.length > 1
         ? 1 + Math.floor(Math.random() * (queue.length - 1))
@@ -149,14 +166,17 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
   audio.onplaying = () => {
     if (current() && !started) {
       started = true
-      played(current().id)
+      playEvent = { track: current().id, duration: current().duration, promise: played(current().id) }
     }
   }
   audio.onpause = () => {
     controls()
     save()
   }
-  audio.onended = () => step(1, true)
+  audio.onended = () => {
+    report('finish')
+    step(1, true)
+  }
   audio.ontimeupdate = () => {
     if (!el('seek').matches(':active')) progress()
     if (!audio.paused && Date.now() - lastSave > 15000) save()
@@ -201,6 +221,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played }) {
   }
   return {
     current,
+    equalizer,
     toggle,
     save,
     restore,

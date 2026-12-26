@@ -1,4 +1,4 @@
-name: Verify Local Music
+name: Verify Yam
 on: [push, pull_request]
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           mkdir music
           BIND_ADDRESS=127.0.0.1 docker compose up --build --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8080/api/status | grep '"setup": true'
-          curl -fsS http://127.0.0.1:8080/ | grep 'Local Music'
+          curl -fsS http://127.0.0.1:8080/ | grep 'Yam'
           docker compose exec -T music ffmpeg -version
           docker compose down
       - name: Verify the API, scanner and PWA

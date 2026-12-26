@@ -18,7 +18,7 @@ Run `python -m tests.browser` against the temporary test library. The test drive
 | 12 | Skeleton and reveal | Throttle the catalogue request and reload while signed in |
 | 13 | Text reveal | Advance the queue and watch the next title enter |
 | 14 | Shimmer text | Play a track or start a scan |
-| 15 | Organic shimmer | Watch the moving light over the library landscape |
+| 15 | Organic shimmer | Watch the grooves on the first daily mix sleeve catch the light |
 | 16 | Dropdown morph | Open the three-dot menu on a song |
 | 17 | Toast | Add a song to the queue and wait for the notification to close |
 | 18 | Like burst | Click an unfilled heart |

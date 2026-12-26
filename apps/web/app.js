@@ -1,3 +1,4 @@
+import { createCustomizations } from './customize.js'
 import { icon } from './icons.js'
 import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
@@ -19,8 +20,35 @@ const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Yam</di
 const btn = (action, symbol, label, attr = '') =>
   `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
 const tracks = new Map()
+const libraryViews = new Map()
+const sortablePage = () => ['songs', 'search', 'likes'].includes(page)
+const libraryView = () => {
+  if (!libraryViews.has(page)) libraryViews.set(page, { sort: 'default', genre: '' })
+  return libraryViews.get(page)
+}
+const librarySorts = { default: 'Library order', title: 'Title A–Z', artist: 'Artist A–Z', album: 'Album A–Z', shortest: 'Shortest first', longest: 'Longest first' }
+const genreKey = (track) => track.genre?.trim() ? 'genre:' + track.genre.trim().toLowerCase() : 'missing'
+const textOrder = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true })
+function libraryTools(input) {
+  const view = libraryView()
+  const genres = new Map()
+  for (const track of input) genres.set(genreKey(track), track.genre?.trim() || 'Untagged')
+  if (view.genre && !genres.has(view.genre)) view.genre = ''
+  const options = [['', 'All genres'], ...[...genres].sort((a, b) => textOrder(a[1], b[1]))]
+  const select = (id, label, entries, value) => `<label>${label}<select id="${id}" aria-label="${label}">${entries.map(([key, name]) => `<option value="${esc(key)}"${value === key ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
+  const toolbar = `<div class="library-tools">${select('library-sort', 'Sort by', Object.entries(librarySorts), view.sort)}${select('library-genre', 'Genre', options, view.genre)}</div>`
+  const filtered = view.genre ? input.filter((track) => genreKey(track) === view.genre) : input.slice()
+  const compare = (a, b) => {
+    if (view.sort === 'shortest' || view.sort === 'longest') return (a.duration - b.duration) * (view.sort === 'longest' ? -1 : 1) || textOrder(a.title, b.title)
+    return textOrder(a[view.sort], b[view.sort]) || textOrder(a.artist, b.artist) || textOrder(a.album, b.album) || textOrder(a.title, b.title)
+  }
+  if (view.sort !== 'default') filtered.sort(compare)
+  return { rows: filtered, toolbar }
+}
 let me,
   player,
+  custom,
+  unavailable = 0,
   page = 'home',
   selected,
   rows = [],
@@ -34,7 +62,9 @@ let daily = { mixes: [] },
   audioRevision,
   analysisStatus,
   menuTrack,
-  socket
+  socket,
+  mixRefreshTimer,
+  mixRefreshRequest = 0
 const lists = () => me.playlists.find((p) => p.id === selected)
 const icons = {
   home: 'home',
@@ -60,16 +90,26 @@ const labels = {
 }
 
 async function api(path, method = 'GET', body = {}) {
-  const options = { method }
+  const options = { method, headers: {}, signal: AbortSignal.timeout(45000) }
+  if (me?.profileKey) options.headers['X-Yam-Profile'] = me.profileKey
   if (method !== 'GET') {
-    options.headers = { 'Content-Type': 'application/json' }
+    options.headers['Content-Type'] = 'application/json'
     options.body = JSON.stringify(body)
     options.keepalive = options.body.length < 50000
   }
-  const response = await fetch('/api/' + path, options)
+  const response = await fetch('/api/' + path, options).catch((error) => {
+    throw Error(
+      error.name === 'TimeoutError'
+        ? 'The server took too long to respond.'
+        : 'Connection lost. Check your server and try again.',
+    )
+  })
   if (response.status === 401 && me) location.reload()
   const data = await response.json().catch(() => ({ error: 'Server error' }))
-  if (!response.ok) throw Error(data.error || 'Request failed')
+  if (!response.ok) {
+    if (response.status === 409 && data.error?.startsWith('Profile changed')) location.reload()
+    throw Object.assign(Error(data.error || 'Request failed'), { status: response.status })
+  }
   return data
 }
 function notify(text, ok = false) {
@@ -225,7 +265,7 @@ function shell() {
         ${me.admin ? btn('scan', 'scan', 'Scan library', 'tabindex="-1"') : btn('likes', 'heart', 'Liked songs', 'tabindex="-1"')}</div>
         <div id="people"></div>
       </header>
-      <section id="content"><div class="grid">${'<div class="skeleton"></div>'.repeat(6)}</div></section>
+      <section id="content" tabindex="-1"><div class="grid">${'<div class="skeleton"></div>'.repeat(6)}</div></section>
     </main>
     <footer><div id="now"></div>
       <div class="transport"><div class="controls">
@@ -258,14 +298,20 @@ const likeButton = (id) =>
 function playerChanged() {
   const t = player.current()
   $('#now').innerHTML =
-    `${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${$('audio').paused ? 'Paused' : 'Now playing'}</small>
-    <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span></div>${t ? likeButton(t.id) : ''}`
+    `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${$('audio').paused ? 'Paused' : 'Now playing'}</small>
+    <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span><span id="custom-caption" hidden></span></div></button>${t ? likeButton(t.id) : ''}`
   const queue = $('.tools [data-act="queue"]')
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
-  if (page === 'queue') render()
+  if (page === 'queue' || page === 'now') render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
 }
-function go(next, id = null, clear = true) {
+function go(next, id = null, clear = true, fromHistory = false) {
+  if (!fromHistory && player) {
+    const replace = next === page && (id === selected || next === 'search')
+    const entry = { page: next, id, query: clear ? '' : $('#query').value, profile: me.profileKey }
+    if (replace) history.replaceState(entry, '')
+    else history.pushState(entry, '')
+  }
   if (clear) {
     $('#query').value = ''
     $('[data-act="clear"]').hidden = true
@@ -279,6 +325,15 @@ function go(next, id = null, clear = true) {
   render()
   window.scrollTo(0, 0)
 }
+window.addEventListener('popstate', ({ state }) => {
+  if (!player) return
+  dialog.close()
+  menu.hidden = true
+  const destination = state?.profile === me.profileKey ? state : null
+  $('#query').value = destination?.query || ''
+  $('[data-act="clear"]').hidden = !$('#query').value
+  go(destination?.page || 'home', destination?.id, false, true)
+})
 function albumKey(t) {
   return JSON.stringify([t.album_artist, t.album])
 }
@@ -360,21 +415,53 @@ function mixLibrary() {
     '<p>Open a song’s options and choose Song Radio for similar tracks.</p>'
   )
 }
+function listening() {
+  const song = player.current()
+  if (!song) return '<h1>Nothing playing</h1>' + learn('songs', 'Browse songs')
+  const details = [
+    song.format.toUpperCase(),
+    song.year,
+    song.genre,
+    song.bpm && Math.round(song.bpm) + ' BPM',
+    song.musical_key,
+  ].filter(Boolean)
+  const next = tracks.get(player.queue[player.index + 1])
+  return `<section class="listening">${cover(song)}<div>
+    <small>NOW PLAYING / ${player.index + 1} OF ${player.queue.length}</small>
+    <h1>${esc(song.title)}</h1>
+    <button class="artist-link" data-act="artist" data-id="${song.id}">${esc(song.artist)}</button>
+    <button class="record-link" data-act="album" data-id="${song.id}">${esc(song.album)}</button>
+    <p>${esc(details.join(' · '))}</p>
+    <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
+    <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
+    ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}</div></div></section>
+    ${heading('Play queue', learn('queue', 'View queue'))}
+    <p>${next ? 'Next in queue · ' + esc(next.title) + ' · ' + esc(next.artist) : 'End of queue'}</p>`
+}
 function settings() {
   return `<h1>Profiles & settings</h1>
     <article>${heading(me.name, avatars())}<p>${me.admin ? 'Administrator' : 'Listener'} · ${esc(location.host)}</p>
     <div class="actions">${me.admin ? '<button class="primary" data-act="user">Add profile</button>' : ''}
     <button class="secondary" data-act="logout">Sign out</button>${learn('server', 'Change server')}</div></article>
-    <article>${heading('Appearance')}<div class="actions">${['ember', 'lagoon', 'paper']
+    <article>${heading('Appearance', learn('customize', 'Custom CSS &amp; JavaScript'))}<div class="actions">${[
+      'ember',
+      'lagoon',
+      'paper',
+    ]
       .map(
         (theme) =>
           `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
       )
       .join('')}</div></article>
-    <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p></article>
+    <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p><p class="shortcut-hint">Keyboard: <kbd>/</kbd> search · <kbd>Space</kbd> play/pause · <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> previous/next</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
     <p id="analysis">${esc(analysisText())}</p>
-    ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>`
+    ${unavailable ? `<p>${counted(unavailable, 'song')} unavailable. Check your music folders. Returning files recover their likes and playlist entries.</p>` : ''}
+    ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>
+    <article>${heading('Sign-in & devices')}<p>${counted(me.sessions, 'active session')} including this browser</p>
+    <div class="actions"><button data-act="password" class="secondary">Change password</button>
+    ${me.sessions > 1 ? '<button data-act="signoutOthers" class="subtle">Sign out other devices</button>' : ''}
+    </div></article>`
 }
 function render() {
   root.append($('#conversion'))
@@ -388,6 +475,7 @@ function render() {
   rows = library
   if (page === 'settings') html = settings()
   else if (page === 'mixes') html = mixLibrary()
+  else if (page === 'now') html = listening()
   else if (page === 'home') {
     const recent = fromIds([...new Set(me.history.map((h) => h.track))])
     const full = library.length > 0
@@ -429,7 +517,11 @@ function render() {
         songList()
     } else
       html +=
-        '<article><h2>Your library is empty</h2><p>Copy audio files into a mounted music folder. New songs appear automatically after the next scan.</p></article>'
+        '<article><h2>Your library is empty</h2><p>' +
+        (unavailable
+          ? 'Check the music mount. Likes, listening history and playlist entries are saved for missing files.'
+          : 'Copy audio files into a mounted music folder. New songs appear automatically after the next scan.') +
+        '</p></article>'
   } else if (page === 'albums') html = '<h1>Albums</h1>' + cards(albums.slice(0, limit)) + more(albums.length)
   else if (page === 'artists')
     html =
@@ -453,7 +545,10 @@ function render() {
     }
     if (page === 'likes') rows = fromIds(me.likes)
     if (page === 'history') rows = fromIds(me.history.map((h) => h.track))
-    if (page === 'queue') rows = fromIds(player.queue)
+    if (page === 'queue') {
+      rows = fromIds(player.queue)
+      if (rows.length) extra = '<button class="subtle" data-act="clearQueue">Clear queue</button>'
+    }
     if (page === 'playlist') {
       const list = lists()
       if (!list) return go('home')
@@ -477,22 +572,27 @@ function render() {
     }
     if (page === 'search') {
       title = 'Search results'
-      const term = $('#query').value.trim().toLowerCase()
-      rows = library.filter((t) =>
-        [t.title, t.artist, t.album, t.album_artist, t.genre, t.year].join(' ').toLowerCase().includes(term),
-      )
+      const terms = fold($('#query').value).split(/\s+/)
+      rows = library.filter((t) => terms.every((term) => t.searchText.includes(term)))
+    }
+    let toolbar = ''
+    if (sortablePage() && rows.length) {
+      const view = libraryTools(rows)
+      rows = view.rows
+      toolbar = view.toolbar
     }
     html =
       `<div class="collection">${page === 'album' ? cover(rows[0]) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
-      (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
+      toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
   target.innerHTML = html
   if ($('#pref')) {
     $('#pref').append($('#conversion'))
     $('#conversion').hidden = false
   }
+  custom?.refresh()
 }
 function options(trigger, id) {
   menuTrack = id
@@ -510,12 +610,17 @@ function options(trigger, id) {
     t.analysis_failed && 'Audio analysis unavailable',
   ]
   menu.innerHTML =
+    entry('nextInQueue', 'next', 'Play next') +
     entry('enqueue', 'queue', 'Add to queue') +
     entry('choose', 'list', 'Add to playlist') +
     entry('radio', 'radio', 'Song Radio') +
     entry('artist', 'user', 'View artist') +
     entry('album', 'disc', 'View album') +
     (page === 'playlist' ? entry('remove', 'close', 'Remove from playlist') : '') +
+    (page === 'queue' && +trigger.dataset.index > 0 ? entry('upQueue', 'up', 'Move up') : '') +
+    (page === 'queue' && +trigger.dataset.index < rows.length - 1
+      ? entry('downQueue', 'down', 'Move down')
+      : '') +
     (page === 'queue' ? entry('dequeue', 'close', 'Remove from queue') : '') +
     `<p>${esc(details.filter(Boolean).join(' · '))}</p>`
   menu.hidden = false
@@ -565,6 +670,7 @@ async function like(id, element) {
   all(`[data-act="like"][data-id="${id}"]`).forEach((b) => b.setAttribute('aria-pressed', !liked))
   if (!liked) burst(element, true)
   if (page === 'likes') render()
+  scheduleMixRefresh()
 }
 function quick(open) {
   const group = $('.quick')
@@ -580,6 +686,41 @@ async function action(b) {
   if (act !== 'quick') quick(false)
   if (Object.hasOwn(labels, act) || ['playlist', 'artist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'now':
+      if (page === 'now') history.back()
+      else go('now')
+      break
+    case 'customize':
+      custom.open()
+      break
+    case 'password':
+      modal(
+        'Change password',
+        `<label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+        <label>New password<input name="password" type="password" required minlength="8" maxlength="256" autocomplete="new-password"></label>
+        <p>Changing your password signs out other devices.</p>`,
+        'Change password',
+        async (body) => {
+          await api('me/password', 'PUT', body)
+          await refreshProfile()
+          render()
+          notify('Password updated', true)
+        },
+      )
+      break
+    case 'signoutOthers':
+      modal(
+        'Sign out other devices?',
+        '<p>This browser will stay signed in.</p>',
+        'Sign out others',
+        async () => {
+          await api('me/signout-others', 'POST')
+          await refreshProfile()
+          render()
+          notify('Other devices signed out', true)
+        },
+      )
+      break
     case 'eq':
       player.equalizer.open()
       break
@@ -613,6 +754,9 @@ async function action(b) {
     }
     case 'sidebar':
       document.body.classList.toggle('open-nav')
+      break
+    case 'retry':
+      location.reload()
       break
     case 'server':
       changeServer()
@@ -661,6 +805,21 @@ async function action(b) {
     }
     case 'like':
       await like(id, b)
+      break
+    case 'clearQueue':
+      modal(
+        'Clear the play queue?',
+        '<p>Playback will stop. Your playlists will stay intact.</p>',
+        'Clear queue',
+        () => player.clear(),
+      )
+      break
+    case 'nextInQueue':
+      player.add(id, true)
+      break
+    case 'upQueue':
+    case 'downQueue':
+      player.move(at, at + (act === 'upQueue' ? -1 : 1))
       break
     case 'enqueue':
       player.add(id)
@@ -717,6 +876,7 @@ async function action(b) {
       await api('me', 'PUT', { theme })
       document.body.dataset.theme = me.theme = theme
       all('.theme').forEach((button) => button.setAttribute('aria-pressed', button === b))
+      custom?.refresh()
       notify('Theme saved', true)
       break
     case 'scan':
@@ -736,13 +896,31 @@ document.addEventListener('click', (e) => {
   if (button) action(button).catch((err) => notify(err.message))
   else if (!e.target.closest('.quick')) quick(false)
 })
+document.addEventListener('change', (e) => {
+  if (!sortablePage() || !['library-sort', 'library-genre'].includes(e.target.id)) return
+  const id = e.target.id
+  libraryView()[id === 'library-sort' ? 'sort' : 'genre'] = e.target.value
+  limit = 80
+  render()
+  document.getElementById(id)?.focus({ preventScroll: true })
+})
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     menu.hidden = true
     quick(false)
     document.body.classList.remove('open-nav')
   }
-  if (e.code === 'Space' && e.target === document.body && player && !dialog.open) {
+  if (
+    e.defaultPrevented || !player || dialog.open || e.altKey || e.ctrlKey || e.metaKey ||
+    e.target.closest?.('input, textarea, select, [contenteditable]')
+  ) return
+  if (e.key === '/') {
+    e.preventDefault()
+    $('#query').focus()
+  } else if (e.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    $(e.key === 'ArrowLeft' ? '#prev' : '#next').click()
+  } else if (e.code === 'Space' && e.target === document.body) {
     e.preventDefault()
     player.toggle()
   }
@@ -758,13 +936,26 @@ document.addEventListener('pointerout', (e) => {
   if (card && !card.contains(e.relatedTarget)) card.style.transform = ''
 })
 window.addEventListener('scroll', () => (menu.hidden = true))
+const fold = (value) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim()
+async function loadTracks() {
+  const result = []
+  const size = 2000
+  while (true) {
+    const last = result.at(-1)?.id
+    const slice = await api('tracks?limit=' + size + (last ? '&before=' + last : ''))
+    if (slice.length && last && slice[0].id >= last) throw Error('Catalogue changed. Please reload.')
+    result.push(...slice)
+    if (slice.length < size) return result
+  }
+}
 async function catalogue() {
-  const [data, mixes] = await Promise.all([api('tracks'), api('mixes')])
+  const [data, mixes] = await Promise.all([loadTracks(), api('mixes')])
   daily = mixes
   tracks.clear()
   const records = new Map(),
     artists = new Map()
   for (const t of data) {
+    t.searchText = fold([t.title, t.artist, t.album, t.album_artist, t.genre, t.year].join(' '))
     tracks.set(t.id, t)
     if (!records.has(albumKey(t))) records.set(albumKey(t), t)
     artists.set(t.artist, t)
@@ -784,6 +975,7 @@ document.addEventListener(
 async function scanUpdate(scan) {
   const analysis = scan.analysis
   analysisStatus = analysis
+  unavailable = scan.unavailable || 0
   if ($('#analysis')) $('#analysis').textContent = analysisText()
   const working = analysis && analysis.done < analysis.total
   const el = $('#connection span')
@@ -841,41 +1033,89 @@ async function boot() {
   scanRevision = scan.revision
   audioRevision = scan.analysis?.revision
   analysisStatus = scan.analysis
+  unavailable = scan.unavailable || 0
   await catalogue()
   player = createPlayer({
     tracks,
     state: me.playback,
+    revision: me.playbackRevision,
     eq: me.eq,
     api,
     notify,
     changed: playerChanged,
+    listeningChanged: scheduleMixRefresh,
     played: (id) => {
       me.history.unshift({ track: id, played: Math.floor(Date.now() / 1000) })
       me.history.length = Math.min(200, me.history.length)
-      return api('history/' + id, 'POST').catch((e) => notify(e.message))
+      return api('history/' + id, 'POST')
+        .then((result) => {
+          scheduleMixRefresh()
+          return result
+        })
+        .catch((e) => notify(e.message))
     },
   })
   player.init()
+  history.replaceState({ page: 'home', profile: me.profileKey }, '')
   render()
+  custom = createCustomizations(
+    me.profileKey,
+    () => {
+      const song = player.current()
+      const track = song
+        ? Object.fromEntries(
+            [
+              'title',
+              'artist',
+              'album',
+              'genre',
+              'year',
+              'duration',
+              'bpm',
+              'musical_key',
+              'energy',
+              'format',
+            ].map((k) => [k, song[k]]),
+          )
+        : null
+      return { page, theme: me.theme, track, playing: !$('audio').paused }
+    },
+    notify,
+  )
   listen()
   setInterval(() => {
     if ((page === 'home' || page === 'mixes') && new Date().toISOString().slice(0, 10) !== daily.day)
       refreshMixes()
   }, 60000)
 }
+const mixOverview = () => page === 'home' || page === 'mixes'
+function scheduleMixRefresh() {
+  clearTimeout(mixRefreshTimer)
+  if (!mixOverview()) return
+  // Coalesce a track outcome and the next start. Do not disturb open menus or track lists.
+  mixRefreshTimer = setTimeout(() => {
+    if (!mixOverview()) return
+    if (dialog.open || !menu.hidden) return scheduleMixRefresh()
+    refreshMixes()
+  }, 650)
+}
 async function refreshMixes() {
+  clearTimeout(mixRefreshTimer)
+  const request = ++mixRefreshRequest
   try {
     const next = await api('mixes')
-    if ((page === 'home' || page === 'mixes') && JSON.stringify(next) !== JSON.stringify(daily)) {
+    if (request !== mixRefreshRequest || !mixOverview()) return
+    if (dialog.open || !menu.hidden) return scheduleMixRefresh()
+    if (JSON.stringify(next) !== JSON.stringify(daily)) {
       daily = next
       render()
     }
   } catch (error) {
-    notify(error.message)
+    if (request === mixRefreshRequest) notify(error.message)
   }
 }
 boot().catch((error) => {
-  root.innerHTML = `<article><h2>Cannot reach your library</h2><p>${esc(error.message)}</p><button class="primary" data-act="server">Change server</button></article>`
+  root.innerHTML = `<article><h2>Cannot reach your library</h2><p>${esc(error.message)}</p><div class="actions"><button class="primary" data-act="retry">Try again</button><button class="secondary" data-act="server">Change server</button></div></article>`
 })
 if ('serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => notify('Offline shell unavailable'))

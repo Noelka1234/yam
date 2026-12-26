@@ -18,11 +18,11 @@ docker compose logs -f music
 
 Open [localhost on port 8080](http://localhost:8080) or enter the host's address, for example `http://192.168.1.20:8080`. Create the first profile with the setup key. This account can rescan and create other listeners under **Profiles & settings**. Without a setup key, the first person who reaches an unconfigured server can claim it. Finish setup on a trusted network.
 
-The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Shuffle all** to shuffle everything. The song menu adds items to playlists and the queue.
+The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Shuffle all** to shuffle everything. The song menu adds items to playlists and the queue. Songs, search results and liked songs can be sorted and filtered by genre. Press `/` to focus search, Space to play/pause from the page, or Shift with the left/right arrows to change tracks.
 
 ## Daily mixes and EQ
 
-On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. They refresh at midnight UTC and adapt when you revisit Home or Mixes. An open track list and the play queue keep their order.
+On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. They refresh at midnight UTC, when you revisit Home or Mixes, and shortly after a saved like or listening event while either overview is open. An open track list and the play queue keep their order.
 
 - **On Rotation** starts with recent favorites and likes. A fresh profile gets **Library picks** until it has listening history or likes.
 - **Discover** finds unsaved songs you haven't played in the last two weeks.
@@ -32,6 +32,12 @@ On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open 
 Yam uses FFmpeg and NumPy on your server to measure each track in the background. Nothing is uploaded. You can play songs as soon as they appear. Check **Profiles & settings → Library** for progress. The **…** menu shows estimated tempo, key, energy and loudness when available. Some recordings lack a clear beat or key, and tempo can read at half or double speed.
 
 Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
+
+### Profiles and customization
+
+In **Profiles & settings** you can change your password or sign out other devices. Under **Appearance → Custom CSS & JavaScript**, try **Insert example**, then **Preview** before saving. Code is opt-in and stored per profile in this browser. Use only code you trust. Visit `/?safe=1` on your server to bypass it and reset both tabs.
+
+CSS applies to the signed-in player. Use `:scope` to change theme variables. Scripts run in a separate worker on track, play state, page and theme changes, with a one-second limit. Use `yam.track`, `yam.playing`, `yam.page` and `yam.theme` with `yam.css(text)`, `yam.title(text)` and `yam.caption(text)`. Direct DOM access, external resources and network calls are disabled.
 
 ### Upgrading an existing installation
 
@@ -55,7 +61,7 @@ The first start migrates the database automatically and analyzes previously inde
 | SETUP_KEY | empty | Optional one-time administrator setup secret |
 | SECURE_COOKIE | 0 | Set to 1 when serving over HTTPS |
 
-To index multiple roots, add another read-only bind mount to the service, such as `/mnt/records:/records:ro`, and set `MUSIC_DIRS: /music:/records` in its environment. Keep roots separate from each other and from `DATA_DIR` (default container path `/data`). Make sure mounts are present before startup. A missing directory preserves its index, but a readable empty folder counts as a deletion. Removing a configured root also removes its tracks from the catalogue.
+To index multiple roots, add another read-only bind mount to the service, such as `/mnt/records:/records:ro`, and set `MUSIC_DIRS: /music:/records` in its environment. Keep roots separate from each other and from `DATA_DIR` (default container path `/data`). Make sure mounts are present before startup. An unreadable directory preserves its index. A successful scan of an empty directory or removal of a configured root marks missing tracks unavailable. Returning files at their previous paths restores their likes, playlist entries and history. Unavailable metadata stays in SQLite.
 
 The named volume `library` holds private SQLite data and extracted covers. Stop the service and back up the entire volume before migrating. Preserve the same container paths to keep track IDs. `docker compose down` retains the volume. Deleting the volume removes accounts and listening data. Back up your original audio separately.
 
@@ -69,7 +75,7 @@ The current mobile client is the responsive PWA. A native wrapper can start with
 
 ### Audio and metadata
 
-MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file counts as deletion and addition. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
+MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
 
 Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. Seamless transitions between different files depend on the browser and codecs.
 

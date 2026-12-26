@@ -50,6 +50,139 @@ def fixture(music):
                 file.writeframes((signals[i % 3] * 32767).astype("<i2").tobytes())
 
 
+def exercise_editor(p, url, shot):
+    def editor():
+        p.locator('#people [data-act="settings"]').click()
+        p.click('[data-act="customize"]')
+        p.wait_for_selector("dialog.customize")
+
+    def fit():
+        assert p.evaluate("""() => {
+            const dialog = document.querySelector("dialog")
+            return dialog.scrollWidth <= dialog.clientWidth && document.documentElement.scrollWidth <= innerWidth
+        }""")
+
+    p.set_viewport_size({"width": 1366, "height": 900})
+    p.click("#now-info")
+    p.wait_for_selector(".listening")
+    shot("listening")
+    p.go_back()
+    p.wait_for_selector(".banner")
+    editor()
+    p.fill("textarea", "not a CSS rule")
+    p.click("#custom-preview")
+    p.wait_for_selector(".error:has-text('Check your CSS')")
+    p.fill("textarea", "@import 'https://example.invalid';")
+    p.click("#custom-preview")
+    p.wait_for_selector(".error:has-text('without imports')")
+    p.fill("textarea", ":scope { --accent: #c97733; }\n#now b { letter-spacing: 3px; }")
+    p.click("#custom-preview")
+    p.wait_for_selector(".peek")
+    assert (
+        p.eval_on_selector("#now b", "el=>getComputedStyle(el).letterSpacing") == "3px"
+    )
+    assert (
+        p.eval_on_selector(
+            "#root", "el=>getComputedStyle(el).getPropertyValue('--accent').trim()"
+        )
+        == "#c97733"
+    )
+    p.click("#custom-preview")
+    assert (
+        p.eval_on_selector("#now b", "el=>getComputedStyle(el).letterSpacing") != "3px"
+    )
+    p.click("[data-tab=js]")
+    p.fill("textarea", "document.title = 'unavailable'")
+    p.click("#custom-preview")
+    p.wait_for_selector(".error:has-text('document')")
+    p.fill("textarea", "while (true) {}")
+    p.click("#custom-preview")
+    p.wait_for_selector(".error:has-text('one-second')")
+    p.fill(
+        "textarea",
+        """if (yam.track) {
+  yam.title('Custom ' + yam.track.title)
+  yam.caption(yam.page)
+  yam.css('#now b { font-style: italic }')
+}""",
+    )
+    fit()
+    shot("editor")
+    p.set_viewport_size({"width": 375, "height": 812})
+    fit()
+    shot("mobile-editor")
+    p.click("#custom-preview")
+    p.wait_for_selector(".peek")
+    fit()
+    p.click("dialog .primary")
+    p.wait_for_selector("dialog", state="hidden")
+    p.wait_for_function("document.title.startsWith('Custom ')")
+    assert (
+        p.eval_on_selector("#now b", "el=>getComputedStyle(el).fontStyle") == "italic"
+    )
+    p.reload()
+    p.wait_for_selector("#custom-caption:has-text('home')")
+    p.click(".mix-index [data-act=mixes]")
+    p.wait_for_selector("#custom-caption:has-text('mixes')")
+    other = {"name": "Maya", "password": "another-password"}
+    assert p.request.post(url + "api/users", data=other).ok
+    assert p.request.post(url + "api/login", data=other).ok
+    p.reload()
+    p.wait_for_selector(".banner")
+    assert p.title() == "Yam"
+    assert (
+        p.eval_on_selector("#now b", "el=>getComputedStyle(el).letterSpacing") != "3px"
+    )
+    assert p.request.post(
+        url + "api/login", data={"name": "Alex", "password": "temporary-password"}
+    ).ok
+    p.goto(url + "?safe=1")
+    p.wait_for_selector(".banner")
+    assert p.title() == "Yam"
+    assert (
+        p.eval_on_selector("#now b", "el=>getComputedStyle(el).fontStyle") != "italic"
+    )
+    editor()
+    assert "#c97733" in p.input_value("textarea")
+    p.click("#custom-reset")
+    p.click("#custom-reset")
+    p.click("dialog .primary")
+    p.wait_for_selector("dialog", state="hidden")
+    assert not p.evaluate(
+        "Object.keys(localStorage).some(k=>k.startsWith('yam.custom.'))"
+    )
+    p.set_viewport_size({"width": 1440, "height": 920})
+    p.locator('#nav [data-act="songs"]').click()
+    p.locator(".row [data-act=play]").first.click()
+    p.wait_for_selector("body.playing")
+    p.click("#shuffle")
+    initial = p.locator("#now b").inner_text()
+    with p.expect_response(
+        lambda r: r.url.endswith("/api/playback") and r.request.method == "PATCH"
+    ):
+        p.click("#next")
+    p.click("#prev")
+    assert p.locator("#now b").inner_text() == initial
+    p.click("#shuffle")
+    p.click("#repeat")
+    p.click("#repeat")
+    assert p.locator("#repeat").get_attribute("aria-label") == "Repeat song"
+    p.click("#repeat")
+    p.locator(".row [data-act=more]").nth(2).click()
+    p.click('[data-act="nextInQueue"]')
+    p.click('.tools [data-act="queue"]')
+    p.wait_for_selector(".row")
+    assert p.locator(".row").count() == 19
+    track = p.locator(".row").nth(1).get_attribute("data-id")
+    p.locator(".row [data-act=more]").nth(1).click()
+    p.click('[data-act="downQueue"]')
+    assert p.locator(".row").nth(2).get_attribute("data-id") == track
+    p.click('[data-act="clearQueue"]')
+    p.click("dialog .primary")
+    p.wait_for_selector("#toggle:disabled")
+    p.locator('#nav [data-act="home"]').click()
+
+
 def exercise(url, music):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -108,7 +241,7 @@ def exercise(url, music):
         shot("auth")
         p.fill("#auth input[name=name]", "Alex")
         p.fill("#auth input[name=password]", "temporary-password")
-        with p.expect_response("**/api/tracks") as result:
+        with p.expect_response("**/api/tracks?*") as result:
             p.click("#auth .primary")
         assert result.value.ok
         p.wait_for_selector(".stack")
@@ -194,11 +327,19 @@ def exercise(url, music):
         p.wait_for_selector("#mute[aria-label=Unmute]")
         animation("#mute svg", "flip")
         p.click("#mute")
-        click("like")
-        p.wait_for_selector("[data-act=like][aria-pressed=true]")
-        animation("[data-act=like][aria-pressed=true] svg", "pop")
+        # An acknowledged like refreshes the Home mixes without replacing the active queue.
+        p.wait_for_timeout(850)
+        now = p.locator("#now b").inner_text()
+        queue_size = p.locator(".tools [data-act=queue] sup").inner_text()
+        with p.expect_response(lambda r: r.url.endswith("/api/mixes") and r.ok):
+            click("like")
+            p.wait_for_selector("[data-act=like][aria-pressed=true]")
+            animation("[data-act=like][aria-pressed=true] svg", "pop")
+        assert p.locator("#now b").inner_text() == now
+        assert p.locator(".tools [data-act=queue] sup").inner_text() == queue_size
         click("more")
         animation("#menu", "morph")
+        p.wait_for_function("window.effects.includes('morph')")
         click("choose")
         p.fill("dialog input", "Road trip")
         p.click("dialog .primary")
@@ -215,6 +356,16 @@ def exercise(url, music):
         p.wait_for_selector("#toast:has-text('Scan complete')")
         p.fill("#query", "glass")
         assert p.locator(".row").count() == 3
+        p.select_option("#library-sort", "title")
+        titles = p.locator(".row .song b").all_text_contents()
+        assert len(titles) == 3 and titles == sorted(titles, key=str.casefold)
+        p.select_option("#library-sort", "default")
+        p.select_option("#library-genre", "missing")
+        assert p.locator(".row").count() == 3
+        p.select_option("#library-genre", "")
+        p.evaluate("document.activeElement.blur()")
+        p.keyboard.press("/")
+        assert p.locator("#query").evaluate("el => el === document.activeElement")
         click("clear")
         p.wait_for_selector(".banner")
         click("settings")
@@ -243,6 +394,11 @@ def exercise(url, music):
         p.locator("#nav [data-act=home]").click()
         p.set_viewport_size({"width": 390, "height": 844})
         shot("mobile")
+        p.locator("#people .avatars").click()
+        p.wait_for_selector("h1:has-text('Profiles & settings')")
+        fit()
+        p.go_back()
+        p.wait_for_selector(".banner")
         click("eq")
         shot("mobile-eq")
         assert p.locator(".bands input").first.input_value() == "7"
@@ -280,6 +436,7 @@ def exercise(url, music):
         p.wait_for_selector("#equalizer[aria-pressed=true]")
         assert p.locator("#now b").inner_text() != "Nothing playing"
         assert p.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
+        exercise_editor(p, url, shot)
         for f in music.rglob("*.wav"):
             f.unlink()
         p.wait_for_selector("text=Your library is empty", timeout=7000)

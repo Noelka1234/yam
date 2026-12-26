@@ -6,19 +6,37 @@ export const clock = (seconds) => {
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
-export function createPlayer({ tracks, state, api, notify, changed, played, eq }) {
+export function createPlayer({ tracks, state, api, notify, changed, played, eq, revision, listeningChanged = () => {} }) {
   const audio = document.querySelector('audio')
   const el = (id) => document.getElementById(id)
   let queue = [],
     index = 0,
     offset = 0,
-    repeat = false,
+    repeat = 0,
     started = false,
     converting = false
   let lastSave = 0,
     loaded = false,
-    random = false,
+    order = null,
     saving = Promise.resolve()
+  let generation = 0,
+    saved = revision ? 0 : -1,
+    following = false,
+    interacted = false
+  const queueChanged = () => {
+    generation++
+    following = false
+    interacted = true
+    if (order) shuffle()
+  }
+  function shuffle() {
+    order = queue.map((_, i) => i).filter((i) => i !== index)
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[order[i], order[j]] = [order[j], order[i]]
+    }
+    if (queue.length) order.unshift(index)
+  }
   const equalizer = createEqualizer(audio, eq, api, notify)
   let playEvent
   function report(outcome) {
@@ -26,7 +44,11 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
     playEvent = null
     if (event)
       event.promise
-        .then((result) => result && api('history/' + result.play, 'PUT', { track: event.track, outcome }))
+        .then(async (result) => {
+          if (!result) return
+          await api('history/' + result.play, 'PUT', { track: event.track, outcome })
+          listeningChanged()
+        })
         .catch((e) => notify(e.message))
   }
   function skip() {
@@ -36,10 +58,26 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
   const current = () => tracks.get(queue[index])
   const position = () => audio.currentTime + offset
   function save() {
-    if (!loaded) return saving
+    if (!loaded || !interacted || following) return saving
     lastSave = Date.now()
-    const playback = { queue: [...queue], index, position: position() }
-    saving = saving.then(() => api('me', 'PUT', { playback })).catch((e) => notify(e.message))
+    const version = generation
+    const cursor = { index, position: current() ? position() : 0 }
+    const snapshot = saved !== version ? queue.slice() : null
+    saving = saving
+      .then(async () => {
+        if (version !== generation || following) return
+        if (version !== saved) {
+          const result = await api('me', 'PUT', { playback: { queue: snapshot, ...cursor } })
+          revision = result.revision
+          if (revision) saved = version
+        } else {
+          await api('playback', 'PATCH', { revision, ...cursor })
+        }
+      })
+      .catch((e) => {
+        if (version === generation && e.status === 409) following = true
+        notify(e.message)
+      })
     return saving
   }
   function progress() {
@@ -50,6 +88,9 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
     el('seek').max = duration || 1
     el('seek').value = elapsed
     el('seek').style.setProperty('--progress', (elapsed / (duration || 1)) * 100 + '%')
+    if (duration && navigator.mediaSession?.setPositionState && !audio.seeking) {
+      navigator.mediaSession.setPositionState({ duration, position: elapsed, playbackRate: 1 })
+    }
   }
   function controls() {
     const playing = !audio.paused
@@ -62,15 +103,19 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
     status.innerHTML = '<span class="swap">' + (playing ? 'Now playing' : 'Paused') + '</span>'
     status.classList.toggle('shine', playing)
     document.body.classList.toggle('playing', playing)
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
+    if ('mediaSession' in navigator)
+      navigator.mediaSession.playbackState = !current() ? 'none' : playing ? 'playing' : 'paused'
+    document.dispatchEvent(new Event('yam:player'))
   }
   function play() {
+    if (!current()) return
+    interacted = true
+    if (following) queueChanged()
     equalizer.wake()
     requestedPlay = true
-    if (current())
-      audio.play().catch((e) => {
-        if (e.name === 'NotAllowedError') notify('Tap Play to start')
-      })
+    audio.play().catch((e) => {
+      if (e.name === 'NotAllowedError') notify('Tap Play to start')
+    })
   }
   function source(seconds, resume, mp3) {
     requestedPlay = resume
@@ -88,7 +133,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
     const t = current()
     if (t) {
       source(seconds, resume, el('convert').checked)
-      if ('mediaSession' in navigator) {
+      if ('mediaSession' in navigator && 'MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: t.title,
           artist: t.artist,
@@ -97,6 +142,8 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
         })
       }
     } else {
+      offset = 0
+      requestedPlay = false
       audio.removeAttribute('src')
       audio.load()
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
@@ -108,6 +155,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
   }
   function seek(seconds) {
     if (!current()) return
+    interacted = true
     const at = Math.max(0, Math.min(seconds, current().duration))
     if (converting) source(at, !audio.paused, true)
     else audio.currentTime = at
@@ -116,17 +164,16 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
   }
   function step(direction, auto = false) {
     if (!queue.length) return
-    if (auto && !repeat && !random && index === queue.length - 1) {
+    if (auto && repeat === 2) return load()
+    const currentIndex = order ? order.indexOf(index) : index
+    if (auto && !repeat && currentIndex === queue.length - 1) {
       load(false)
       save()
       return
     }
-    if (!auto && direction > 0) skip()
-    const jump =
-      random && direction > 0 && queue.length > 1
-        ? 1 + Math.floor(Math.random() * (queue.length - 1))
-        : direction
-    index = (index + jump + queue.length) % queue.length
+    if (!auto) skip()
+    const next = (currentIndex + direction + queue.length) % queue.length
+    index = order ? order[next] : next
     load()
   }
   function toggle() {
@@ -154,8 +201,21 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
       audio.muted = false
     } else audio.muted = !audio.muted
   }
-  el('shuffle').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', (random = !random))
-  el('repeat').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', (repeat = !repeat))
+  el('shuffle').onclick = (e) => {
+    if (order) order = null
+    else shuffle()
+    e.currentTarget.setAttribute('aria-pressed', !!order)
+    notify(order ? 'Shuffle on' : 'Shuffle off')
+  }
+  el('repeat').onclick = (e) => {
+    repeat = (repeat + 1) % 3
+    const label = ['Repeat off', 'Repeat queue', 'Repeat song'][repeat]
+    e.currentTarget.setAttribute('aria-pressed', !!repeat)
+    e.currentTarget.setAttribute('aria-label', label)
+    e.currentTarget.title = label
+    e.currentTarget.innerHTML = icon('repeat') + (repeat === 2 ? '<sup>1</sup>' : '')
+    notify(label)
+  }
   el('convert').checked = localStorage.mp3 === 'true'
   el('convert').onchange = (e) => {
     localStorage.mp3 = e.target.checked
@@ -170,6 +230,7 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
     }
   }
   audio.onpause = () => {
+    if (audio.paused && !audio.ended) requestedPlay = false
     controls()
     save()
   }
@@ -212,11 +273,16 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
   function restore() {
     const selected = queue[index]
     const before = queue.slice(0, index).filter((id) => tracks.has(id)).length
+    const oldLength = queue.length
     queue = queue.filter((id) => tracks.has(id))
     index = Math.min(before, Math.max(0, queue.length - 1))
+    if (oldLength !== queue.length) {
+      generation++
+      if (order) shuffle()
+    }
     if (selected !== queue[index]) {
+      interacted = false
       load(false)
-      save()
     } else changed()
   }
   return {
@@ -235,31 +301,61 @@ export function createPlayer({ tracks, state, api, notify, changed, played, eq }
       volume()
       const ids = state.queue || []
       queue = ids.filter((id) => tracks.has(id))
+      if (ids.length !== queue.length) generation++
       index = ids.slice(0, state.index).filter((id) => tracks.has(id)).length
       if (index >= queue.length) index = 0
       load(false, queue[index] === ids[state.index] ? state.position || 0 : 0)
     },
     start(ids, at = 0) {
       if (!ids.length) return
+      if (ids.length > 100000) return notify('Choose up to 100,000 songs for the queue')
+      if (queue[index] !== ids[at]) skip()
       queue = ids.slice()
       index = at
+      queueChanged()
       load()
     },
-    add(id) {
-      queue.push(id)
+    add(id, next = false) {
+      if (queue.length >= 100000) return notify('The queue is full')
+      if (next) queue.splice(index + 1, 0, id)
+      else queue.push(id)
+      queueChanged()
+      if (next && order && order.length > 1) {
+        order.splice(order.indexOf(index + 1), 1)
+        order.splice(1, 0, index + 1)
+      }
       if (queue.length === 1) load(false)
       else changed()
       save()
-      notify('Added to queue', true)
+      notify(next ? 'Playing next' : 'Added to queue', true)
+    },
+    move(at, to) {
+      if (at === to || to < 0 || to >= queue.length || at < 0 || at >= queue.length) return
+      queue.splice(to, 0, queue.splice(at, 1)[0])
+      if (at === index) index = to
+      else if (at < index && to >= index) index--
+      else if (at > index && to <= index) index++
+      queueChanged()
+      changed()
+      save()
+    },
+    clear() {
+      queue = []
+      index = 0
+      queueChanged()
+      load(false)
+      save()
     },
     remove(at) {
       const wasPlaying = !audio.paused
+      const removingCurrent = at === index
       queue.splice(at, 1)
-      if (at === index) {
-        index = Math.min(index, Math.max(0, queue.length - 1))
+      if (at < index) index--
+      else if (at === index) index = Math.min(index, Math.max(0, queue.length - 1))
+      queueChanged()
+      if (removingCurrent) {
         load(wasPlaying)
       } else {
-        if (at < index) index--
         changed()
       }
       save()

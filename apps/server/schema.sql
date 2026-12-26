@@ -7,6 +7,18 @@ CREATE TABLE IF NOT EXISTS tracks (
     track_number INTEGER, disc_number INTEGER, duration REAL NOT NULL,
     format TEXT NOT NULL, art TEXT
 );
+CREATE TABLE IF NOT EXISTS audio_features (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    failed INTEGER NOT NULL DEFAULT 0,
+    bpm REAL, energy REAL, loudness_db REAL, musical_key TEXT,
+    centroid_hz REAL, flatness REAL, bass REAL, dynamics_db REAL, pulse REAL
+);
+CREATE TRIGGER IF NOT EXISTS invalidate_audio AFTER UPDATE OF stamp ON tracks
+WHEN NEW.stamp != OLD.stamp
+BEGIN
+    DELETE FROM audio_features WHERE track=NEW.id;
+END;
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL,
     salt BLOB NOT NULL, password BLOB NOT NULL, admin INTEGER NOT NULL,

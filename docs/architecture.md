@@ -11,11 +11,40 @@ A single aiohttp application serves static assets, JSON, WebSockets and media on
 
 See [schema.sql](../apps/server/schema.sql) for tables and constraints. The server shares tracks between listeners. Only profile names are shared for avatar display. Likes, history, playlists, playback and themes belong to the authenticated user. Profile creation and manual scans require administrator rights.
 
+## Offline audio analysis
+
+After the metadata pass, one background worker fills missing rows in `audio_features`. Every result belongs to a track ID and an analyzer version. A SQLite trigger invalidates the row on a file stamp change (mtime in nanoseconds, size or inode). Track deletion cascades to its features. Startup removes incompatible versions and picks up unfinished work, including older libraries that only have tags. A manual scan retries failed decodes. A failed analysis leaves the original file available for playback.
+
+[The analyzer](../apps/server/audio.py) reads the first audio stream as mono 12 kHz PCM in 16-second blocks. It accumulates statistics over the whole recording without saving PCM. It checks the file stamp on both sides of decoding and commits only if the database still refers to that file version. No database lock is held during audio processing.
+
+| Field in GET /api/tracks | Meaning |
+| --- | --- |
+| `analysis_failed` | null while pending, 0 on success, 1 if decoding or analysis failed |
+| `bpm`, `pulse` | Estimated tempo from autocorrelation of spectral changes and beat strength. Uncertain tempo is null |
+| `musical_key` | Major or minor estimate from pitch-class peaks, null when ambiguous |
+| `loudness_db` | Whole-track RMS in dBFS with a −100 dB floor. This is a level estimate, distinct from integrated LUFS |
+| `energy` | Relative intensity from level, brightness, pulse and tempo, on a 0–1 scale |
+| `centroid_hz`, `flatness`, `bass` | Spectral brightness, noise-like character and low-frequency power fraction |
+| `dynamics_db` | Difference between the 90th and 10th percentiles of active frame levels |
+
 ## Listening and recommendations
 
 The web player posts a start when audio begins, then reports a finish at the natural end or a skip when Next is pressed before 30 seconds and before 40% of the track. Each play accepts at most one outcome from its owner. Older history entries still count as starts.
 
-The mix generator reads the latest 5,000 plays and current likes for one listener. A finish contributes 3 points, a start 0.6 and a skip −3. These weights halve every 21 days. A like adds 5 points. Artist and genre totals influence related tracks. Three rankings emphasize repeat plays, time since last listen, or a favorite artist. A random seed based on listener ID and UTC date rotates selections. Each sequence alternates artists where possible, contains up to 25 distinct songs and may overlap with other mixes in small libraries.
+[The ranking model](../apps/server/mixes.py) builds a private profile on demand from the listener’s current likes and latest 5,000 plays. Each play contributes once. A finish adds 3 points, a start without an outcome adds 0.6 and an early skip subtracts 3. The influence of each event halves every 21 days. Each current like adds 5 points. Repeat plays accumulate before saturation. Tracks with a net signal of −1 or less stay out of automatic queues.
+
+Tune the four contributions in `WEIGHTS`. Each has a 0–1 scale.
+
+| Weight | Contribution |
+| --- | --- |
+| 40% | Sound similarity to up to 12 favored tracks, a daily cluster, a mood target or a radio seed. Distances include timbre, dynamics, energy, rhythm and key when available |
+| 30% | Direct listening and like signals for the track |
+| 20% | Artist and genre affinity derived from the same listener’s signals |
+| 10% | Time since last listen, daily variation seeded by user ID and UTC date, and a bonus for changing artist or album between songs |
+
+Daily mixes start with the highest-ranked track and choose up to two further seeds that balance affinity and distance from existing seeds. Each eligible recording joins its closest group. Each list has up to 25 distinct IDs. Small or homogeneous collections may have just one daily mix. Other lists can overlap.
+
+On Rotation prioritizes favorites and fills spare places with related tracks. Discover excludes current likes and plays from the last 14 days in the history window. Mood lists filter by sound before ranking. Chill favors softer, slower tracks, Workout favors energetic beats and Focus favors steady levels and moderate tempos. These are estimates, and Focus can include vocals. Song Radio ranks the selected track’s closest neighbors and falls back to matching tags if the seed or all candidates lack usable audio. Silence and tracks below −65 dBFS are excluded from sound-based selection.
 
 The equalizer stores settings per user. The browser applies a gain stage for headroom and ten peaking filters to the audio element. The original files stay untouched.
 
@@ -32,16 +61,17 @@ All paths below start with `/api`. Send JSON for POST and PUT, including `{}` wh
 | POST /users | name, password. Creates a listener without changing the caller's session |
 | GET /me | Profile, profile names, liked IDs, up to 200 recent plays, playlists with ordered IDs, playback and theme |
 | PUT /me | Optional eq object (enabled boolean and ten integer bands from −12 to +12 dB), theme (ember, lagoon or paper) and playback object with queue of track IDs, zero-based index and position in seconds |
-| GET /tracks | Newest indexed first. Returns metadata, duration in seconds, format and optional art key |
+| GET /tracks | Newest indexed first. Returns metadata, duration in seconds, format, optional art key and audio fields above |
 | GET /art/{key} | Embedded image by content key |
 | GET or HEAD /stream/{id} | Original audio. Single byte ranges return 206 or 416 |
 | GET /stream/{id}?format=mp3&start=12.5 | Converted stream starting at 12.5 seconds |
 | GET or POST /scan | Read status or enqueue a full refresh |
-| WS /events | JSON snapshots with scanning, revision, errors, changed and manual fields |
+| WS /events | Scan snapshots with scanning, revision, errors, changed, manual and analysis (total, done, failed, revision). Done includes failures. A new analysis revision signals fresh results |
 | PUT or DELETE /likes/{id} | Like or unlike a track |
 | POST /history/{id} | Record a start for this track and return its play ID |
 | PUT /history/{play} | Supply track ID in track and either finish or skip in outcome |
-| GET /mixes | UTC day and the listener’s mixes with titles and ordered track IDs |
+| GET /mixes | UTC day and three arrays of titled, ordered track ID lists. `daily` holds sound clusters, `mixes` holds personal selections and artist radio, and `moods` holds sound-based lists |
+| GET /radio/{id} | Selected track ID in `seed`, matching `mode` (audio or metadata), and ordered `tracks` excluding the seed. Returns 404 for an unknown ID |
 | POST /playlists | name. Returns a playlist ID |
 | PUT or DELETE /playlists/{id} | Rename with name or delete |
 | PUT or DELETE /playlists/{id}/tracks/{track} | Append once or remove |

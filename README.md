@@ -22,7 +22,14 @@ The music mount is read-only. Give container UID 10001 read and directory traver
 
 ## Daily mixes and EQ
 
-Choose a numbered mix on Home, then select **Play mix** or **Track list**. New listeners start with selections from their own library. **On rotation** favors repeat listens and likes. **Deep cuts** brings back less familiar tracks from artists and genres you play. The third mix builds a radio queue around a favorite artist. The selections rotate at midnight UTC and adapt when you return to Home. Nothing leaves your server.
+On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. They refresh at midnight UTC and adapt when you revisit Home or Mixes. An open track list and the play queue keep their order.
+
+- **On Rotation** starts with recent favorites and likes. A fresh profile gets **Library picks** until it has listening history or likes.
+- **Discover** finds unsaved songs you haven't played in the last two weeks.
+- **Chill**, **Workout** and **Focus** use the sound of the music and work from the first analyzed tracks, even on a new profile.
+- For **Song Radio**, open a song’s **…** menu. Yam finds similar tracks and leaves the original out of the list. If audio measurements are pending or unavailable, the player identifies matches based on tags.
+
+Yam uses FFmpeg and NumPy on your server to measure each track in the background. Nothing is uploaded. You can play songs as soon as they appear. Check **Profiles & settings → Library** for progress. The **…** menu shows estimated tempo, key, energy and loudness when available. Some recordings lack a clear beat or key, and tempo can read at half or double speed.
 
 Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
 
@@ -35,7 +42,7 @@ git pull --ff-only
 docker compose up --build -d
 ```
 
-The first start migrates the database automatically. Existing themes are preserved. Select **Paper** for the warm light palette. New profiles start with Paper.
+The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. Select **Paper** for the warm light palette. New profiles start with Paper.
 
 ### Configuration
 
@@ -80,6 +87,6 @@ python -m tests.browser
 MUSIC_DIRS=/path/to/music DATA_DIR=./data PORT=8080 python -m apps.server.main
 ```
 
-The test server uses temporary silent WAV fixtures and isolated accounts. The FFmpeg test skips when the executable is missing. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
+Tests use temporary WAV files with silence, tones and pulses alongside isolated accounts. Install FFmpeg for the decoder, transcoder and browser tests. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
 
 The repository uses the [MIT license](LICENSE). Third-party software, including Mutagen and FFmpeg, retains its own licenses.

@@ -15,8 +15,9 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
+from . import audio
 from .library import Library, connect
-from .mixes import daily_mixes
+from .mixes import daily_mixes, song_radio
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 DB = web.AppKey("db", sqlite3.Connection)
@@ -355,6 +356,15 @@ async def mixes(request):
     )
 
 
+@routes.get("/api/radio/{id}")
+async def radio(request):
+    result = await asyncio.to_thread(
+        song_radio, request.app[LIB].data, request[UID], item_id(request)
+    )
+    require(result is not None, "Track unavailable", 404)
+    return reply(result)
+
+
 @routes.post("/api/playlists")
 async def create_playlist(request):
     db = request.app[DB]
@@ -400,7 +410,9 @@ async def playlist(request):
 async def tracks(request):
     rows = request.app[DB].execute("""
         SELECT id,title,artist,album,album_artist,genre,year,track_number,disc_number,
-               duration,format,art FROM tracks ORDER BY id DESC""")
+               duration,format,art, bpm,energy,loudness_db,musical_key,centroid_hz,
+               flatness,bass,dynamics_db,pulse,failed AS analysis_failed
+        FROM tracks LEFT JOIN audio_features ON track=tracks.id ORDER BY id DESC""")
     return reply([dict(row) for row in rows])
 
 
@@ -534,10 +546,12 @@ async def static(request):
 async def lifecycle(app):
     library = app[LIB]
     task = asyncio.create_task(library.watch())
+    analysis = asyncio.create_task(library.analyze_library())
     yield
     library.stopping = True
     library.refresh.set()
-    await task
+    library.analysis_requested.set()
+    await asyncio.gather(task, analysis)
     app[DB].close()
 
 
@@ -567,6 +581,8 @@ def create_app():
     app = web.Application(middlewares=[guard], client_max_size=2**21)
     app[DB] = connect(data)
     app[DB].executescript(Path(__file__).with_name("schema.sql").read_text())
+    with app[DB]:
+        app[DB].execute("DELETE FROM audio_features WHERE version!=?", (audio.VERSION,))
     if "outcome" not in {
         r["name"] for r in app[DB].execute("PRAGMA table_info(history)")
     }:

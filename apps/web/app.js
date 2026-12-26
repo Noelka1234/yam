@@ -31,11 +31,14 @@ let daily = { mixes: [] },
   activeMix = 0,
   toastTimer,
   scanRevision,
+  audioRevision,
+  analysisStatus,
   menuTrack,
   socket
 const lists = () => me.playlists.find((p) => p.id === selected)
 const icons = {
   home: 'home',
+  mixes: 'disc',
   songs: 'music',
   albums: 'albums',
   artists: 'user',
@@ -46,6 +49,7 @@ const icons = {
 }
 const labels = {
   home: 'Home',
+  mixes: 'Mixes',
   songs: 'Songs',
   albums: 'Albums',
   artists: 'Artists',
@@ -183,7 +187,7 @@ function avatars() {
 }
 function navigation() {
   $('#nav').innerHTML =
-    ['home', 'songs', 'albums', 'artists', 'likes', 'history']
+    ['home', 'mixes', 'songs', 'albums', 'artists', 'likes', 'history']
       .map((key) => `<button data-act="${key}">${icon(icons[key])}${labels[key]}</button>`)
       .join('') +
     `<div class="heading"><small>PLAYLISTS</small>${btn('create', 'plus', 'New playlist')}</div>` +
@@ -201,7 +205,8 @@ function markPage() {
   all('#nav button').forEach((b) =>
     b.classList.toggle(
       'active',
-      b.dataset.act === page && (page !== 'playlist' || +b.dataset.id === selected),
+      b.dataset.act === (page === 'daily' ? 'mixes' : page) &&
+        (page !== 'playlist' || +b.dataset.id === selected),
     ),
   )
 }
@@ -265,7 +270,7 @@ function go(next, id = null, clear = true) {
     $('#query').value = ''
     $('[data-act="clear"]').hidden = true
   }
-  if (next === 'home') refreshMixes()
+  if (next === 'home' || next === 'mixes') refreshMixes()
   page = next
   selected = id
   limit = 80
@@ -309,6 +314,52 @@ const more = (n) => (n > limit ? '<button class="secondary" data-act="moreRows">
 const learn = (act, label) => `<button class="learn" data-act="${act}">${label}${icon('arrow', 16)}</button>`
 const heading = (title, action = '') => `<div class="heading"><h2>${esc(title)}</h2>${action}</div>`
 const counted = (n, word) => `<span class="pop">${n.toLocaleString()}</span> ${word}${n === 1 ? '' : 's'}`
+const fromIds = (ids) => ids.map((id) => tracks.get(id)).filter(Boolean)
+const featured = () => (daily.daily?.length ? daily.daily : daily.mixes.filter((m) => m.tracks.length))
+const mixArtists = (mix) => [...new Set(fromIds(mix.tracks).map((t) => t.artist))].slice(0, 3).join(' · ')
+const descriptions = {
+  Chill: 'Lower energy and softer sounds',
+  Workout: 'Fast tempos and a strong beat',
+  Focus: 'Steady levels and a gentler pace',
+  Discover: 'Songs outside your recent rotation',
+  'On Rotation': 'Recent favorites and familiar sounds',
+}
+function analysisText() {
+  if (!analysisStatus?.total) return ''
+  const { done, total, failed } = analysisStatus
+  const retry = failed && me.admin ? ' Scan the library to retry.' : ''
+  return `${done - failed} of ${total} songs analyzed.${failed ? ' Failed to analyze ' + failed + '.' + retry : ''}`
+}
+function mixLibrary() {
+  if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
+  if (!daily.mixes.length)
+    return '<h1>Mixes</h1><p>Play or like a song to refresh your mixes.</p>' + learn('songs', 'Browse songs')
+  function section(group, title, caption) {
+    const mixes = daily[group]
+    if (!mixes?.length) return ''
+    return `<section class="mix-section"><div><h2>${title}</h2><p>${caption}</p></div><div>${mixes
+      .map((mix, i) => {
+        const picks = fromIds(mix.tracks)
+        const attrs = `data-group="${group}" data-id="${i}"`
+        if (!picks.length)
+          return '<p class="mix-empty">Discover will return when there are more songs outside your recent rotation.</p>'
+        return `<div class="mix-row">
+          ${btn('playStation', 'play', 'Play ' + mix.title, attrs)}
+          <button data-act="openMix" ${attrs}>
+          ${cover(picks[0])}<span class="mix-name"><b>${esc(mix.title)}</b><span>${esc(descriptions[mix.title] || mixArtists(mix))}</span></span>
+          <span class="mix-count">${counted(picks.length, 'song')}</span>${icon('arrow', 18)}</button></div>`
+      })
+      .join('')}</div></section>`
+  }
+  return (
+    '<h1>Mixes</h1>' +
+    section('daily', 'Daily mixes', 'Songs grouped by sound, refreshed each day.') +
+    section('mixes', 'For you', 'Based on your likes, plays and skips.') +
+    (section('moods', 'By mood', 'Selected by tempo, energy and tone.') ||
+      '<p>Daily and mood mixes need audio measurements from your library.</p>') +
+    '<p>Open a song’s options and choose Song Radio for similar tracks.</p>'
+  )
+}
 function settings() {
   return `<h1>Profiles & settings</h1>
     <article>${heading(me.name, avatars())}<p>${me.admin ? 'Administrator' : 'Listener'} · ${esc(location.host)}</p>
@@ -322,13 +373,13 @@ function settings() {
       .join('')}</div></article>
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
+    <p id="analysis">${esc(analysisText())}</p>
     ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>`
 }
 function render() {
   root.append($('#conversion'))
   $('#conversion').hidden = true
   const library = [...tracks.values()]
-  const fromIds = (ids) => ids.map((id) => tracks.get(id)).filter(Boolean)
   const target = $('#content')
   let html = '',
     title = labels[page],
@@ -336,14 +387,14 @@ function render() {
     extra = ''
   rows = library
   if (page === 'settings') html = settings()
+  else if (page === 'mixes') html = mixLibrary()
   else if (page === 'home') {
     const recent = fromIds([...new Set(me.history.map((h) => h.track))])
     const full = library.length > 0
-    const mixes = daily.mixes
+    const mixes = featured()
     if (!mixes[activeMix]) activeMix = 0
     const mix = mixes[activeMix]
     const picks = mix ? fromIds(mix.tracks) : []
-    const artists = [...new Set(picks.map((t) => t.artist))].slice(0, 3)
     const date = new Date(daily.day + 'T00:00:00Z').toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -351,13 +402,13 @@ function render() {
     })
     html = `<section class="banner">
       <div class="hero-text">
-        <small>${full ? 'DAILY MIX / ' + esc(date) : 'YAM / LIBRARY'}</small>
+        <small>${full ? 'MADE FOR YOU / ' + esc(date) : 'YAM / LIBRARY'}</small>
         <h1>${full && mix ? esc(mix.title) : 'Welcome, ' + esc(me.name)}</h1>
-        <p>${full ? esc(artists.join(' · ')) : 'Add songs to your music folder to get started.'}</p>
-        <div class="actions">${picks.length ? `<button class="primary" data-act="playMix">${icon('play', 16)} Play mix</button>${learn('daily', 'Track list')}` : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div>
+        <p>${full ? (mix ? esc(mixArtists(mix)) : 'Play or like a song to refresh your mixes.') : 'Add songs to your music folder to get started.'}</p>
+        <div class="actions">${picks.length ? `<button class="primary" data-act="playMix">${icon('play', 16)} Play mix</button>${learn('daily', 'Track list')}` : full ? learn('songs', 'Browse songs') : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div>
       </div>
       ${sleeve(activeMix)}
-      ${full ? `<div class="mix-index">${mixes.map((m, i) => `<button data-act="selectMix" data-id="${i}" aria-pressed="${i === activeMix}"><small>0${i + 1}</small><span>${esc(m.title)}</span></button>`).join('')}</div>` : ''}
+      ${full ? `<div class="mix-index">${mixes.map((m, i) => `<button data-act="selectMix" data-id="${i}" aria-pressed="${i === activeMix}"><small>0${i + 1}</small><span>${esc(daily.daily?.length ? tracks.get(m.tracks[0])?.artist || m.title : m.title)}</span></button>`).join('')}${learn('mixes', 'All mixes')}</div>` : ''}
     </section>`
     if (full) {
       rows = (recent.length ? recent : library).slice(0, 8)
@@ -394,12 +445,11 @@ function render() {
       more(artistNames.length)
   else {
     if (page === 'daily') {
-      const mix = daily.mixes[activeMix]
-      if (!mix) return go('home')
-      rows = fromIds(mix.tracks)
-      title = mix.title
-      sub = 'Daily mix ' + (activeMix + 1)
-      extra = learn('home', 'All mixes')
+      // A background scan or a new day must not change an open track list.
+      rows = fromIds(selected.tracks)
+      title = selected.title
+      sub = selected.subtitle || descriptions[title] || mixArtists(selected)
+      extra = learn('mixes', 'All mixes')
     }
     if (page === 'likes') rows = fromIds(me.likes)
     if (page === 'history') rows = fromIds(me.history.map((h) => h.track))
@@ -449,14 +499,25 @@ function options(trigger, id) {
   const t = tracks.get(id)
   const entry = (act, symbol, label) =>
     `<button data-act="${act}" data-id="${id}" data-index="${trigger.dataset.index}">${icon(symbol, 17)}${label}</button>`
+  const details = [
+    t.format.toUpperCase(),
+    t.year,
+    t.genre,
+    t.bpm && Math.round(t.bpm) + ' BPM',
+    t.musical_key,
+    t.energy != null && Math.round(100 * t.energy) + '% energy',
+    t.loudness_db != null && Math.round(t.loudness_db) + ' dBFS',
+    t.analysis_failed && 'Audio analysis unavailable',
+  ]
   menu.innerHTML =
     entry('enqueue', 'queue', 'Add to queue') +
     entry('choose', 'list', 'Add to playlist') +
+    entry('radio', 'radio', 'Song Radio') +
     entry('artist', 'user', 'View artist') +
     entry('album', 'disc', 'View album') +
     (page === 'playlist' ? entry('remove', 'close', 'Remove from playlist') : '') +
     (page === 'queue' ? entry('dequeue', 'close', 'Remove from queue') : '') +
-    `<p>${esc([t.format.toUpperCase(), t.year, t.genre].filter(Boolean).join(' · '))}</p>`
+    `<p>${esc(details.filter(Boolean).join(' · '))}</p>`
   menu.hidden = false
   const box = trigger.getBoundingClientRect()
   const above = box.bottom + menu.offsetHeight > innerHeight
@@ -527,11 +588,29 @@ async function action(b) {
       render()
       break
     case 'daily':
-      go('daily')
+      go('daily', featured()[activeMix])
       break
-    case 'playMix':
-      player.start(daily.mixes[activeMix].tracks.filter((id) => tracks.has(id)))
+    case 'openMix':
+      go('daily', daily[b.dataset.group][id])
       break
+    case 'playStation':
+    case 'playMix': {
+      const mix = act === 'playMix' ? featured()[activeMix] : daily[b.dataset.group][id]
+      player.start(mix.tracks.filter((id) => tracks.has(id)))
+      break
+    }
+    case 'radio': {
+      const seed = tracks.get(id)
+      const station = await api('radio/' + id)
+      if (!station.tracks.length) return notify('No similar tracks found in this library yet.')
+      const source = station.mode === 'audio' ? 'Similar sound' : 'Matched by tags'
+      go('daily', {
+        ...station,
+        title: 'Song Radio',
+        subtitle: `${seed.title} by ${seed.artist} · ${source}`,
+      })
+      break
+    }
     case 'sidebar':
       document.body.classList.toggle('open-nav')
       break
@@ -702,34 +781,48 @@ document.addEventListener(
   },
   true,
 )
+async function scanUpdate(scan) {
+  const analysis = scan.analysis
+  analysisStatus = analysis
+  if ($('#analysis')) $('#analysis').textContent = analysisText()
+  const working = analysis && analysis.done < analysis.total
+  const el = $('#connection span')
+  el.classList.toggle('shine', !!(scan.scanning || working))
+  el.textContent = scan.scanning
+    ? 'Scanning…'
+    : scan.errors
+      ? scan.errors + ' scan errors'
+      : working
+        ? `Analyzing ${analysis.done}/${analysis.total}`
+        : analysis?.failed
+          ? analysis.failed + ' analysis errors'
+          : ''
+  $('#connection').hidden = !el.textContent
+  if (scan.scanning) return
+  const changed =
+    scanRevision !== scan.revision &&
+    (scan.changed || scanRevision === undefined || scanRevision + 1 !== scan.revision)
+  if (changed) {
+    await Promise.all([catalogue(), refreshProfile()])
+    player.restore()
+    render()
+  } else if (audioRevision !== analysis?.revision) {
+    await catalogue()
+    if (page === 'home' || page === 'mixes') render()
+  }
+  if (scan.manual && scan.revision !== scanRevision) {
+    notify(scan.errors ? 'Scan completed with errors' : 'Scan complete', !scan.errors)
+  }
+  scanRevision = scan.revision
+  audioRevision = analysis?.revision
+}
 function listen() {
   socket = new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/events',
   )
-  socket.onmessage = async (e) => {
-    const scan = JSON.parse(e.data)
-    $('#connection').hidden = !scan.scanning && !scan.errors
-    const el = $('#connection span')
-    el.classList.toggle('shine', scan.scanning)
-    el.textContent = scan.scanning ? 'Scanning…' : scan.errors ? scan.errors + ' scan errors' : ''
-    if (scan.scanning) return
-    if (
-      scanRevision !== scan.revision &&
-      (scan.changed || scanRevision === undefined || scanRevision + 1 !== scan.revision)
-    ) {
-      try {
-        await Promise.all([catalogue(), refreshProfile()])
-        player.restore()
-        render()
-      } catch (error) {
-        notify(error.message)
-        return
-      }
-    }
-    if (scan.manual && scan.revision !== scanRevision) {
-      notify(scan.errors ? 'Scan completed with errors' : 'Scan complete', !scan.errors)
-    }
-    scanRevision = scan.revision
+  let pending = Promise.resolve()
+  socket.onmessage = (e) => {
+    pending = pending.then(() => scanUpdate(JSON.parse(e.data))).catch((error) => notify(error.message))
   }
   socket.onclose = () => {
     $('#connection').hidden = false
@@ -744,7 +837,10 @@ async function boot() {
   me = await api('me')
   document.body.dataset.theme = me.theme
   shell()
-  scanRevision = (await api('scan')).revision
+  const scan = await api('scan')
+  scanRevision = scan.revision
+  audioRevision = scan.analysis?.revision
+  analysisStatus = scan.analysis
   await catalogue()
   player = createPlayer({
     tracks,
@@ -763,13 +859,14 @@ async function boot() {
   render()
   listen()
   setInterval(() => {
-    if (page === 'home' && new Date().toISOString().slice(0, 10) !== daily.day) refreshMixes()
+    if ((page === 'home' || page === 'mixes') && new Date().toISOString().slice(0, 10) !== daily.day)
+      refreshMixes()
   }, 60000)
 }
 async function refreshMixes() {
   try {
     const next = await api('mixes')
-    if (page === 'home' && JSON.stringify(next) !== JSON.stringify(daily)) {
+    if ((page === 'home' || page === 'mixes') && JSON.stringify(next) !== JSON.stringify(daily)) {
       daily = next
       render()
     }

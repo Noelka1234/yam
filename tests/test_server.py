@@ -120,8 +120,14 @@ async def test_changes(server):
     ws = await c.ws_connect("/api/events")
     await ws.receive_json()
     await c.post("/api/scan", json={})
-    assert (await ws.receive_json(timeout=3))["scanning"]
-    assert (await ws.receive_json(timeout=3))["changed"] == 1
+    # Background analysis can also report progress between metadata events.
+    async with asyncio.timeout(3):
+        while not (event := await ws.receive_json()).get("manual"):
+            pass
+        assert event["scanning"]
+        while (event := await ws.receive_json())["scanning"]:
+            pass
+        assert event["changed"] == 1
     await ws.close()
     (t,) = await (await c.get("/api/tracks")).json()
     assert (t["id"], t["title"], t["year"], t["track_number"], t["genre"]) == (

@@ -6,6 +6,7 @@ import tempfile
 import wave
 from pathlib import Path
 
+import numpy as np
 from aiohttp.test_utils import TestServer
 from playwright.sync_api import sync_playwright
 
@@ -13,6 +14,13 @@ from apps.server.main import create_app
 
 
 def fixture(music):
+    # Three distinct diagnostic signals, each shared across two albums.
+    t = np.arange(8000 * 45) / 8000
+    signals = [
+        0.04 * np.sin(2 * np.pi * 230 * t),
+        0.7 * np.sin(2 * np.pi * 90 * t) * np.exp(-35 * (t % 0.4)),
+        0.3 * np.sin(2 * np.pi * 2100 * t),
+    ]
     for i, album in enumerate(
         [
             "Tide Pools",
@@ -39,7 +47,7 @@ def fixture(music):
         for j, song in enumerate(["First Light", "Drifting", "Wildflowers"]):
             with wave.open(str(path / f"{j + 1} - {song}.wav"), "wb") as file:
                 file.setparams((1, 2, 8000, 0, "NONE", "NONE"))
-                file.writeframes(bytes(8000 * 2 * 45))
+                file.writeframes((signals[i % 3] * 32767).astype("<i2").tobytes())
 
 
 def exercise(url, music):
@@ -104,6 +112,17 @@ def exercise(url, music):
             p.click("#auth .primary")
         assert result.value.ok
         p.wait_for_selector(".stack")
+        p.wait_for_function(
+            """async () => {
+                const {analysis} = await (await fetch('/api/scan')).json()
+                return analysis.done === 18 && !analysis.failed
+            }""",
+            polling=200,
+            timeout=30000,
+        )
+        p.wait_for_selector("h1:has-text('Daily mix 01')")
+        p.wait_for_selector("#connection", state="hidden")
+        assert p.locator('[data-act="selectMix"]').count() == 3
         shot("home")
         animation(".grid", "rise")
         animation(".glow", "drift")
@@ -126,7 +145,7 @@ def exercise(url, music):
         click("playMix")
         p.wait_for_selector("body.playing")
         click("daily")
-        assert p.locator(".row").count() == 9
+        assert p.locator(".row").count() == 6
         with p.expect_response(
             lambda r: "/api/history/" in r.url and r.request.method == "PUT"
         ) as skipped:
@@ -145,6 +164,23 @@ def exercise(url, music):
         }""")
         p.click("dialog .primary")
         p.wait_for_selector("#equalizer[aria-pressed=true]")
+        click("mixes")
+        p.wait_for_selector(".mix-row:has-text('On Rotation')")
+        assert p.locator("[data-act=openMix][data-group=moods]").count() == 3
+        shot("mixes")
+        fit()
+        p.locator('[data-act=openMix]:has-text("Workout")').click()
+        p.wait_for_selector("h1:has-text('Workout')")
+        seed = p.locator(".row").first.get_attribute("data-id")
+        click("more")
+        p.wait_for_selector("#menu p:has-text('energy')")
+        click("radio")
+        p.wait_for_selector("h1:has-text('Song Radio')")
+        assert "Similar sound" in p.locator(".collection").inner_text()
+        assert p.locator(".row").count() >= 4
+        assert not p.locator(f'.row[data-id="{seed}"]').count()
+        click("play")
+        p.wait_for_selector("body.playing")
         click("home")
         p.wait_for_selector(".stack")
         click("playAlbum")
@@ -230,6 +266,13 @@ def exercise(url, music):
             assert effect in effects, (effect, effects)
         p.emulate_media(reduced_motion="reduce")
         animation(".grid", "none")
+        p.locator(".mix-index [data-act=mixes]").click()
+        p.wait_for_selector(".mix-section")
+        shot("mobile-mixes")
+        fit()
+        p.locator('[data-act=openMix]:has-text("Focus")').click()
+        p.wait_for_selector("h1:has-text('Focus')")
+        fit()
         click("queue")
         fit()
         p.reload()

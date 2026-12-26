@@ -1,103 +1,371 @@
-"""Generate listener-specific daily sequences from local playback signals."""
+"""Offline recommendation model. Only the current listener's events enter a request."""
 
 from collections import Counter
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from math import log1p
-from random import Random
 
+import numpy as np
+
+from .audio import NOTES
 from .library import connect
+
+# All four components are on a 0..1 scale. Tune them together here.
+WEIGHTS = dict(audio=0.40, behavior=0.30, preference=0.20, discovery=0.10)
+HALF_LIFE_DAYS = 21
+MAX_TRACKS = 25
+MAX_ANCHORS = 12
+
+
+def hybrid_score(audio, behavior, preference, discovery):
+    return (
+        WEIGHTS["audio"] * audio
+        + WEIGHTS["behavior"] * behavior
+        + WEIGHTS["preference"] * preference
+        + WEIGHTS["discovery"] * discovery
+    )
+
+
+@dataclass
+class Taste:
+    signal: np.ndarray
+    behavior: np.ndarray
+    preference: np.ndarray
+    novelty: np.ndarray
+    liked: np.ndarray
+    last: np.ndarray
+    favorite: str | None
+
+
+def taste_profile(rows, history, likes, timestamp):
+    """Repeated listens accumulate before saturation. Starts alone are weak evidence."""
+    scores, last = Counter(), {}
+    for tid, played, outcome in history:
+        age = max(0, (timestamp - played) / 86400)
+        last.setdefault(tid, age)
+        points = {"skip": -3, "finish": 3}.get(outcome, 0.6)
+        scores[tid] += points * 0.5 ** (age / HALF_LIFE_DAYS)
+    for tid in likes:
+        scores[tid] += 5
+
+    artists, genres = Counter(), Counter()
+    preferences = []
+    for row in rows:
+        artist = row["artist"].casefold()
+        genre = (row["genre"] or "").casefold()
+        signal = scores[row["id"]]
+        if artist != "unknown artist":
+            artists[artist] += signal
+        if genre:
+            genres[genre] += signal
+        preferences.append((artist, genre))
+
+    signal = np.array([scores[r["id"]] for r in rows], dtype=float)
+    behavior = 0.5 + 0.5 * np.tanh(signal / 5)
+    affinities = np.array(
+        [0.65 * artists[a] + 0.35 * genres[g] for a, g in preferences]
+    )
+    preference = 0.5 + 0.5 * np.tanh(affinities / 9)
+    liked = np.array([r["id"] in likes for r in rows], dtype=bool)
+    days = np.array([last.get(r["id"], np.inf) for r in rows])
+    novelty = np.minimum(days / 60, 1) * np.where(liked, 0.2, 1.0)
+    best = max(artists, key=artists.get, default=None)
+    favorite = next(
+        (
+            r["artist"]
+            for r in rows
+            if r["artist"].casefold() == best and artists[best] > 0
+        ),
+        None,
+    )
+    return Taste(signal, behavior, preference, novelty, liked, days, favorite)
+
+
+def fifths(key):
+    """Major and relative minor keys share a position on the circle of fifths."""
+    if not key:
+        return -1
+    root, mode = key.split()
+    return ((NOTES.index(root) + (3 if mode == "minor" else 0)) * 7) % 12
+
+
+class Sound:
+    """Compare one reference to the catalogue at a time, never an N by N matrix."""
+
+    def __init__(self, rows):
+        def column(name):
+            return np.array([r[name] for r in rows], dtype=float)
+
+        self.energy = column("energy")
+        self.bpm = column("bpm")
+        self.dynamics = column("dynamics_db")
+        self.pulse = column("pulse")
+        self.brightness = column("centroid_hz")
+        self.keys = np.array([fifths(r["musical_key"]) for r in rows])
+        self.valid = np.isfinite(self.energy) & (column("loudness_db") > -65)
+        # Scales define meaningful differences in each dimension. Log frequency
+        # makes relative changes comparable between bass and treble.
+        self.features = np.array(
+            [
+                self.energy / 0.22,
+                column("loudness_db") / 12,
+                np.log1p(self.brightness / 200) / 0.65,
+                column("flatness") / 0.22,
+                column("bass") / 0.35,
+                self.dynamics / 12,
+                self.pulse / 0.35,
+            ]
+        )
+
+    def similar(self, seed):
+        difference = self.features - self.features[:, seed, None]
+        distance = np.sum(
+            np.minimum(difference**2, 4)
+            * np.array([0.22, 0.12, 0.19, 0.10, 0.14, 0.10, 0.13])[:, None],
+            axis=0,
+        )
+        if np.isfinite(self.bpm[seed]):
+            delta = abs(np.log2(self.bpm / self.bpm[seed]))
+            # A half-time beat is a partial match, not a fully identical tempo.
+            delta = np.minimum(delta, abs(delta - 1) + 0.22)
+            distance += np.nan_to_num(0.28 * np.minimum((delta / 0.32) ** 2, 4))
+        if self.keys[seed] >= 0:
+            interval = abs(self.keys - self.keys[seed])
+            distance += np.where(
+                self.keys >= 0, 0.05 * np.minimum(interval, 12 - interval), 0
+            )
+        return np.where(self.valid, np.exp(-distance), 0.0)
+
+    def taste_match(self, taste):
+        # Preserve multiple styles rather than averaging loud and soft favorites
+        # into a single sound which the listener may never have played.
+        anchors = np.flatnonzero(self.valid & (taste.signal >= 0.1))
+        if not len(anchors):
+            return np.full(len(self.valid), 0.5)
+        anchors = anchors[
+            np.argsort(-taste.signal[anchors], kind="stable")[:MAX_ANCHORS]
+        ]
+        weights = np.sqrt(taste.signal[anchors])
+        peak = np.zeros(len(self.valid))
+        average = np.zeros(len(self.valid))
+        # A lone start or a long-ago play should not count like a recent finish.
+        maximum = max(np.sqrt(3), weights.max())
+        total = weights.sum()
+        for seed, weight in zip(anchors, weights):
+            match = self.similar(seed)
+            peak = np.maximum(peak, match * weight / maximum)
+            average += (weight / total) * match
+        confidence = weights.max() / maximum
+        return np.where(
+            self.valid,
+            0.6 * peak + 0.4 * confidence * average + 0.5 * (1 - confidence),
+            0.5,
+        )
+
+    def moods(self):
+        # Soft targets work across genres. Missing tempo carries neutral evidence.
+        def pace(target, width):
+            return np.nan_to_num(np.exp(-(((self.bpm - target) / width) ** 2)), nan=0.5)
+
+        gentle = 1 - np.minimum(self.brightness / 3000, 1)
+        steady = 1 - np.minimum(self.dynamics / 20, 1)
+        yield "Chill", 0.50 * (1 - self.energy) + 0.30 * pace(78, 30) + 0.20 * gentle
+        yield (
+            "Workout",
+            0.45 * self.energy
+            + 0.35 * pace(145, 38)
+            + 0.20 * np.minimum(self.pulse * 3, 1),
+        )
+        yield (
+            "Focus",
+            0.35 * steady
+            + 0.25 * gentle
+            + 0.20 * pace(98, 36)
+            + 0.20 * (1 - abs(self.energy - 0.43)),
+        )
+
+
+class Recommendations:
+    def __init__(self, data, uid, now):
+        self.day = now.date().isoformat()
+        with closing(connect(data)) as db:
+            db.execute("BEGIN")
+            self.rows = db.execute("""
+                SELECT t.id,artist,genre,album,album_artist,bpm,energy,loudness_db,
+                       musical_key,centroid_hz,flatness,bass,dynamics_db,pulse
+                FROM tracks t LEFT JOIN audio_features f ON t.id=f.track
+                ORDER BY t.id
+            """).fetchall()
+            likes = {
+                r[0] for r in db.execute("SELECT track FROM likes WHERE user=?", (uid,))
+            }
+            history = db.execute(
+                """SELECT track,played,outcome FROM history WHERE user=?
+                                ORDER BY played DESC,rowid DESC LIMIT 5000""",
+                (uid,),
+            )
+            self.taste = taste_profile(self.rows, history, likes, now.timestamp())
+        self.sound = Sound(self.rows)
+        self.ids = np.array([r["id"] for r in self.rows], dtype=int)
+        self.artists = np.array(
+            [r["artist"].casefold() for r in self.rows], dtype=object
+        )
+        self.albums = np.array(
+            [(r["album_artist"] + "\n" + r["album"]).casefold() for r in self.rows],
+            dtype=object,
+        )
+        self.eligible = self.taste.signal > -1
+        self.limit = min(MAX_TRACKS, max(3, (len(self.rows) + 1) // 2))
+        rng = np.random.default_rng([uid, now.date().toordinal()])
+        self.discovery = 0.5 * self.taste.novelty + 0.3 * rng.random(len(self.rows))
+        self.match = self.sound.taste_match(self.taste)
+
+    def score(self, audio):
+        return hybrid_score(
+            audio, self.taste.behavior, self.taste.preference, self.discovery
+        )
+
+    def sequence(self, score, mask, limit=None):
+        """Spend the remaining 20% of discovery on artist and album variety."""
+        candidates = np.flatnonzero(mask & self.eligible)
+        # Only candidates within the variety bonus of the top results can enter.
+        limit = limit or self.limit
+        bonus = 0.2 * WEIGHTS["discovery"]
+        if len(candidates) > limit:
+            values = score[candidates]
+            floor = np.partition(values, -limit)[-limit] - bonus
+            candidates = candidates[values >= floor]
+        ranks = score[candidates].copy()
+        ids = []
+        for _ in range(min(limit, len(candidates))):
+            i = ranks.argmax()
+            picked = candidates[i]
+            ids.append(int(self.ids[picked]))
+            ranks[i] = -np.inf
+            different = (self.artists[candidates] != self.artists[picked]).astype(float)
+            other_album = (self.albums[candidates] != self.albums[picked]).astype(float)
+            ranks = np.where(
+                np.isfinite(ranks),
+                score[candidates] + bonus * (0.65 * different + 0.35 * other_album),
+                -np.inf,
+            )
+        return ids
+
+    def clusters(self):
+        """Seed with a favorite, then choose distant, high-affinity exemplars."""
+        valid = self.sound.valid & self.eligible
+        count = min(3, (int(valid.sum()) + 4) // 5)
+        if not count:
+            return []
+        base = self.score(self.match)
+        affinity = []
+        nearest = np.zeros(len(valid))
+        for _ in range(count):
+            priority = (0.18 + base) * (1 - nearest)
+            seed = np.argmax(np.where(valid, priority, -1))
+            if nearest[seed] > 0.86:
+                break
+            match = self.sound.similar(seed)
+            affinity.append(match)
+            nearest = np.maximum(nearest, match)
+        # Each song belongs to only its closest cluster, even if the listener
+        # likes several of the seeds. Small libraries may have just one mix.
+        assigned = np.argmax(affinity, axis=0)
+        mixes = []
+        for i, similarity in enumerate(affinity):
+            mask = valid & (assigned == i)
+            ids = self.sequence(
+                self.score(0.7 * similarity + 0.3 * self.match), mask, MAX_TRACKS
+            )
+            mixes.append({"title": f"Daily mix {i + 1:02}", "tracks": ids})
+        return mixes
+
+    def collections(self):
+        profile = self.taste
+        score = self.score(self.match)
+        favorites = profile.signal >= 0.5
+        # Keep a usable queue on small/new libraries, with favorites first.
+        rotation = self.sequence(score, favorites)
+        if len(rotation) < self.limit:
+            rotation += self.sequence(score, ~favorites, self.limit - len(rotation))
+        # Reserve Discover for tracks outside recent rotation and saved songs.
+        discover = self.sequence(score, (profile.last >= 14) & ~profile.liked)
+        if not self.eligible.any():
+            return []
+        station = profile.favorite
+        artist_match = (
+            (self.artists == station.casefold()) if station else np.zeros(len(self.ids))
+        )
+        radio = self.sequence(
+            self.score(0.6 * self.match + 0.4 * artist_match), self.eligible
+        )
+        return [
+            {
+                "title": "On Rotation" if favorites.any() else "Library picks",
+                "tracks": rotation,
+            },
+            {"title": "Discover", "tracks": discover},
+            {
+                "title": station + " radio" if station else "Artist shuffle",
+                "tracks": radio,
+            },
+        ][: len(self.rows)]
+
+    def mood_mixes(self):
+        usable = self.sound.valid & self.eligible
+        if not usable.any():
+            return []
+        result = []
+        for title, match in self.sound.moods():
+            cutoff = max(np.median(match[usable]), match[usable].max() - 0.22)
+            mask = usable & (match >= cutoff)
+            result.append(
+                {"title": title, "tracks": self.sequence(self.score(match), mask)}
+            )
+        return result
+
+    def radio(self, tid):
+        indices = np.flatnonzero(self.ids == tid)
+        if not len(indices):
+            return None
+        index = indices[0]
+        others = (self.ids != tid) & self.eligible
+        analyzed = others & self.sound.valid
+        if self.sound.valid[index] and analyzed.any():
+            match = self.sound.similar(index)
+            # Do not let a popular but sonically unrelated song displace a neighbor.
+            mask = analyzed & (match >= 0.75 * match[analyzed].max())
+            mode = "audio"
+        else:
+            seed = self.rows[index]
+            match = np.zeros(len(self.rows))
+            if self.artists[index] != "unknown artist":
+                match += 0.45 * (self.artists == self.artists[index])
+            if seed["genre"]:
+                genre = seed["genre"].casefold()
+                match += 0.35 * np.array(
+                    [(r["genre"] or "").casefold() == genre for r in self.rows]
+                )
+            if seed["album"].casefold() != "unknown album":
+                match += 0.2 * (self.albums == self.albums[index])
+            mask = others & (match > 0)
+            mode = "metadata"
+        return {
+            "seed": tid,
+            "mode": mode,
+            "tracks": self.sequence(self.score(match), mask, MAX_TRACKS),
+        }
 
 
 def daily_mixes(data, uid, now=None):
-    now = now or datetime.now(timezone.utc)
-    day = now.date().isoformat()
-    with closing(connect(data)) as db:
-        tracks = {
-            r["id"]: r
-            for r in db.execute("SELECT id, artist, genre FROM tracks ORDER BY id")
-        }
-        likes = {
-            r[0] for r in db.execute("SELECT track FROM likes WHERE user=?", (uid,))
-        }
-        history = db.execute(
-            "SELECT track, played, outcome FROM history WHERE user=? ORDER BY played DESC,rowid DESC LIMIT 5000",
-            (uid,),
-        )
-        scores, last = Counter(), {}
-        for track, played, outcome in history:
-            age = max(0, (now.timestamp() - played) / 86400)
-            last.setdefault(track, age)
-            weight = {"skip": -3, "finish": 3}.get(outcome, 0.6)
-            scores[track] += weight * 0.5 ** (age / 21)
-    for track in likes:
-        scores[track] += 5
+    model = Recommendations(data, uid, now or datetime.now(timezone.utc))
+    return {
+        "day": model.day,
+        "mixes": model.collections(),
+        "daily": model.clusters(),
+        "moods": model.mood_mixes(),
+    }
 
-    artists, genres = Counter(), Counter()
 
-    def features(t):
-        return t["artist"].casefold(), (t["genre"] or "").casefold()
-
-    for tid, t in tracks.items():
-        artist, genre = features(t)
-        if artist != "unknown artist":
-            artists[artist] += scores[tid]
-        if genre:
-            genres[genre] += scores[tid]
-    rng = Random(f"{uid}:{day}")
-    preferred = [a for a, score in artists.most_common(5) if score > 0]
-    anchor = (
-        rng.choices(preferred, weights=[artists[a] for a in preferred])[0]
-        if preferred
-        else None
-    )
-    station = next((t for t in tracks.values() if features(t)[0] == anchor), None)
-    titles = [
-        "On rotation",
-        "Deep cuts",
-        station["artist"] + " radio" if station else "Artist shuffle",
-    ]
-    if not last and not likes:
-        titles[:2] = ["Library picks", "Off the shelf"]
-    rankings = [[], [], []]
-    for tid, t in tracks.items():
-        artist, genre = features(t)
-        affinity = log1p(max(0, artists[artist])) + 0.6 * log1p(max(0, genres[genre]))
-        penalty = min(0, scores[tid]) * 2
-        ranks = (
-            scores[tid] + affinity,
-            affinity + min(1, last.get(tid, 60) / 60) * 4 - int(tid in likes) + penalty,
-            5 * (artist == anchor)
-            + 2 * bool(station and genre and genre == features(station)[1])
-            + 0.4 * affinity
-            + penalty,
-        )
-        for pool, rank in zip(rankings, ranks):
-            pool.append((rank + rng.uniform(0, 3), tid))
-
-    # Interleave artists and reserve different opening tracks for small libraries.
-    mixes, openers = [], set()
-    for title, pool in zip(titles[: len(tracks)], rankings):
-        pool.sort(reverse=True)
-        ids, names = [], []
-        size = min(len(pool), 25, max(3, (len(pool) + 1) // 2))
-        while len(ids) < size:
-            index = next(
-                (
-                    i
-                    for i, (_, tid) in enumerate(pool)
-                    if (
-                        tracks[tid]["artist"] != names[-1]
-                        if ids
-                        else tid not in openers
-                    )
-                ),
-                0,
-            )
-            _, tid = pool.pop(index)
-            ids.append(tid)
-            names.append(tracks[tid]["artist"])
-        if ids:
-            openers.add(ids[0])
-            mixes.append({"title": title, "tracks": ids})
-    return {"day": day, "mixes": mixes}
+def song_radio(data, uid, tid):
+    return Recommendations(data, uid, datetime.now(timezone.utc)).radio(tid)

@@ -1,3 +1,4 @@
+import { appearance, illuminate, isGlass } from './glass.js'
 import { createCustomizations } from './customize.js'
 import { icon } from './icons.js'
 import { sleeve } from './art.js'
@@ -48,6 +49,9 @@ function libraryTools(input) {
 let me,
   player,
   custom,
+  preview,
+  savingTheme = false,
+  drawerStart = 0,
   unavailable = 0,
   page = 'home',
   selected,
@@ -265,8 +269,12 @@ function shell() {
         ${me.admin ? btn('scan', 'scan', 'Scan library', 'tabindex="-1"') : btn('likes', 'heart', 'Liked songs', 'tabindex="-1"')}</div>
         <div id="people"></div>
       </header>
+    <div id="preview-tools" hidden><span>Preview</span>
+      <button data-act="cancelTheme">Cancel</button><button data-act="saveTheme" class="primary">Save</button>
+    </div>
       <section id="content" tabindex="-1"><div class="grid">${'<div class="skeleton"></div>'.repeat(6)}</div></section>
     </main>
+    <section id="up-next" aria-label="Play queue" tabindex="-1" hidden></section>
     <footer><div id="now"></div>
       <div class="transport"><div class="controls">
         ${btn('', 'shuffle', 'Shuffle', 'id="shuffle" aria-pressed="false"')}
@@ -297,15 +305,18 @@ const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
 function playerChanged() {
   const t = player.current()
+  illuminate(t)
   $('#now').innerHTML =
     `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${player.playing ? 'Now playing' : 'Paused'}</small>
     <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span><span id="custom-caption" hidden></span></div></button>${t ? likeButton(t.id) : ''}`
   const queue = $('.tools [data-act="queue"]')
+  if (!$("#up-next").hidden) drawQueue()
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
   if (page === 'queue' || page === 'now') render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
 }
 function go(next, id = null, clear = true, fromHistory = false) {
+  closeQueue()
   if (!fromHistory && player) {
     const replace = next === page && (id === selected || next === 'search')
     const entry = { page: next, id, query: clear ? '' : $('#query').value, profile: me.profileKey }
@@ -354,16 +365,17 @@ function albumSongs(t) {
         a.disc_number - b.disc_number || a.track_number - b.track_number || a.title.localeCompare(b.title),
     )
 }
-function song(t, i) {
-  const active = page === 'queue' ? player.index === i : player.current()?.id === t.id
+function song(t, i, drawer = false) {
+  const queued = drawer || page === 'queue'
+  const active = queued ? player.index === i : player.current()?.id === t.id
   return `<div class="row ${active ? 'current' : ''}" data-id="${t.id}">
-    <button class="song" data-act="play" data-index="${i}" aria-label="Play ${esc(t.title)}">
+    <button class="song" data-act="${queued ? 'jump' : 'play'}" data-index="${i}" aria-label="Play ${esc(t.title)}">
       <span class="num">${i + 1}</span>${cover(t)}<span><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span></button>
     <button class="album" data-act="album" data-id="${t.id}">${esc(t.album)}</button>
     ${likeButton(t.id)}<time>${clock(t.duration)}</time>${btn('more', 'more', 'Song options', `data-id="${t.id}" data-index="${i}"`)}</div>`
 }
 function songList() {
-  return `<div class="songs">${rows.slice(0, limit).map(song).join('')}</div>` + more(rows.length)
+  return `<div class="songs">${rows.slice(0, limit).map((t, i) => song(t, i)).join('')}</div>` + more(rows.length)
 }
 const more = (n) => (n > limit ? '<button class="secondary" data-act="moreRows">Show more</button>' : '')
 const learn = (act, label) => `<button class="learn" data-act="${act}">${label}${icon('arrow', 16)}</button>`
@@ -435,8 +447,98 @@ function listening() {
     <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
     <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
     ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}</div></div></section>
+    ${document.body.dataset.glass ? `<div class="glass-next">
+      ${next ? cover(next) : ''}
+      <div><small>${next ? 'UP NEXT' : 'END OF QUEUE'}</small>
+      ${next ? `<b>${esc(next.title)}</b><span>${esc(next.artist)}</span>` : ''}</div>
+      ${btn('queue', 'queue', 'View queue')}</div>` : `
     ${heading('Play queue', learn('queue', 'View queue'))}
-    <p>${next ? 'Next in queue · ' + esc(next.title) + ' · ' + esc(next.artist) : 'End of queue'}</p>`
+    <p>${next ? 'Next in queue · ' + esc(next.title) + ' · ' + esc(next.artist) : 'End of queue'}</p>`}`
+}
+function closeQueue(focus = false) {
+  const drawer = $('#up-next')
+  if (!drawer || drawer.hidden) return
+  drawer.hidden = true
+  drawer.replaceChildren()
+  const toggle = $('.tools [data-act="queue"]')
+  toggle.setAttribute('aria-expanded', 'false')
+  if (focus) toggle.focus()
+}
+function drawQueue(center = false) {
+  const drawer = $('#up-next')
+  const focus = drawer.contains(document.activeElement) ? document.activeElement.dataset : null
+  const ids = player.queue
+  if (center) drawerStart = Math.max(0, player.index - 2)
+  drawerStart = Math.min(drawerStart, Math.max(0, ids.length - 1))
+  const end = Math.min(ids.length, drawerStart + 80)
+  const scroll = drawer.querySelector('.drawer-list')?.scrollTop || 0
+  drawer.innerHTML = `<div class="heading"><h2>Play queue</h2>
+    ${btn('dismissQueue','close','Close queue')}</div>
+    <div class="drawer-list">
+      ${drawerStart ? '<button data-act="earlier">Earlier songs</button>' : ''}
+      ${ids.length ? ids.slice(drawerStart,end).map((id,i)=>song(tracks.get(id),i+drawerStart,true)).join('') : '<p>Your queue is empty.</p>'}
+      ${end < ids.length ? '<button data-act="later">More songs</button>' : ''}
+    </div>
+    <div class="actions"><span>${counted(ids.length,'song')}</span>
+      ${ids.length ? '<button data-act="findActive">Playing now</button><button data-act="clearQueue">Clear queue</button>' : ''}
+    </div>`
+  drawer.querySelector('.drawer-list').scrollTop = center ? 0 : scroll
+  if (focus?.act) {
+    const target = [...drawer.querySelectorAll('button')].find((button) =>
+      button.dataset.act === focus.act && button.dataset.index === focus.index)
+    ;(target || drawer).focus({preventScroll:true})
+  }
+}
+function showQueue() {
+  const drawer = $('#up-next')
+  if (!drawer.hidden) return closeQueue(true)
+  drawer.hidden = false
+  $('.tools [data-act="queue"]').setAttribute('aria-expanded', 'true')
+  drawQueue(true)
+  drawer.focus({preventScroll:true})
+}
+function syncAppearance() {
+  const value = preview ?? me.theme
+  const glass = isGlass(value)
+  if (!glass) closeQueue()
+  $('#preview-tools').hidden = !preview || page === 'settings'
+  const queue = $('.tools [data-act="queue"]')
+  if (glass) {
+    queue.setAttribute('aria-controls','up-next')
+    queue.setAttribute('aria-expanded', !$('#up-next').hidden)
+  } else {
+    queue.removeAttribute('aria-controls')
+    queue.removeAttribute('aria-expanded')
+  }
+  if (page !== 'settings') return
+  $('#glass-options').hidden = !glass
+  $('#preview-actions').hidden = !preview
+  for (const button of all('.theme')) {
+    button.setAttribute('aria-pressed', button.dataset.theme === 'glass' ? glass : button.dataset.theme === value)
+  }
+  for (const button of all('[data-glass-mode]')) button.setAttribute('aria-pressed', value === button.dataset.glassMode)
+}
+function previewTheme(value) {
+  if (savingTheme) return
+  preview = value === me.theme ? undefined : value
+  appearance(preview ?? me.theme)
+  syncAppearance()
+  if (page === 'now') render()
+  custom?.refresh()
+}
+async function saveTheme(value) {
+  if (!value || savingTheme) return
+  savingTheme = true
+  try {
+    await api('me', 'PUT', {theme:value})
+    me.theme = value
+    preview = undefined
+    appearance(value)
+    syncAppearance()
+    if (page === 'now') render()
+    custom?.refresh()
+    notify('Appearance saved', true)
+  } finally { savingTheme = false }
 }
 function settings() {
   return `<h1>Profiles & settings</h1>
@@ -452,7 +554,21 @@ function settings() {
         (theme) =>
           `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
       )
-      .join('')}</div></article>
+      .join('')}
+      <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Liquid Glass</button>
+      </div>
+      <div id="glass-options" hidden>
+      <div class="glass-modes" role="group" aria-label="Liquid Glass appearance">
+        ${[['glass','System'],['glass-light','Light'],['glass-dark','Dark']].map(([value,label]) =>
+          `<button data-act="glassMode" data-glass-mode="${value}">${label}</button>`).join('')}
+      </div>
+      <p>Color follows the album artwork. System follows your device’s light or dark appearance.</p>
+      <div class="actions" id="preview-actions" hidden>
+        <span role="status">Live preview</span>
+        <button data-act="cancelTheme">Cancel</button>
+        <button class="primary" data-act="saveTheme">Save appearance</button>
+      </div></div>
+      <button class="subtle" data-act="resetTheme">Reset to Paper</button></article>
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
     <div class="transitions">
       <label for="transition">Between songs</label>
@@ -594,6 +710,7 @@ function render() {
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
   target.innerHTML = html
+  syncAppearance()
   if ($('#pref')) {
     $('#pref').append($('#conversion'))
     $('#conversion').hidden = false
@@ -602,6 +719,7 @@ function render() {
   custom?.refresh()
 }
 function options(trigger, id) {
+  const queued = page === 'queue' || trigger.closest('#up-next')
   menuTrack = id
   const t = tracks.get(id)
   const entry = (act, symbol, label) =>
@@ -624,11 +742,11 @@ function options(trigger, id) {
     entry('artist', 'user', 'View artist') +
     entry('album', 'disc', 'View album') +
     (page === 'playlist' ? entry('remove', 'close', 'Remove from playlist') : '') +
-    (page === 'queue' && +trigger.dataset.index > 0 ? entry('upQueue', 'up', 'Move up') : '') +
-    (page === 'queue' && +trigger.dataset.index < rows.length - 1
+    (queued && +trigger.dataset.index > 0 ? entry('upQueue', 'up', 'Move up') : '') +
+    (queued && +trigger.dataset.index < player.queue.length - 1
       ? entry('downQueue', 'down', 'Move down')
       : '') +
-    (page === 'queue' ? entry('dequeue', 'close', 'Remove from queue') : '') +
+    (queued ? entry('dequeue', 'close', 'Remove from queue') : '') +
     `<p>${esc(details.filter(Boolean).join(' · '))}</p>`
   menu.hidden = false
   const box = trigger.getBoundingClientRect()
@@ -691,8 +809,24 @@ async function action(b) {
     id = Number(b.dataset.id),
     at = Number(b.dataset.index)
   if (act !== 'quick') quick(false)
+  if (act === 'queue' && document.body.dataset.glass) return showQueue()
   if (Object.hasOwn(labels, act) || ['playlist', 'artist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'dismissQueue':
+      closeQueue(true)
+      break
+    case 'findActive':
+      drawQueue(true)
+      break
+    case 'earlier':
+    case 'later':
+      drawerStart = Math.max(0,drawerStart + (act === 'earlier' ? -80 : 80))
+      drawQueue()
+      $('#up-next .drawer-list').scrollTop = 0
+      break
+    case 'jump':
+      player.jump(at)
+      break
     case 'now':
       if (page === 'now') history.back()
       else go('now')
@@ -879,12 +1013,23 @@ async function action(b) {
         notify('Profile created', true)
       })
       break
+    case 'previewGlass':
+      previewTheme(isGlass(me.theme) ? me.theme : 'glass')
+      break
+    case 'glassMode':
+      previewTheme(b.dataset.glassMode)
+      break
+    case 'cancelTheme':
+      previewTheme(me.theme)
+      break
+    case 'saveTheme':
+      await saveTheme(preview)
+      break
+    case 'resetTheme':
+      await saveTheme('paper')
+      break
     case 'theme':
-      await api('me', 'PUT', { theme })
-      document.body.dataset.theme = me.theme = theme
-      all('.theme').forEach((button) => button.setAttribute('aria-pressed', button === b))
-      custom?.refresh()
-      notify('Theme saved', true)
+      await saveTheme(theme)
       break
     case 'scan':
       await api('scan', 'POST')
@@ -898,6 +1043,7 @@ async function action(b) {
   }
 }
 document.addEventListener('click', (e) => {
+  if (!e.target.closest('#up-next, #menu, dialog, footer, [data-act="queue"]')) closeQueue()
   const button = e.target.closest('button[data-act]')
   menu.hidden = true
   if (button) action(button).catch((err) => notify(err.message))
@@ -913,6 +1059,7 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (menu.hidden && !dialog.open) closeQueue(true)
     menu.hidden = true
     quick(false)
     document.body.classList.remove('open-nav')
@@ -1034,7 +1181,7 @@ async function boot() {
   const status = await api('status')
   if (!status.authenticated) return signIn(status)
   me = await api('me')
-  document.body.dataset.theme = me.theme
+  appearance(me.theme)
   shell()
   const scan = await api('scan')
   scanRevision = scan.revision
@@ -1086,7 +1233,7 @@ async function boot() {
             ].map((k) => [k, song[k]]),
           )
         : null
-      return { page, theme: me.theme, track, playing: player.playing }
+      return { page, theme: preview ?? me.theme, track, playing: player.playing }
     },
     notify,
   )

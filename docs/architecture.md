@@ -62,7 +62,7 @@ All paths below start with `/api`. Send JSON for POST, PUT and PATCH, including 
 | PUT /me/password | current and password. Revokes all other sessions |
 | POST /me/signout-others | Revoke other sessions |
 | GET /me | Profile, profileKey, sessions, playbackRevision, profile names, liked IDs, up to 200 recent plays, playlists with ordered IDs, playback and theme |
-| PUT /me | Optional eq object (enabled boolean and ten integer bands from −12 to +12 dB), theme (ember, lagoon or paper) and playback object with queue of track IDs, zero-based index and position in seconds |
+| PUT /me | Optional eq object (enabled boolean and ten integer bands from −12 to +12 dB), theme (ember, lagoon, paper, glass, glass-light or glass-dark) and playback object with queue of track IDs, zero-based index and position in seconds |
 | PATCH /playback | revision from the last full playback PUT, index and position. Updates the cursor without resending the queue |
 | GET /tracks | Newest indexed first. Optional limit (1–5000) and before (exclusive ID). Returns metadata, duration in seconds, format, optional art key and audio fields above |
 | GET /art/{key} | Embedded image by content key |

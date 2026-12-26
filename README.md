@@ -43,6 +43,12 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 
 Both timed modes use local FFmpeg and Web Audio. They send stereo 16-bit PCM at 44.1 or 48 kHz, or 192 kbps MP3 when **Stream as MP3** is checked. The same browser EQ and volume control apply across the join. PCM uses more bandwidth than compressed files. If the server cannot prepare audio in time or the browser suspends playback, a gap is possible. Yam falls back to direct streaming when a window fails.
 
+### Liquid Glass
+
+In **Profiles & settings → Appearance**, choose **Liquid Glass**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Paper** restores the original default and leaves custom CSS and JavaScript intact.
+
+The web player samples a tiny copy of the active cover locally. Untagged albums use Yam’s printed sleeve colors. In this theme the queue opens beside the player. Use Escape or its close button to dismiss it. The system’s reduced transparency, higher contrast and reduced motion preferences simplify the effects. The underlying player uses the same CSS variables, including `--text`, `--accent`, `--panel` and `--line`.
+
 ### Profiles and customization
 
 In **Profiles & settings** you can change your password or sign out other devices. Under **Appearance → Custom CSS & JavaScript**, try **Insert example**, then **Preview** before saving. Code is opt-in and stored per profile in this browser. Use only code you trust. Visit `/?safe=1` on your server to bypass it and reset both tabs.

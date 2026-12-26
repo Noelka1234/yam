@@ -1,0 +1,210 @@
+"""Glass on a private server, including extremes of cover luminance."""
+
+import asyncio
+import os
+import struct
+import tempfile
+import zlib
+from pathlib import Path
+
+from aiohttp.test_utils import TestServer
+from playwright.sync_api import sync_playwright
+
+from apps.server.main import DB, LIB, create_app
+
+
+def patch(value):
+    """Single opaque pixel, black or white. No artwork files in the repo."""
+
+    def chunk(key, data):
+        return (
+            struct.pack(">I", len(data))
+            + key
+            + data
+            + struct.pack(">I", zlib.crc32(key + data))
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes([0, value, value, value])))
+        + chunk(b"IEND", b"")
+    )
+
+
+def exercise(url):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        p = browser.new_page(
+            color_scheme="dark", viewport={"width": 1366, "height": 850}
+        )
+        p.set_default_timeout(7000)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        assert p.request.post(
+            url + "api/setup", data={"name": "Test", "password": "isolated-pass"}
+        ).ok
+
+        def profile():
+            return p.request.get(url + "api/me").json()
+
+        def settings():
+            p.click('#people [data-act="settings"]')
+
+        def fit():
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert p.evaluate("""() => [...document.querySelectorAll('footer button')].every(b => {
+                 const r=b.getBoundingClientRect()
+                 return !r.width || (r.x>=0 && r.right<=innerWidth && r.bottom<=innerHeight)
+            })""")
+
+        def select(theme):
+            p.click(f'[data-glass-mode="{theme}"]')
+
+        def save():
+            with p.expect_response(
+                lambda r: r.url.endswith("/api/me") and r.request.method == "PUT"
+            ) as res:
+                p.click("#preview-actions [data-act=saveTheme]")
+            assert res.value.ok
+            p.wait_for_selector("#preview-actions", state="hidden")
+
+        ids = [t["id"] for t in p.request.get(url + "api/tracks").json()]
+        assert p.request.put(
+            url + "api/me", data={"playback": {"queue": ids, "position": 1, "index": 0}}
+        ).ok
+        assert (
+            p.request.put(url + "api/me", data={"theme": "glass-invalid"}).status == 400
+        )
+        p.goto(url)
+        settings()
+        assert profile()["theme"] == "paper"
+        p.click("[data-act=previewGlass]")
+        p.wait_for_selector("body[data-glass=dark]")
+        p.emulate_media(color_scheme="light")
+        p.wait_for_selector("body[data-glass=light]")
+        select("glass-dark")
+        assert profile()["theme"] == "paper"
+        p.click("#preview-actions [data-act=cancelTheme]")
+        assert p.locator("#art-light").count() == 0
+        assert p.locator("body").get_attribute("data-theme") == "paper"
+        p.click("[data-act=previewGlass]")
+        select("glass-dark")
+        save()
+        p.reload()
+        p.wait_for_selector("body[data-glass=dark]")
+        p.click("#now-info")
+        p.wait_for_selector(".listening")
+        assert profile()["theme"] == "glass-dark"
+        for theme in ("dark", "light"):
+            if theme == "light":
+                settings()
+                select("glass-light")
+                save()
+                p.click("#now-info")
+            p.wait_for_selector(f"body[data-glass={theme}]")
+            for pixel in (255, 0):
+                p.wait_for_function(
+                    """v=>Math.abs(document.querySelector('#art-light')
+                  .getContext('2d').getImageData(9,9,1,1).data[0]-v)<3""",
+                    arg=pixel,
+                )
+                # Contrast ratios against the actual sampled field.
+                ratios = p.evaluate(
+                    """v=>{
+                  const s=getComputedStyle(document.body)
+                  const read=k=>s.getPropertyValue(k).trim().slice(1).match(/../g).map(x=>parseInt(x,16))
+                  const luminance=rgb=>0.05+rgb.reduce((a,x,i)=>{
+                    const val=x/255
+                    return a+[.2126,.7152,.0722][i]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4)
+                  },0)
+                  let opacity=Number(getComputedStyle(document.querySelector('#art-light')).opacity)
+                  const bg=luminance(read('--bg').map(b=>b*(1-opacity)+v*opacity))
+                  return ['--dim','--text','--accent'].map(key=>{
+                    const fg=luminance(read(key))
+                    return Math.max(fg/bg,bg/fg)
+                  })
+                }""",
+                    pixel,
+                )
+                assert min(ratios) >= 4.5, (theme, pixel, ratios)
+                p.click("#next" if pixel else "#prev")
+        p.click("#toggle")
+        p.wait_for_selector("body:not(.playing)")
+        p.click("#toggle")
+        p.wait_for_selector("body.playing")
+        p.click("#equalizer")
+        p.wait_for_selector("dialog.eq")
+        p.keyboard.press("Escape")
+        for width, height in [
+            (1366, 850),
+            (932, 430),
+            (768, 1024),
+            (390, 844),
+            (320, 568),
+        ]:
+            p.set_viewport_size({"width": width, "height": height})
+            p.wait_for_timeout(320)
+            fit()
+            p.click(".tools [data-act=queue]")
+            p.wait_for_selector("#up-next .row")
+            fit()
+            p.locator("#up-next .row .song").nth(1).click()
+            assert (
+                p.locator("#up-next .row")
+                .nth(1)
+                .evaluate("el=>el.classList.contains('current')")
+            )
+            p.keyboard.press("Escape")
+            p.wait_for_selector("#up-next", state="hidden")
+        p.emulate_media(reduced_motion="reduce", contrast="more")
+        p.wait_for_selector("#art-light", state="detached")
+        assert (
+            p.eval_on_selector("footer", "el=>getComputedStyle(el).backdropFilter")
+            == "none"
+        )
+        p.emulate_media(contrast="no-preference")
+        session = p.context.new_cdp_session(p)
+        session.send(
+            "Emulation.setEmulatedMedia",
+            {"features": [{"name": "prefers-reduced-transparency", "value": "reduce"}]},
+        )
+        p.wait_for_selector("#art-light", state="detached")
+        settings()
+        p.click("[data-act=resetTheme]")
+        p.wait_for_selector("body[data-theme=paper]")
+        assert profile()["theme"] == "paper"
+        assert not errors, errors
+        browser.close()
+
+
+async def main():
+    from tests.browser import fixture
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        fixture(root / "music")
+        os.environ.update(
+            DATA_DIR=str(root / "data"),
+            MUSIC_DIRS=str(root / "music"),
+            SCAN_INTERVAL="300",
+            SETUP_KEY="",
+            SECURE_COOKIE="0",
+        )
+        async with TestServer(create_app()) as server:
+            async with asyncio.timeout(30):
+                while server.app[LIB].status["analysis"]["done"] < 18:
+                    await asyncio.sleep(0.05)
+            db = server.app[DB]
+            with db:
+                for idx, pixel in enumerate((255, 0)):
+                    key = str(idx) * 64 + ".png"
+                    art = root / "data" / "art"
+                    art.mkdir(exist_ok=True)
+                    (art / key).write_bytes(patch(pixel))
+                    db.execute("UPDATE tracks SET art=? WHERE id=?", (key, 18 - idx))
+            await asyncio.to_thread(exercise, str(server.make_url("/")))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

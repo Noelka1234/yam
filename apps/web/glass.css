@@ -1,0 +1,572 @@
+/* The opaque palette is also the fallback when compositing is disabled. */
+body[data-glass] {
+  --bg: #f5f6f7;
+  --panel: #ffffff;
+  --side: #f0f3f5;
+  --line: #18212b32;
+  --text: #12171d;
+  --dim: #343c45;
+  --accent: #832510;
+  --ink: #fff;
+  --display: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --surface: var(--panel);
+  --film: rgba(253, 254, 255, 0.32);
+  --plate: rgba(249, 250, 251, 0.85);
+  --rim: rgba(255, 255, 255, 0.78);
+  --edge: rgba(24, 33, 45, 0.22);
+  --shine: rgba(255, 255, 255, 0.46);
+  --depth: 0 7px 22px #19212e12;
+  color-scheme: light;
+  isolation: isolate;
+}
+body[data-glass='dark'] {
+  --bg: #101318;
+  --panel: #20232a;
+  --side: #191d23;
+  --line: #edf2ff36;
+  --text: #ffffff;
+  --dim: #e0e5ed;
+  --accent: #ffb79f;
+  --ink: #191211;
+  --film: rgba(25, 27, 34, 0.34);
+  --plate: rgba(23, 26, 32, 0.87);
+  --rim: rgba(255, 255, 255, 0.48);
+  --edge: rgba(235, 240, 255, 0.14);
+  --shine: rgba(255, 255, 255, 0.11);
+  --depth: 0 6px 24px #0002;
+  color-scheme: dark;
+}
+#art-light {
+  position: fixed;
+  inset: -9%;
+  width: 118%;
+  height: 118%;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.21;
+  filter: saturate(1.35);
+}
+[data-glass='dark'] #art-light {
+  opacity: 0.23;
+}
+[data-glass] .listening {
+  border: none;
+  padding: clamp(24px, 5vh, 68px) 0;
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 82px);
+}
+[data-glass] .listening > .cover {
+  border-radius: 5.2%;
+  outline: 1px solid var(--rim);
+  outline-offset: -1px;
+  box-shadow: 0 12px 32px rgb(12 18 28 / 0.14);
+  width: min(100%, 56dvh);
+  justify-self: center;
+}
+[data-glass] .listening h1 {
+  font: 670 clamp(34px, 4.2vw, 78px)/1.04 var(--display);
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+[data-glass] .listening small {
+  font-weight: 720;
+  letter-spacing: 0.14em;
+}
+[data-glass] .listening .artist-link {
+  font-size: clamp(18px, 2vw, 30px);
+  font-weight: 560;
+}
+[data-glass] .listening .record-link {
+  color: var(--dim);
+}
+[data-glass] .listening .actions {
+  margin: 0;
+  gap: 8px;
+}
+.glass-next {
+  display: flex;
+  align-items: center;
+  padding: 12px 18px;
+  gap: 14px;
+  border-block: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.glass-next .cover {
+  width: 50px;
+  border-radius: 10px;
+}
+.glass-next div {
+  flex: 1;
+  min-width: 0;
+}
+.glass-next b,
+.glass-next span:not(.cover) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.glass-next span:not(.cover) {
+  font-size: 13px;
+  color: var(--dim);
+}
+@media (max-width: 720px) {
+  [data-glass] .listening {
+    padding: 10px 0 20px;
+  }
+  [data-glass] .listening > .cover {
+    width: min(100%, 38dvh);
+    margin: 0 auto 20px;
+  }
+  [data-glass] .listening h1 {
+    margin-block: 8px;
+  }
+  [data-glass] .listening p {
+    margin-block: 8px 14px;
+  }
+  .glass-next {
+    padding-inline: 0;
+  }
+}
+[data-glass] #root {
+  background: transparent;
+}
+
+/* Only the selected profile opts in. Keep other themes' control styles. */
+.theme[data-theme='glass'] i {
+  background: linear-gradient(135deg, #fff 15%, #617281 52%, #fff5db 85%);
+  box-shadow: inset 0 0 0 1px #80808075;
+}
+.glass-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  margin-top: 20px;
+  border-radius: 40px;
+  border: 1px solid var(--line);
+}
+.glass-modes button {
+  border-radius: inherit;
+  padding: 8px 17px;
+}
+.glass-modes [aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+#preview-actions {
+  margin-top: 16px;
+}
+#preview-actions span,
+#preview-tools span {
+  color: var(--dim);
+  font-size: 13px;
+}
+button[data-act='resetTheme'] {
+  margin-top: 14px;
+  padding-left: 0;
+  font-size: 13px;
+}
+#preview-tools {
+  display: flex;
+  position: relative;
+  width: fit-content;
+  margin: 0 auto 10px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 5px 4px 18px;
+  border-radius: 40px;
+}
+[data-glass] h1,
+[data-glass] h2 {
+  font-weight: 630;
+  letter-spacing: -0.042em;
+}
+[data-glass] :is(.primary, .secondary, .theme, select) {
+  border-radius: 24px;
+}
+[data-glass] .row {
+  border-color: var(--line);
+  border-radius: 8px;
+}
+[data-glass] .row:hover {
+  background: var(--shine);
+}
+[data-glass] :is(input, textarea)::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+[data-glass] header .search {
+  padding: 0 15px;
+  border-radius: 24px;
+}
+[data-glass] header .search:focus-within {
+  outline: 2px solid var(--accent);
+}
+[data-glass] :is(input, button, select):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+[data-glass] :is(.listening .actions > button, .glass-next button, .controls > button, .tools > button) {
+  border-radius: 999px;
+  min-width: 38px;
+  min-height: 38px;
+}
+[data-glass] .listening .actions > button {
+  min-width: 44px;
+}
+[data-glass] aside {
+  inset: 14px auto calc(var(--bar) + 32px) 14px;
+  width: calc(var(--rail) - 14px);
+  border-radius: 28px;
+  padding-inline: 12px;
+}
+[data-glass] #nav > button {
+  border-radius: 24px;
+  padding: 11px 13px;
+  gap: 11px;
+}
+[data-glass] #nav > button.active {
+  border-left: none;
+  color: var(--text);
+}
+[data-glass] footer {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 14px;
+  right: 14px;
+  border-radius: 32px;
+  padding-inline: 20px;
+}
+[data-glass] #now .cover {
+  border-radius: 16px;
+}
+[data-glass] .controls {
+  gap: clamp(5px, 0.75vw, 14px);
+}
+[data-glass] .tools {
+  gap: 5px;
+}
+[data-glass] #toggle {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+[data-glass] #toggle:hover {
+  transform: none;
+}
+[data-glass] .tools [aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--surface);
+}
+[data-glass] .timeline {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 550;
+}
+[data-glass] input[type='range'] {
+  --rail-fill: linear-gradient(90deg, var(--text) var(--progress, 0%), var(--line) var(--progress, 0%));
+  background: transparent;
+  cursor: pointer;
+}
+[data-glass] input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--rail-fill);
+  box-shadow:
+    inset 0 1px 1px var(--edge),
+    0 1px 0 var(--rim);
+}
+[data-glass] input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--rail-fill);
+  box-shadow:
+    inset 0 1px 1px var(--edge),
+    0 1px 0 var(--rim);
+}
+[data-glass] input[type='range']::-webkit-slider-thumb {
+  height: 16px;
+  width: 23px;
+  margin-top: -5px;
+  background: var(--panel);
+  border: 1px solid var(--dim);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px var(--rim),
+    0 1px 4px #0003;
+}
+[data-glass] input[type='range']::-moz-range-thumb {
+  height: 16px;
+  width: 23px;
+  background: var(--panel);
+  border: 1px solid var(--dim);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px var(--rim),
+    0 1px 4px #0003;
+}
+[data-glass] dialog:not(.customize),
+[data-glass] #menu {
+  border-radius: 22px;
+}
+[data-glass] dialog::backdrop {
+  background: #0b0c1252;
+}
+[data-glass] #menu button {
+  border-radius: 14px;
+}
+[data-glass] :is(#menu, dialog, #preview-tools, #up-next) {
+  --surface: var(--panel);
+}
+[data-glass] :is(aside, footer, #menu, dialog, #preview-tools, #up-next),
+[data-glass] header .search,
+[data-glass] #nav > button.active,
+[data-glass] :is(.listening .actions > button, .glass-next button, .secondary, .theme) {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+}
+[data-glass] .theme[aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+[data-glass] .theme:not([data-theme='glass']) {
+  background-color: var(--bg);
+  background-image: none;
+}
+[data-glass] .theme[data-theme='glass'] {
+  color: var(--text);
+  background: var(--surface);
+}
+#up-next {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  z-index: 7;
+  top: max(16px, env(safe-area-inset-top));
+  right: 14px;
+  bottom: calc(var(--bar) + 28px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 28px));
+  border-radius: 28px;
+  padding: 18px;
+}
+#up-next .heading {
+  margin: 0 0 14px;
+  justify-content: space-between;
+}
+#up-next .heading h2 {
+  font-size: 25px;
+}
+#up-next .drawer-list {
+  overflow: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#up-next .row {
+  grid-template-columns: minmax(0, 1fr) 34px 34px;
+  padding: 3px;
+  gap: 2px;
+}
+#up-next .row .song {
+  gap: 10px;
+  padding-inline: 0;
+}
+#up-next .row :is(.album, .num, time) {
+  display: none;
+}
+#up-next .row.current {
+  background: var(--line);
+}
+#up-next .actions {
+  margin-top: 12px;
+  justify-content: space-between;
+  gap: 3px;
+  font-size: 13px;
+}
+#up-next .actions > span {
+  color: var(--dim);
+}
+#up-next button {
+  min-height: 42px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #up-next:not([hidden]) {
+    animation: slide-in 0.19s ease-out;
+  }
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+  }
+}
+
+/* One composited layer per large surface. Small controls only catch light. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body[data-glass] {
+    --surface: var(--film);
+  }
+  [data-glass] :is(aside, footer, #menu, dialog, #preview-tools, #up-next) {
+    -webkit-backdrop-filter: saturate(145%) blur(16px);
+    backdrop-filter: saturate(145%) blur(16px);
+    --surface: var(--plate);
+    background:
+      linear-gradient(138deg, var(--shine), transparent 30%, transparent 77%, var(--shine)), var(--surface);
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      inset 0 -1px 0 var(--edge),
+      var(--depth);
+    border-color: var(--edge);
+  }
+  [data-glass] :is(aside, footer) {
+    --surface: var(--film);
+  }
+  [data-glass] footer {
+    --surface: color-mix(in srgb, var(--film) 65%, var(--bg));
+  }
+  [data-glass] :is(.controls button:not(#toggle):hover, .tools button:hover, .secondary:hover, .theme:hover) {
+    background: var(--shine);
+  }
+  [data-glass] header .search,
+  [data-glass] #nav > button.active,
+  [data-glass] :is(.listening .actions > button, .glass-next button, .secondary, .theme) {
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      inset 0 -1px 0 var(--edge);
+    background-image: linear-gradient(155deg, var(--shine), transparent 40%);
+  }
+  [data-glass] :is(.controls button:not(#toggle), .tools button) {
+    border: 1px solid transparent;
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      inset 0 -1px 1px var(--edge);
+    background: linear-gradient(152deg, var(--shine), transparent 60%);
+  }
+  @supports (backdrop-filter: url(#rim) blur(1px)) {
+    [data-glass] footer {
+      backdrop-filter: url(#rim) saturate(145%) blur(12px);
+    }
+  }
+  @supports (mask-composite: exclude) {
+    /* Only the two-pixel perimeter refracts the underlying colors. */
+    [data-glass] :is(footer, aside, #up-next, dialog:not(.customize))::before {
+      content: '';
+      pointer-events: none;
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 2px;
+      background: linear-gradient(
+        122deg,
+        var(--rim) 1%,
+        transparent 20%,
+        var(--edge) 43%,
+        transparent 68%,
+        var(--rim) 91%,
+        transparent
+      );
+      box-shadow:
+        inset 1px 1px 1px #ffae863d,
+        inset -1px -1px 1px #85eef848;
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+  }
+}
+@media (max-width: 920px) {
+  [data-glass] aside {
+    inset: 8px auto 8px 8px;
+    width: min(280px, 86vw);
+    --surface: var(--plate);
+    transform: translateX(calc(-100% - 10px));
+  }
+  body[data-glass].open-nav aside {
+    transform: none;
+  }
+  [data-glass] footer {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  [data-glass] .tools {
+    gap: 0;
+  }
+  [data-glass] .tools button {
+    padding: 5px;
+  }
+}
+@media (max-width: 720px) {
+  [data-glass] header .search {
+    padding: 0 10px;
+  }
+  [data-glass] footer {
+    inset: auto 8px max(8px, env(safe-area-inset-bottom));
+    height: 136px;
+    padding: 6px 12px;
+    border-radius: 26px;
+  }
+  [data-glass] #now {
+    margin-right: 96px;
+  }
+  [data-glass] #now .cover {
+    border-radius: 10px;
+  }
+  [data-glass] .controls {
+    margin: 3px auto;
+    gap: clamp(6px, 3vw, 16px);
+  }
+  [data-glass] .controls > button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  [data-glass] .tools {
+    right: 10px;
+    top: 7px;
+    gap: 3px;
+  }
+  [data-glass] .tools button {
+    min-height: 40px;
+  }
+  [data-glass] #toggle {
+    width: 42px;
+    height: 42px;
+  }
+  #up-next {
+    inset: max(8px, env(safe-area-inset-top)) 8px calc(152px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 14px;
+  }
+  [data-glass] .listening .actions {
+    gap: 5px;
+  }
+  [data-glass] .listening .secondary {
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  body[data-glass] {
+    --surface: var(--panel);
+    --film: var(--panel);
+    --plate: var(--panel);
+    --line: var(--dim);
+  }
+  [data-glass] :is(aside, footer, dialog, #up-next, #menu, #preview-tools),
+  [data-glass] :is(.listening .actions > button, .controls button, .tools button, .theme, .secondary) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+  [data-glass] :is(footer, aside, dialog, #up-next)::before,
+  #art-light {
+    display: none;
+  }
+  [data-glass] .row:hover,
+  #up-next .row.current {
+    background: var(--panel);
+  }
+  [data-glass] :is(#nav button, #menu button):hover {
+    background: var(--panel);
+    outline: 1px solid currentColor;
+  }
+}

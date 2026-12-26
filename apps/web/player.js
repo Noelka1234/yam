@@ -485,6 +485,12 @@ export function createPlayer({
       if (index >= queue.length) index = 0
       load(false, queue[index] === ids[state.index] ? state.position || 0 : 0)
     },
+    jump(at) {
+      if (!Number.isInteger(at) || at < 0 || at >= queue.length) return
+      if (at !== index) skip()
+      index = at
+      load()
+    },
     start(ids, at = 0) {
       if (!ids.length) return
       if (ids.length > 100000) return notify('Choose up to 100,000 songs for the queue')

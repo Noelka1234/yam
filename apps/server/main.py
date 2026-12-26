@@ -376,7 +376,10 @@ async def update(request):
                 (uid, json.dumps({"enabled": eq["enabled"], "bands": bands})),
             )
         if "theme" in body:
-            require(body["theme"] in ("ember", "lagoon", "paper"))
+            require(
+                body["theme"]
+                in ("ember", "lagoon", "paper", "glass", "glass-light", "glass-dark")
+            )
             db.execute("UPDATE users SET theme=? WHERE id=?", (body["theme"], uid))
         if "playback" in body:
             state = body["playback"]

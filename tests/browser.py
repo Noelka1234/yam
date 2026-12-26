@@ -116,7 +116,7 @@ def exercise_editor(p, url, shot):
     fit()
     p.click("dialog .primary")
     p.wait_for_selector("dialog", state="hidden")
-    p.wait_for_function("document.title.startsWith('Custom ')")
+    p.wait_for_function("() => document.title.startsWith('Custom ')")
     assert (
         p.eval_on_selector("#now b", "el=>getComputedStyle(el).fontStyle") == "italic"
     )
@@ -339,7 +339,7 @@ def exercise(url, music):
         assert p.locator(".tools [data-act=queue] sup").inner_text() == queue_size
         click("more")
         animation("#menu", "morph")
-        p.wait_for_function("window.effects.includes('morph')")
+        p.wait_for_function("() => window.effects.includes('morph')")
         click("choose")
         p.fill("dialog input", "Road trip")
         p.click("dialog .primary")

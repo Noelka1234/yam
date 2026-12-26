@@ -112,7 +112,7 @@ function signIn({ setup, keyRequired }) {
   root.innerHTML = `<main class="welcome">
     <section class="poster">${brand}${sleeve(0)}<div class="tagline">Your Audio Machine</div></section>
     <section class="entry"><form id="auth">
-      <small><i class="dot"></i> ${setup ? 'SERVER SETUP' : 'SERVER ONLINE'}</small>
+      ${setup ? '<small><i class="dot"></i> SERVER SETUP</small>' : ''}
       <h1>${setup ? 'Create your profile' : 'Welcome back'}</h1>
       <p>${setup ? 'Your first profile manages this server and its listeners.' : 'Sign in to your music library.'}</p>
       ${credentials(setup)}
@@ -208,7 +208,7 @@ function markPage() {
 function shell() {
   root.innerHTML = `<aside>${brand}${btn('sidebar', 'close', 'Close navigation', 'class="mobile"')}
     <nav id="nav"></nav>
-    <button id="connection" data-act="settings"><i class="dot"></i><span>Server online</span></button></aside>
+    <button id="connection" data-act="settings" hidden><i class="dot"></i><span></span></button></aside>
     <button id="shade" data-act="sidebar" aria-label="Dismiss navigation"></button>
     <main class="library">
       <header>${btn('sidebar', 'bars', 'Navigation', 'class="mobile"')}
@@ -708,13 +708,10 @@ function listen() {
   )
   socket.onmessage = async (e) => {
     const scan = JSON.parse(e.data)
+    $('#connection').hidden = !scan.scanning && !scan.errors
     const el = $('#connection span')
     el.classList.toggle('shine', scan.scanning)
-    el.textContent = scan.scanning
-      ? 'Scanning…'
-      : scan.errors
-        ? scan.errors + ' scan errors'
-        : 'Server online'
+    el.textContent = scan.scanning ? 'Scanning…' : scan.errors ? scan.errors + ' scan errors' : ''
     if (scan.scanning) return
     if (
       scanRevision !== scan.revision &&
@@ -735,6 +732,7 @@ function listen() {
     scanRevision = scan.revision
   }
   socket.onclose = () => {
+    $('#connection').hidden = false
     $('#connection span').textContent = 'Reconnecting…'
     scanRevision = undefined
     setTimeout(listen, 3500)

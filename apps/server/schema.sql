@@ -7,6 +7,20 @@ CREATE TABLE IF NOT EXISTS tracks (
     track_number INTEGER, disc_number INTEGER, duration REAL NOT NULL,
     format TEXT NOT NULL, art TEXT
 );
+-- A mounted directory can briefly look empty after a NAS restart. Removing
+-- rows here would cascade through listening history, likes and playlists.
+CREATE TABLE IF NOT EXISTS unavailable (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    since INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE VIEW IF NOT EXISTS available_tracks AS
+    SELECT t.* FROM tracks t WHERE NOT EXISTS (
+        SELECT 1 FROM unavailable u WHERE u.track=t.id
+    );
+CREATE TRIGGER IF NOT EXISTS restore_track AFTER UPDATE OF stamp ON tracks
+BEGIN
+    DELETE FROM unavailable WHERE track=NEW.id;
+END;
 CREATE TABLE IF NOT EXISTS audio_features (
     track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
     version INTEGER NOT NULL,
@@ -51,4 +65,21 @@ CREATE TABLE IF NOT EXISTS entries (
 CREATE TABLE IF NOT EXISTS equalizers (
     user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
     settings TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profile_keys (
+    user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    key TEXT NOT NULL DEFAULT (lower(hex(randomblob(16))))
+);
+CREATE TRIGGER IF NOT EXISTS new_profile_key AFTER INSERT ON users
+BEGIN
+    INSERT INTO profile_keys(user) VALUES(NEW.id);
+END;
+INSERT OR IGNORE INTO profile_keys(user) SELECT id FROM users;
+-- A small checkpoint never rewrites the user's entire queue.
+CREATE TABLE IF NOT EXISTS playback_cursors (
+    user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    revision TEXT NOT NULL,
+    queue_length INTEGER NOT NULL,
+    current_index INTEGER NOT NULL,
+    position REAL NOT NULL
 );

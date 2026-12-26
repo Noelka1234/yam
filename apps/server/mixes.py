@@ -193,7 +193,7 @@ class Recommendations:
             self.rows = db.execute("""
                 SELECT t.id,artist,genre,album,album_artist,bpm,energy,loudness_db,
                        musical_key,centroid_hz,flatness,bass,dynamics_db,pulse
-                FROM tracks t LEFT JOIN audio_features f ON t.id=f.track
+                FROM available_tracks t LEFT JOIN audio_features f ON t.id=f.track
                 ORDER BY t.id
             """).fetchall()
             likes = {

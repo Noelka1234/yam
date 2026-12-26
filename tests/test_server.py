@@ -306,3 +306,118 @@ async def test_upgrade_preserves_profile_and_history(server):
         ) == (1, None)
     finally:
         upgraded[DB].close()
+
+
+async def test_empty_mount_and_removed_root_keep_library_links(server):
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    await c.put("/api/likes/1", json={})
+    await c.post("/api/playlists", json={"name": "Keep"})
+    await c.put("/api/playlists/1/tracks/1", json={})
+    await c.post("/api/history/1", json={})
+    lib = c.app[LIB]
+    root = lib.roots[0]
+    backup = root.rename(root.with_name("disconnected"))
+    root.mkdir()
+    assert lib.reconcile(False) == (1, 0)
+    assert lib.status["unavailable"] == 1
+    assert lib.reconcile(True) == (0, 0)
+    assert not await (await c.get("/api/tracks")).json()
+    assert not (await (await c.get("/api/mixes")).json())["mixes"]
+    assert (await c.get("/api/radio/1")).status == 404
+    assert (await c.put("/api/likes/1", json={})).status == 404
+    profile = await (await c.get("/api/me")).json()
+    assert not profile["playlists"][0]["tracks"] and not profile["history"]
+    root.rmdir()
+    backup.rename(root)
+    assert lib.reconcile(False) == (1, 0)
+    assert lib.status["unavailable"] == 0
+    other = root.with_name("other")
+    other.mkdir()
+    lib.roots = [other]
+    assert lib.reconcile(False) == (1, 0)
+    assert not await (await c.get("/api/tracks")).json()
+    lib.roots = [root]
+    assert lib.reconcile(False) == (1, 0)
+    restored = await (await c.get("/api/me")).json()
+    assert restored["likes"] == restored["playlists"][0]["tracks"] == [1]
+    assert restored["history"][0]["track"] == 1
+
+
+async def test_checkpoint_competing_devices_and_tabs(server):
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    await c.post("/api/users", json=OTHER)
+    profile = await (await c.get("/api/me")).json()
+    original = {"queue": [1] * 10000, "position": 0.1, "index": 0}
+    endpoint = "/api/playback"
+    revision = (await (await c.put("/api/me", json={"playback": original})).json())[
+        "revision"
+    ]
+    patch = dict(revision=revision, index=9999, position=0.9)
+    assert (await c.patch(endpoint, json=patch)).status == 200
+    assert (await c.patch(endpoint, json={**patch, "index": 10000})).status == 409
+    updated = await (await c.get("/api/me")).json()
+    assert updated["playback"] == {**original, "index": 9999, "position": 0.9}
+    assert updated["playbackRevision"] == revision
+    await c.put("/api/me", json={"playback": original})
+    assert (await c.patch(endpoint, json=patch)).status == 409
+    assert (await (await c.get("/api/me")).json())["playback"] == original
+    await c.post("/api/login", json=OTHER)
+    assert (await c.patch(endpoint, json=patch)).status == 409
+    stale = {"X-Yam-Profile": profile["profileKey"]}
+    assert (
+        await c.put("/api/me", json={"playback": original}, headers=stale)
+    ).status == 409
+    assert not (await (await c.get("/api/me")).json())["playback"]
+
+
+async def test_paged_catalogue(server):
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    lib = c.app[LIB]
+    for i in range(20):
+        sample(lib.roots[0] / f"Sample {i}.wav")
+    assert lib.reconcile(False) == (20, 0)
+    single = await (await c.get("/api/tracks")).json()
+    pages = []
+    url = "/api/tracks?limit=7"
+    while True:
+        page = await (
+            await c.get(url + (f"&before={pages[-1]['id']}" if pages else ""))
+        ).json()
+        if not page:
+            break
+        assert len(page) == 7
+        pages.extend(page)
+    assert len(single) == 21 and pages == single
+    for bad in ["?limit=5001", "?limit=-1", "?limit=0", "?before=no"]:
+        assert (await c.get("/api/tracks" + bad)).status == 400
+
+
+async def test_device_signout_and_password_change(server):
+    c = server
+    await c.post("/api/setup", json=ADMIN)
+    first = c.session.cookie_jar.filter_cookies(c.make_url("/"))["session"].value
+    c.session.cookie_jar.clear()
+    await c.post("/api/login", json=ADMIN)
+    assert (await (await c.get("/api/me")).json())["sessions"] == 2
+    assert (await c.post("/api/me/signout-others", json={})).status == 200
+    assert (await (await c.get("/api/me")).json())["sessions"] == 1
+    assert (await c.get("/api/me", cookies={"session": first})).status == 401
+    second = c.session.cookie_jar.filter_cookies(c.make_url("/"))["session"].value
+    c.session.cookie_jar.clear()
+    await c.post("/api/login", json=ADMIN)
+    change = "/api/me/password"
+    new = {"name": ADMIN["name"], "password": "another-passphrase"}
+    assert (
+        await c.put(change, json={**new, "current": "wrong-password"})
+    ).status == 403
+    assert (
+        await c.put(change, json={**new, "current": ADMIN["password"]})
+    ).status == 200
+    assert (await c.get("/api/me", cookies={"session": second})).status == 401
+    assert (await c.get("/api/me")).status == 200
+    await c.post("/api/logout", json={})
+    assert (await c.post("/api/login", json=ADMIN)).status == 401
+    assert (await c.post("/api/login", json=new)).status == 200

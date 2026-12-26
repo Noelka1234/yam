@@ -10,8 +10,8 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from aiohttp import web
 
@@ -52,7 +52,9 @@ def current_user(request):
         request.app[DB]
         .execute(
             """
-        SELECT users.id,name,admin,theme,playback FROM sessions JOIN users ON user=users.id
+        SELECT users.id,name,admin,theme,profile_keys.key AS profileKey
+        FROM sessions JOIN users ON sessions.user=users.id
+        JOIN profile_keys ON profile_keys.user=users.id
         WHERE digest=? AND expires>unixepoch()
     """,
             (session_id(request),),
@@ -68,7 +70,7 @@ async def guard(request, handler):
             origin = request.headers.get("Origin")
             if origin:
                 require(
-                    urlsplit(origin).netloc.lower() == request.host.lower(),
+                    origin.lower() == expected_origin(request),
                     "Cross-origin request rejected",
                     403,
                 )
@@ -79,6 +81,13 @@ async def guard(request, handler):
             if request.path not in ("/api/status", "/api/login", "/api/setup"):
                 user = current_user(request)
                 require(user, "Sign in again", 401)
+                expected = request.headers.get("X-Yam-Profile")
+                if expected is not None:
+                    require(
+                        expected == user["profileKey"],
+                        "Profile changed. Sign in again.",
+                        409,
+                    )
                 request[USER], request[UID] = user, user["id"]
         return await handler(request)
     except Problem as exc:
@@ -89,15 +98,23 @@ async def guard(request, handler):
         return reply({"error": "Invalid value"}, status=400)
 
 
+def expected_origin(request):
+    scheme = "https" if request.secure or os.getenv("SECURE_COOKIE") == "1" else "http"
+    return f"{scheme}://{request.host.lower()}"
+
+
 async def headers(request, response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = (
+    response.headers.setdefault(
+        "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self' ws: wss:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        "connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     response.headers["Cache-Control"] = (
-        "private, no-store" if request.path.startswith("/api/") else "no-cache"
+        "private, no-store"
+        if request.path.startswith("/api/") or request.path == "/custom-host"
+        else "no-cache"
     )
 
 
@@ -116,11 +133,25 @@ def derive(password, salt):
     )
 
 
+def rate_limit(request):
+    attempts, ip = request.app[ATTEMPTS], request.remote
+    now = time.monotonic()
+    if len(attempts) >= 1024:
+        for key in list(attempts):
+            if not attempts[key] or attempts[key][-1] <= now - 60:
+                del attempts[key]
+    attempts[ip] = [t for t in attempts.get(ip, []) if t > now - 60]
+    require(len(attempts[ip]) < 12, "Too many attempts. Try again in a minute.", 429)
+    attempts[ip].append(now)
+
+
 @routes.get("/api/status")
 async def status(request):
     first = not request.app[DB].execute("SELECT 1 FROM users LIMIT 1").fetchone()
     return reply(
         {
+            "application": "Yam",
+            "apiVersion": 2,
             "setup": first,
             "authenticated": bool(current_user(request)),
             "keyRequired": first and bool(os.getenv("SETUP_KEY")),
@@ -147,12 +178,7 @@ async def account(request):
         isinstance(password, str) and 8 <= len(password) <= 256,
         "Use 8–256 password characters",
     )
-    attempts = request.app[ATTEMPTS]
-    now = time.monotonic()
-    ip = request.remote
-    attempts[ip] = [t for t in attempts.get(ip, []) if t > now - 60]
-    require(len(attempts[ip]) < 12, "Too many attempts. Try again in a minute.", 429)
-    attempts[ip].append(now)
+    rate_limit(request)
     if setup:
         require(
             secrets.compare_digest(
@@ -177,6 +203,13 @@ async def account(request):
                 401,
             )
             uid = row["id"]
+            require(
+                db.execute(
+                    "SELECT 1 FROM users WHERE id=? AND password=?", (uid, hashed)
+                ).fetchone(),
+                "Password changed. Sign in again.",
+                401,
+            )
         else:
             if setup:
                 require(
@@ -199,7 +232,7 @@ async def account(request):
             "INSERT INTO sessions VALUES(?,?,unixepoch()+?)",
             (hashlib.sha256(token.encode()).digest(), uid, TTL),
         )
-    attempts.pop(ip, None)
+    request.app[ATTEMPTS].pop(request.remote, None)
     response = reply({"id": uid})
     response.set_cookie(
         "session",
@@ -222,24 +255,88 @@ async def logout(request):
     return response
 
 
+@routes.put("/api/me/password")
+async def change_password(request):
+    db, uid, body = request.app[DB], request[UID], request[BODY]
+    old, new = body.get("current"), body.get("password")
+    require(
+        isinstance(old, str) and 8 <= len(old) <= 256, "Enter your current password"
+    )
+    require(
+        isinstance(new, str) and 8 <= len(new) <= 256 and old != new,
+        "Choose a different password of 8–256 characters",
+    )
+    rate_limit(request)
+    row = db.execute("SELECT salt,password FROM users WHERE id=?", (uid,)).fetchone()
+    salt = secrets.token_bytes(16)
+    async with request.app[HASH_SLOTS]:
+        existing = await asyncio.to_thread(derive, old, row["salt"])
+        require(
+            hmac.compare_digest(existing, row["password"]),
+            "Incorrect current password",
+            403,
+        )
+        password = await asyncio.to_thread(derive, new, salt)
+    with db:
+        require(current_user(request), "Sign in again", 401)
+        updated = db.execute(
+            "UPDATE users SET salt=?,password=? WHERE id=? AND password=?",
+            (salt, password, uid, existing),
+        )
+        require(updated.rowcount, "Password changed. Sign in again.", 409)
+        db.execute(
+            "DELETE FROM sessions WHERE user=? AND digest!=?",
+            (uid, session_id(request)),
+        )
+    request.app[ATTEMPTS].pop(request.remote, None)
+    return reply({})
+
+
+@routes.post("/api/me/signout-others")
+async def signout_others(request):
+    db = request.app[DB]
+    with db:
+        db.execute(
+            "DELETE FROM sessions WHERE user=? AND digest!=?",
+            (request[UID], session_id(request)),
+        )
+    return reply({})
+
+
 @routes.get("/api/me")
 async def profile(request):
     db, uid = request.app[DB], request[UID]
     data = dict(request[USER])
-    data["playback"] = json.loads(data["playback"])
+    data["sessions"] = db.execute(
+        "SELECT count(*) FROM sessions WHERE user=? AND expires>unixepoch()", (uid,)
+    ).fetchone()[0]
+    data["playback"] = json.loads(
+        db.execute("SELECT playback FROM users WHERE id=?", (uid,)).fetchone()[0]
+    )
+    cursor = db.execute(
+        "SELECT * FROM playback_cursors WHERE user=?", (uid,)
+    ).fetchone()
+    if cursor:
+        data["playback"].update(
+            index=cursor["current_index"], position=cursor["position"]
+        )
+        data["playbackRevision"] = cursor["revision"]
     eq = db.execute("SELECT settings FROM equalizers WHERE user=?", (uid,)).fetchone()
     data["eq"] = json.loads(eq[0]) if eq else {"enabled": False, "bands": [0] * 10}
     data["profiles"] = [r[0] for r in db.execute("SELECT name FROM users ORDER BY id")]
     data["likes"] = [
         r[0]
         for r in db.execute(
-            "SELECT track FROM likes WHERE user=? ORDER BY rowid DESC", (uid,)
+            """SELECT track FROM likes JOIN available_tracks ON track=id
+            WHERE user=? ORDER BY likes.rowid DESC""",
+            (uid,),
         )
     ]
     data["history"] = [
         dict(r)
         for r in db.execute(
-            "SELECT track,played FROM history WHERE user=? ORDER BY rowid DESC LIMIT 200",
+            """SELECT track,played FROM history JOIN available_tracks ON track=id
+            WHERE user=? ORDER BY history.rowid DESC LIMIT 200""",
             (uid,),
         )
     ]
@@ -247,6 +344,7 @@ async def profile(request):
     for pid, name, track in db.execute(
         """
         SELECT p.id,p.name,e.track FROM playlists p LEFT JOIN entries e ON e.playlist=p.id
+        AND e.track NOT IN (SELECT track FROM unavailable)
         WHERE p.user=? ORDER BY p.id,e.rowid""",
         (uid,),
     ):
@@ -260,6 +358,7 @@ async def profile(request):
 @routes.put("/api/me")
 async def update(request):
     db, uid, body = request.app[DB], request[UID], request[BODY]
+    result = {}
     with db:
         if "eq" in body:
             eq = body["eq"]
@@ -284,7 +383,7 @@ async def update(request):
             require(
                 isinstance(queue, list)
                 and len(queue) <= 100000
-                and all(type(i) is int and i > 0 for i in queue)
+                and all(type(i) is int and 0 < i < 2**53 for i in queue)
             )
             require(
                 type(state.get("index")) is int
@@ -305,6 +404,29 @@ async def update(request):
                     uid,
                 ),
             )
+            revision = secrets.token_hex(16)
+            db.execute(
+                "INSERT OR REPLACE INTO playback_cursors VALUES(?,?,?,?,?)",
+                (uid, revision, len(queue), state["index"], pos),
+            )
+            result["revision"] = revision
+    return reply(result)
+
+
+@routes.patch("/api/playback")
+async def checkpoint(request):
+    """Only the device holding the latest queue may update its cursor."""
+    db, uid, body = request.app[DB], request[UID], request[BODY]
+    revision, index, pos = body.get("revision"), body.get("index"), body.get("position")
+    require(isinstance(revision, str) and type(index) is int and index >= 0)
+    require(type(pos) in (float, int) and math.isfinite(pos) and 0 <= pos < 1e7)
+    with db:
+        result = db.execute(
+            """UPDATE playback_cursors SET current_index=?,position=?
+            WHERE user=? AND revision=? AND queue_length>?""",
+            (index, pos, uid, revision, index),
+        )
+    require(result.rowcount, "Playback moved to another device", 409)
     return reply({})
 
 
@@ -319,6 +441,14 @@ async def mark(request):
     db = request.app[DB]
     pair = request[UID], item_id(request)
     with db:
+        if request.method != "DELETE":
+            require(
+                db.execute(
+                    "SELECT 1 FROM available_tracks WHERE id=?", (pair[1],)
+                ).fetchone(),
+                "Track unavailable",
+                404,
+            )
         if request.method == "POST":
             cursor = db.execute("INSERT INTO history(user,track) VALUES(?,?)", pair)
             return reply({"play": cursor.lastrowid})
@@ -391,6 +521,15 @@ async def playlist(request):
             404,
         )
         if "track" in request.match_info:
+            if request.method == "PUT":
+                require(
+                    db.execute(
+                        "SELECT 1 FROM available_tracks WHERE id=?",
+                        (item_id(request, "track"),),
+                    ).fetchone(),
+                    "Track unavailable",
+                    404,
+                )
             sql = (
                 "DELETE FROM entries WHERE playlist=? AND track=?"
                 if request.method == "DELETE"
@@ -406,14 +545,35 @@ async def playlist(request):
     return reply({})
 
 
-@routes.get("/api/tracks")
-async def tracks(request):
-    rows = request.app[DB].execute("""
+def catalogue(data, before, limit):
+    # Keep serialization of a large library off the HTTP / playback loop.
+    with closing(connect(data)) as db:
+        rows = db.execute(
+            """
         SELECT id,title,artist,album,album_artist,genre,year,track_number,disc_number,
                duration,format,art, bpm,energy,loudness_db,musical_key,centroid_hz,
                flatness,bass,dynamics_db,pulse,failed AS analysis_failed
-        FROM tracks LEFT JOIN audio_features ON track=tracks.id ORDER BY id DESC""")
-    return reply([dict(row) for row in rows])
+        FROM available_tracks t LEFT JOIN audio_features ON track=t.id
+        WHERE t.id<? ORDER BY t.id DESC LIMIT ?""",
+            (before, limit),
+        )
+        return json.dumps(
+            [dict(row) for row in rows], separators=(",", ":"), ensure_ascii=False
+        ).encode()
+
+
+@routes.get("/api/tracks")
+async def tracks(request):
+    before = int(request.query.get("before", 2**63 - 1))
+    limit = int(request.query["limit"]) if "limit" in request.query else -1
+    require(before > 0 and ("limit" not in request.query or 1 <= limit <= 5000))
+    body = await asyncio.to_thread(catalogue, request.app[LIB].data, before, limit)
+    response = web.Response(
+        body=body, content_type="application/json", zlib_executor_size=65536
+    )
+    if len(body) > 4096:
+        response.enable_compression()
+    return response
 
 
 @routes.get("/api/scan")
@@ -455,6 +615,31 @@ async def artwork(request):
     return web.FileResponse(request.app[LIB].data / "art" / name)
 
 
+def equalizer_filters(request):
+    """Native clients may opt into the same ten profile bands as the web player."""
+    if request.query.get("eq") != "1":
+        return []
+    row = (
+        request.app[DB]
+        .execute("SELECT settings FROM equalizers WHERE user=?", (request[UID],))
+        .fetchone()
+    )
+    if not row:
+        return []
+    eq = json.loads(row[0])
+    if not eq["enabled"]:
+        return []
+    bands = eq["bands"]
+    frequencies = (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+    filters = ["aresample=44100", f"volume={-max(0, *bands)}dB"]
+    filters += [
+        f"equalizer=f={hz}:t=q:w=1.4:g={int(gain)}"
+        for hz, gain in zip(frequencies, bands, strict=True)
+        if gain
+    ]
+    return ["-af", ",".join(filters)]
+
+
 async def transcode(request, path):
     start = float(request.query.get("start", "0"))
     require(0 <= start < 1e7)
@@ -481,6 +666,7 @@ async def transcode(request, path):
                 "-map",
                 "0:a:0",
                 "-vn",
+                *equalizer_filters(request),
                 "-codec:a",
                 "libmp3lame",
                 "-b:a",
@@ -493,9 +679,14 @@ async def transcode(request, path):
         except FileNotFoundError:
             raise Problem("FFmpeg unavailable", 503)
         try:
+            first = await asyncio.wait_for(proc.stdout.read(65536), timeout=30)
+            require(first, "Cannot decode this track", 422)
             await response.prepare(request)
+            await response.write(first)
             while chunk := await proc.stdout.read(65536):
                 await response.write(chunk)
+        except asyncio.TimeoutError:
+            raise Problem("Audio conversion timed out", 504)
         finally:
             if proc.returncode is None:
                 proc.kill()
@@ -507,7 +698,10 @@ async def transcode(request, path):
 async def stream(request):
     row = (
         request.app[DB]
-        .execute("SELECT root,path,format FROM tracks WHERE id=?", (item_id(request),))
+        .execute(
+            "SELECT root,path,format FROM available_tracks WHERE id=?",
+            (item_id(request),),
+        )
         .fetchone()
     )
     require(row, "Track unavailable", 404)
@@ -532,6 +726,24 @@ async def stream(request):
     }
     # FileResponse handles HEAD, validators, byte ranges, and kernel sendfile.
     return web.FileResponse(path, headers={"Content-Type": types[row["format"]]})
+
+
+@routes.get("/custom-host")
+async def custom_host(request):
+    # Give the trusted launcher an opaque origin. Only the worker gets the
+    # listener's code. No eval or blob scripts are enabled on the main page.
+    nonce = secrets.token_urlsafe(24)
+    policy = (
+        f"default-src 'none'; script-src 'nonce-{nonce}'; worker-src blob:; "
+        "connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; "
+        "form-action 'none'; sandbox allow-scripts"
+    )
+    script = (WEB / "custom-host.js").read_text()
+    return web.Response(
+        text=f'<!doctype html><meta charset="utf-8"><script nonce="{nonce}">{script}</script>',
+        content_type="text/html",
+        headers={"Content-Security-Policy": policy},
+    )
 
 
 @routes.get("/")

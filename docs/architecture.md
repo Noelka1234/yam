@@ -5,9 +5,9 @@ A single aiohttp application serves static assets, JSON, WebSockets and media on
 ## Data flow
 
 1. A background thread walks the configured roots and reads metadata from changed files. Automatic scans skip unchanged paths. Manual refreshes coalesce while a scan runs.
-2. SQLite runs in WAL mode. The scanner and HTTP handlers have separate connections. Path-based upserts preserve track IDs, and deletion cascades to likes, listening history and playlist entries. The artwork cache uses content hashes. Unreferenced covers can remain until the cache is cleared and rescanned.
+2. SQLite runs in WAL mode. The scanner and HTTP handlers have separate connections. Path-based upserts preserve track IDs. Missing paths from a completed walk and removed roots enter `unavailable`. The `available_tracks` view hides them until a rescan sees the same path again, retaining their IDs, likes, history and playlist positions. The artwork cache uses content hashes. Unreferenced covers can remain until the cache is cleared and rescanned.
 3. The web client loads a metadata snapshot, groups albums by album artist and title and filters locally. It renders rows in batches of 80. The whole catalogue still needs to fit in client memory. An authenticated WebSocket reports scan start and completion. A changed revision triggers a fresh snapshot.
-4. The player streams originals directly or uses one of three on-demand encoders. It records playback starts and checkpoints the queue and position on pause, seek, track change and approximately every 15 seconds of playback. The last device to save wins. Missing IDs are filtered on restore.
+4. The player streams originals directly or uses one of three on-demand encoders. It records playback starts and checkpoints the queue and position on pause, seek, track change and approximately every 15 seconds of playback. A full queue write creates a new revision. A position update with an older revision gets HTTP 409. Two devices on the same revision still share a last-write-wins cursor. Missing IDs are filtered on restore.
 
 See [schema.sql](../apps/server/schema.sql) for tables and constraints. The server shares tracks between listeners. Only profile names are shared for avatar display. Likes, history, playlists, playback and themes belong to the authenticated user. Profile creation and manual scans require administrator rights.
 
@@ -50,23 +50,26 @@ The equalizer stores settings per user. The browser applies a gain stage for hea
 
 ## HTTP contract
 
-All paths below start with `/api`. Send JSON for POST and PUT, including `{}` when no parameters are needed. Keep cookies between requests. The status, setup and login routes are public. Use the same origin for browser requests. Errors use HTTP status codes and generally include an `error` field.
+All paths below start with `/api`. Send JSON for POST, PUT and PATCH, including `{}` when no parameters are needed. Keep cookies between requests. Send the `profileKey` from the signed-in profile as `X-Yam-Profile` to reject requests from stale tabs after switching profiles. This marker grants no access by itself. The status, setup and login routes are public. Use the same origin for browser requests. Errors use HTTP status codes and generally include an `error` field.
 
 | Method and path | Request or result |
 | --- | --- |
-| GET /status | setup, authenticated, keyRequired |
+| GET /status | application (Yam), apiVersion (2), setup, authenticated, keyRequired |
 | POST /setup | name, password, optional key. Creates and signs in the first administrator |
 | POST /login | name, password. Sets session cookie |
 | POST /logout | Revokes the session |
 | POST /users | name, password. Creates a listener without changing the caller's session |
-| GET /me | Profile, profile names, liked IDs, up to 200 recent plays, playlists with ordered IDs, playback and theme |
+| PUT /me/password | current and password. Revokes all other sessions |
+| POST /me/signout-others | Revoke other sessions |
+| GET /me | Profile, profileKey, sessions, playbackRevision, profile names, liked IDs, up to 200 recent plays, playlists with ordered IDs, playback and theme |
 | PUT /me | Optional eq object (enabled boolean and ten integer bands from −12 to +12 dB), theme (ember, lagoon or paper) and playback object with queue of track IDs, zero-based index and position in seconds |
-| GET /tracks | Newest indexed first. Returns metadata, duration in seconds, format, optional art key and audio fields above |
+| PATCH /playback | revision from the last full playback PUT, index and position. Updates the cursor without resending the queue |
+| GET /tracks | Newest indexed first. Optional limit (1–5000) and before (exclusive ID). Returns metadata, duration in seconds, format, optional art key and audio fields above |
 | GET /art/{key} | Embedded image by content key |
 | GET or HEAD /stream/{id} | Original audio. Single byte ranges return 206 or 416 |
-| GET /stream/{id}?format=mp3&start=12.5 | Converted stream starting at 12.5 seconds |
+| GET /stream/{id}?format=mp3&start=12.5 | Converted stream starting at 12.5 seconds. Add eq=1 to apply the stored curve on the server for clients without local EQ |
 | GET or POST /scan | Read status or enqueue a full refresh |
-| WS /events | Scan snapshots with scanning, revision, errors, changed, manual and analysis (total, done, failed, revision). Done includes failures. A new analysis revision signals fresh results |
+| WS /events | Scan snapshots with scanning, revision, errors, unavailable, changed, manual and analysis (total, done, failed, revision). Done includes failures. A new analysis revision signals fresh results |
 | PUT or DELETE /likes/{id} | Like or unlike a track |
 | POST /history/{id} | Record a start for this track and return its play ID |
 | PUT /history/{play} | Supply track ID in track and either finish or skip in outcome |

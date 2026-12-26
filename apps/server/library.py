@@ -80,6 +80,7 @@ class Library:
             "revision": 0,
             "errors": 0,
             "changed": 0,
+            "unavailable": 0,
             "analysis": dict(done=0, total=0, failed=0, revision=0),
         }
         self.sockets = set()
@@ -91,7 +92,8 @@ class Library:
             for root in self.roots:
                 known = dict(
                     db.execute(
-                        "SELECT path,stamp FROM tracks WHERE root=?", (str(root),)
+                        "SELECT path,stamp FROM available_tracks WHERE root=?",
+                        (str(root),),
                     )
                 )
                 failures = []
@@ -113,6 +115,10 @@ class Library:
                             if not force and old == stamp:
                                 continue
                             values = metadata(root, path, self.data / "art")
+                            if path.resolve() != path or file_stamp(path) != stamp:
+                                # Do not publish partially copied files.
+                                errors += 1
+                                continue
                             with db:
                                 db.execute(
                                     UPSERT, (str(root), str(path), stamp, *values)
@@ -128,7 +134,8 @@ class Library:
                 else:
                     with db:
                         db.executemany(
-                            "DELETE FROM tracks WHERE path=?", ((p,) for p in known)
+                            "INSERT OR IGNORE INTO unavailable(track) SELECT id FROM tracks WHERE path=?",
+                            ((p,) for p in known),
                         )
                     changed += len(known)
             with db:
@@ -138,21 +145,24 @@ class Library:
                     db.execute("DELETE FROM audio_features WHERE failed=1")
                 slots = ",".join("?" for _ in self.roots)
                 changed += db.execute(
-                    f"DELETE FROM tracks WHERE root NOT IN ({slots})",
+                    f"INSERT OR IGNORE INTO unavailable(track) SELECT id FROM tracks WHERE root NOT IN ({slots})",
                     tuple(map(str, self.roots)),
                 ).rowcount
+                self.status["unavailable"] = db.execute(
+                    "SELECT COUNT(*) FROM unavailable"
+                ).fetchone()[0]
         return changed, errors
 
     def pending(self):
         with closing(connect(self.data)) as db:
             db.execute("BEGIN")
             rows = db.execute("""
-                SELECT t.id, t.path, t.stamp FROM tracks t
+                SELECT t.id, t.path, t.stamp FROM available_tracks t
                 LEFT JOIN audio_features f ON f.track=t.id
                 WHERE f.track IS NULL ORDER BY t.id
             """).fetchall()
             done, failed = db.execute(
-                "SELECT count(*),coalesce(sum(failed),0) FROM audio_features"
+                "SELECT count(*),coalesce(sum(failed),0) FROM audio_features JOIN available_tracks ON track=id"
             ).fetchone()
         return rows, done, failed
 
@@ -185,7 +195,7 @@ class Library:
                     track,version,failed,bpm,energy,loudness_db,musical_key,
                     centroid_hz,flatness,bass,dynamics_db,pulse
                 )
-                SELECT id,?,?,?,?,?,?,?,?,?,?,? FROM tracks WHERE id=? AND stamp=?
+                SELECT id,?,?,?,?,?,?,?,?,?,?,? FROM available_tracks WHERE id=? AND stamp=?
             """,
                 (audio.VERSION, failed, *values, track, stamp),
             )

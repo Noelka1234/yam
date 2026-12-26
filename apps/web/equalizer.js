@@ -22,9 +22,9 @@ export function createEqualizer(audio, initial, api, notify) {
     volume.gain.setTargetAtTime(10 ** (-Math.max(0, ...values) / 20), context.currentTime, 0.015)
     filters.forEach((f, i) => f.gain.setTargetAtTime(values[i], context.currentTime, 0.015))
   }
-  function wake(eq = settings) {
+  function wake(eq = settings, scheduled = false, resume = true) {
     if (!AudioEngine) return
-    if (!context && eq.enabled) {
+    if (!context && (eq.enabled || scheduled)) {
       context = new AudioEngine()
       volume = context.createGain()
       filters = hz.map((freq) => {
@@ -38,8 +38,9 @@ export function createEqualizer(audio, initial, api, notify) {
       filters.reduce((previous, f) => previous.connect(f), input.connect(volume)).connect(context.destination)
       apply(eq)
     }
-    if (context && context.state !== 'running')
+    if (resume && context && context.state !== 'running')
       context.resume().catch(() => notify('Tap Play to resume audio'))
+    return { context, input: volume }
   }
   function open() {
     if (!AudioEngine) return notify('This browser does not support the equalizer.')
@@ -80,7 +81,7 @@ export function createEqualizer(audio, initial, api, notify) {
         s.previousElementSibling.value = (v > 0 ? '+' : '') + v
         s.setAttribute('aria-valuetext', v + ' dB')
       })
-      wake(draft)
+      wake(draft, false, !audio.paused)
       apply(draft)
     }
     toggle.onclick = () => {

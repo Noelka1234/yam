@@ -1,0 +1,266 @@
+// The rendering clock owns every join. Timers only fetch more audio, update
+// the UI and retire finished tracks. All scheduling math uses integer frames.
+const secondsPerPart = 16
+
+export function createTimeline({ context, input, next, advance, ended, started, tick, fallback, profile }) {
+  const rate = context.sampleRate
+  const partSize = secondsPerPart * rate
+  const now = () => Math.round(context.currentTime * rate)
+  const master = context.createGain()
+  master.connect(input)
+  let active,
+    upcoming,
+    tail,
+    timer,
+    paused = false,
+    fade = 0,
+    mp3 = false
+
+  async function decode(deck, part) {
+    const format = mp3 ? 'mp3' : 'wav'
+    const url = '/api/stream/' + deck.id + '?part=' + part + '&rate=' + rate + '&format=' + format
+    const request = () =>
+      fetch(url, {
+        signal: deck.abort.signal,
+        headers: { 'X-Yam-Profile': profile },
+      })
+    let response = await request()
+    if (response.status === 503) {
+      // A seek or queue edit can briefly overlap the cancelled encoder.
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      response = await request()
+    }
+    if (!response.ok) throw Error('Audio unavailable')
+    const frames = Number(response.headers.get('X-Yam-Frames'))
+    const lead = Number(response.headers.get('X-Yam-Lead'))
+    if (Number(response.headers.get('X-Yam-Window')) !== partSize || !(frames > lead))
+      throw Error('Missing audio timing')
+    const buffer = await context.decodeAudioData(await response.arrayBuffer())
+    // Some native decoders include the encoder and decoder delays instead
+    // of honoring the Xing tag. Reject ambiguous lengths instead of drifting.
+    let trim = 0
+    if (buffer.length !== frames) {
+      const coded = Number(response.headers.get('X-Yam-Coded-Frames'))
+      const extra = buffer.length - coded
+      if (!mp3 || (extra !== 0 && extra !== 1152)) throw Error('Unsupported decoder timing')
+      trim = Number(response.headers.get('X-Yam-Skip')) + extra
+      if (trim + frames > buffer.length) throw Error('Incomplete audio')
+    }
+    const length = Math.min(partSize, frames - lead)
+    return { buffer, offset: lead + trim, length, last: frames - lead <= partSize }
+  }
+
+  function make(id, position = 0) {
+    const gain = context.createGain()
+    gain.connect(master)
+    return {
+      id,
+      gain,
+      from: Math.round(position * rate),
+      part: Math.floor(position / secondsPerPart),
+      abort: new AbortController(),
+      nodes: new Set(),
+      through: null,
+      end: null,
+    }
+  }
+
+  function retire(deck) {
+    if (!deck) return
+    deck.abort.abort()
+    deck.gain.disconnect()
+    for (const node of deck.nodes) {
+      node.onended = null
+      node.stop()
+      node.disconnect()
+    }
+    deck.nodes.clear()
+  }
+
+  function stop() {
+    clearInterval(timer)
+    paused = false
+    retire(active)
+    retire(upcoming)
+    retire(tail)
+    active = upcoming = tail = null
+  }
+
+  function position() {
+    if (!active) return 0
+    if (active.through === null) return active.from / rate
+    return Math.max(active.from, Math.min(now(), active.through) - active.origin) / rate
+  }
+
+  function schedule(deck, block) {
+    const partStart = deck.part * partSize
+    const skip = Math.max(0, deck.from - partStart)
+    const length = block.length - skip
+    if (length <= 0) throw Error('Past end of track')
+    const ready = now() + Math.ceil(rate * 0.045)
+    let start = deck.through ?? ready
+    if (deck === upcoming && deck.through === null) {
+      // Short recordings cannot have intersecting fade-in and fade-out.
+      const overlap = Math.max(
+        0,
+        Math.floor(
+          Math.min(
+            fade * rate,
+            (active.end - active.start) / 2,
+            active.end - (active.soloAt ?? active.start),
+            block.last ? length / 2 : Infinity,
+            active.end - ready,
+          ),
+        ),
+      )
+      start = Math.max(ready, active.end - overlap)
+      deck.soloAt = active.end
+      if (overlap > 0) {
+        const out = active.gain.gain,
+          into = deck.gain.gain
+        out.setValueAtTime(1, start / rate)
+        out.linearRampToValueAtTime(0, active.end / rate)
+        into.setValueAtTime(0, start / rate)
+        into.linearRampToValueAtTime(1, active.end / rate)
+      }
+    }
+    // A stalled connection may miss the render deadline. Resume from the
+    // first unsent frame without dropping samples or counting the stall.
+    if (start < now()) start = ready
+    if (deck.through === null) deck.start = start
+    deck.origin = start - partStart - skip
+    deck.through = start + length
+    if (block.last) deck.end = deck.through
+    deck.part++
+    const node = context.createBufferSource()
+    node.buffer = block.buffer
+    node.connect(deck.gain)
+    deck.nodes.add(node)
+    node.onended = () => {
+      node.disconnect()
+      deck.nodes.delete(node)
+      pump()
+    }
+    node.start(start / rate, (block.offset + skip) / rate, length / rate)
+  }
+
+  async function fill(deck) {
+    if (deck.fetching || deck.end !== null || deck.failed) return
+    if (deck.through !== null && deck.through - now() > (10 + fade) * rate) return
+    deck.fetching = true
+    const timeout = setTimeout(() => deck.abort.abort(), 25000)
+    try {
+      const block = await decode(deck, deck.part)
+      if (deck.abort.signal.aborted) throw Error('Cancelled')
+      schedule(deck, block)
+    } catch {
+      if (deck !== active && deck !== upcoming) return
+      deck.failed = true
+    } finally {
+      clearTimeout(timeout)
+      deck.fetching = false
+    }
+    pump()
+  }
+
+  function finishTail(time) {
+    if (!tail || time < tail.end) return
+    tail.finish()
+    retire(tail)
+    tail = null
+  }
+
+  function pump() {
+    if (!active || paused) return
+    const time = now()
+    finishTail(time)
+    if (upcoming?.start != null && time >= upcoming.start) {
+      tail = active
+      active = upcoming
+      upcoming = null
+      tail.finish = advance(active.index)
+      finishTail(time)
+    }
+    if (active.failed) {
+      const at = position()
+      stop()
+      fallback(at)
+      return
+    }
+    if (!active.announced && time >= active.start) {
+      active.announced = true
+      started()
+    }
+    if (active.end === null) void fill(active)
+    else {
+      const choice = !upcoming && next()
+      if (choice) {
+        upcoming = make(choice.id)
+        upcoming.index = choice.index
+      }
+      if (upcoming) void fill(upcoming)
+      if (time >= active.end && (!upcoming || upcoming.failed)) {
+        const failed = !!upcoming
+        stop()
+        ended(failed)
+        return
+      }
+    }
+    tick()
+  }
+
+  function replan(seconds) {
+    const unchanged = fade === seconds
+    fade = seconds
+    if (!active) return
+    if (upcoming) {
+      const choice = next()
+      if (unchanged && choice?.id === upcoming.id && !upcoming.failed) {
+        upcoming.index = choice.index
+        return
+      }
+      retire(upcoming)
+      upcoming = null
+      const gain = active.gain.gain
+      // Preserve the fade-in if this track is still crossing its predecessor.
+      const restore = Math.max(context.currentTime, (tail?.end ?? 0) / rate)
+      gain.cancelScheduledValues(restore + 1 / rate)
+      gain.setValueAtTime(1, restore + 1 / rate)
+    }
+    pump()
+  }
+
+  return {
+    stop,
+    position,
+    replan,
+    get running() {
+      return !!active && !paused
+    },
+    pause() {
+      if (!active || paused) return
+      paused = true
+      clearInterval(timer)
+      // Freeze the rendering clock, including both halves of a crossfade.
+      context.suspend().catch(stop)
+    },
+    resume() {
+      if (!paused) return false
+      paused = false
+      timer = setInterval(pump, 80)
+      pump()
+      return true
+    },
+    volume(value) {
+      master.gain.setTargetAtTime(value, context.currentTime, 0.008)
+    },
+    start(id, at, convert, seconds) {
+      stop()
+      mp3 = convert
+      fade = seconds
+      active = make(id, at)
+      timer = setInterval(pump, 80)
+      pump()
+    },
+  }
+}

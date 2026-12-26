@@ -1,4 +1,5 @@
 import { createEqualizer } from './equalizer.js'
+import { createMediaTimeline } from './media-timeline.js'
 import { createTimeline } from './timeline.js'
 import { icon } from './icons.js'
 
@@ -57,7 +58,7 @@ export function createPlayer({
   const supported = !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
-    if (supported && ['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
+    if (['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
     if (Number.isInteger(saved?.fade) && saved.fade >= 1 && saved.fade <= 10) fade = saved.fade
   } catch {
     /* Start in direct mode if storage is unavailable. */
@@ -73,7 +74,6 @@ export function createPlayer({
       slider = el('fade'),
       label = el('fade-setting')
     select.value = mode
-    select.disabled = !supported
     slider.value = fade
     function draw() {
       label.hidden = mode !== 'crossfade'
@@ -81,14 +81,15 @@ export function createPlayer({
       label.querySelector('output').value = value
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
       slider.style.setProperty('--progress', ((slider.value - 1) / 9) * 100 + '%')
-      el('transition-note').textContent = !supported
-        ? 'Gapless playback needs a browser with Web Audio.'
-        : mode === 'direct'
-          ? 'Play each file as a separate stream. Saved for this profile on this device.'
-          : (mode === 'gapless'
-              ? 'Join songs without adding a pause.'
-              : 'Blend consecutive songs. Short songs use a shorter fade.') +
-            ' Yam prepares audio ahead with FFmpeg. Use MP3 to reduce bandwidth.'
+      el('transition-note').textContent =
+        !supported && mode !== 'direct'
+          ? 'This browser preloads songs. Precise timing and fades depend on media support.'
+          : mode === 'direct'
+            ? 'Play each file as a separate stream. Saved for this profile on this device.'
+            : (mode === 'gapless'
+                ? 'Join songs without adding a pause.'
+                : 'Blend consecutive songs. Short songs use a shorter fade.') +
+              ' Yam buffers suitable originals and converts other tracks locally on your server.'
     }
     function update() {
       const wasDirect = mode === 'direct'
@@ -211,8 +212,11 @@ export function createPlayer({
   }
   function scheduled() {
     const graph = equalizer.wake(undefined, true)
-    if (![44100, 48000].includes(graph?.context?.sampleRate)) return fallback(offset)
-    timeline ??= createTimeline({
+    if (graph && ![44100, 48000].includes(graph.context.sampleRate)) return fallback(offset)
+    const create = graph ? createTimeline : createMediaTimeline
+    timeline ??= create({
+      tracks,
+      serverEq: !graph && eq.enabled,
       ...graph,
       profile,
       next: nextChoice,

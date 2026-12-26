@@ -543,6 +543,12 @@ button[data-act='resetTheme'] {
     padding-inline: 10px;
   }
 }
+@media (max-width: 720px) and (max-height: 660px) {
+  [data-glass] .listening .cover {
+    width: min(100%, 34dvh);
+    margin-bottom: 16px;
+  }
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   body[data-glass] {
     --surface: var(--panel);

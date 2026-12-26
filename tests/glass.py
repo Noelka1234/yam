@@ -141,11 +141,14 @@ def exercise(url):
             (932, 430),
             (768, 1024),
             (390, 844),
+            (360, 612),
             (320, 568),
         ]:
             p.set_viewport_size({"width": width, "height": height})
             p.wait_for_timeout(320)
             fit()
+            if width <= 430:
+                assert p.get_attribute("#query", "placeholder") == "Search library"
             p.click(".tools [data-act=queue]")
             p.wait_for_selector("#up-next .row")
             fit()

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import subprocess
 import tempfile
 import wave
 from pathlib import Path
@@ -227,7 +228,126 @@ def exercise(url):
         browser.close()
 
 
+def exercise_preload(url):
+    """Interrupt original downloads and test the HTML media fallback."""
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for precise in (True, False):
+            p = browser.new_page(service_workers="block")
+            p.set_default_timeout(10000)
+            errors = []
+            p.on("pageerror", lambda e: errors.append(str(e)))
+            streams = []
+
+            def intercept(route):
+                streams.append(route.request.url)
+                if precise and len(streams) == 1:
+                    route.abort("connectionreset")
+                else:
+                    route.continue_()
+
+            p.add_init_script(
+                PROBE
+                if precise
+                else """
+                window.AudioContext = window.webkitAudioContext = undefined
+                window.decks = []
+                const Media = Audio
+                window.Audio = class extends Media {
+                    constructor(){ super(); decks.push(this) }
+                }
+            """
+            )
+            assert p.request.post(
+                url + "api/" + ("setup" if precise else "login"),
+                data={"name": "Test", "password": "test-profile"},
+            ).ok
+            ids = [
+                t["id"]
+                for t in sorted(
+                    p.request.get(url + "api/tracks").json(), key=lambda t: t["title"]
+                )
+            ]
+            assert p.request.put(
+                url + "api/me",
+                data={"playback": {"queue": ids, "position": 0, "index": 0}},
+            ).ok
+            p.goto(url)
+            p.click('#people [data-act="settings"]')
+            p.select_option("#transition", "crossfade")
+            p.eval_on_selector(
+                "#fade", "e=>{e.value=1;e.dispatchEvent(new Event('change'))}"
+            )
+            p.route("**/api/stream/**", intercept)
+            p.click("#toggle")
+            if precise:
+                p.wait_for_function("() => starts.length===2")
+                assert len(streams) == 3 and streams[0] == streams[1], streams
+                assert all("?" not in s for s in streams), streams
+                p.context.set_offline(True)
+                p.wait_for_selector('#now b:has-text("B signal")')
+                p.wait_for_function("() => samples.some(([l,r])=>l>.02 && r>.02)")
+                p.context.set_offline(False)
+            else:
+                p.wait_for_function(
+                    "() => decks.filter(d=>!d.paused && d.volume>0 && d.volume<1).length===2"
+                )
+                p.click("#toggle")
+                assert p.evaluate("decks.every(d=>d.paused)")
+                p.click("#toggle")
+                p.wait_for_selector('#now b:has-text("B signal")')
+                p.click("#repeat")
+                p.click("#repeat")
+                p.select_option("#transition", "gapless")
+                p.wait_for_function(
+                    "() => decks.length>=3 && decks.at(-1).readyState>=2"
+                )
+                assert p.evaluate("decks.at(-1).src===decks[1].src")
+                p.wait_for_function("() => !decks.at(-1).paused || decks.length>3")
+                assert "B signal" in p.inner_text("#now b")
+            p.click("#toggle")
+            assert not errors, errors
+            p.context.close()
+        browser.close()
+
+
+async def preload():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        music = root / "music"
+        music.mkdir()
+        for side, name in enumerate(("A", "B")):
+            signal = "0.25*sin(2*PI*440*t)"
+            channels = f"{signal}|0" if side == 0 else f"0|{signal}"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"aevalsrc={channels}:s=48000:d=3",
+                    str(music / f"{name} signal.flac"),
+                ],
+                check=True,
+            )
+        os.environ.update(
+            DATA_DIR=str(root / "data"),
+            MUSIC_DIRS=str(music),
+            SCAN_INTERVAL="300",
+            SETUP_KEY="",
+            SECURE_COOKIE="0",
+        )
+        async with TestServer(create_app()) as server:
+            async with asyncio.timeout(30):
+                while server.app[LIB].status["analysis"]["done"] < 2:
+                    await asyncio.sleep(0.05)
+            await asyncio.to_thread(exercise_preload, str(server.make_url("/")))
+
+
 async def main():
+    await preload()
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         music = root / "music"

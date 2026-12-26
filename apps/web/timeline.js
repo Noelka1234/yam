@@ -2,7 +2,18 @@
 // the UI and retire finished tracks. All scheduling math uses integer frames.
 const secondsPerPart = 16
 
-export function createTimeline({ context, input, next, advance, ended, started, tick, fallback, profile }) {
+export function createTimeline({
+  context,
+  input,
+  tracks,
+  next,
+  advance,
+  ended,
+  started,
+  tick,
+  fallback,
+  profile,
+}) {
   const rate = context.sampleRate
   const partSize = secondsPerPart * rate
   const now = () => Math.round(context.currentTime * rate)
@@ -16,26 +27,91 @@ export function createTimeline({ context, input, next, advance, ended, started, 
     fade = 0,
     mp3 = false
 
-  async function decode(deck, part) {
-    const format = mp3 ? 'mp3' : 'wav'
-    const url = '/api/stream/' + deck.id + '?part=' + part + '&rate=' + rate + '&format=' + format
-    const request = () =>
-      fetch(url, {
-        signal: deck.abort.signal,
-        headers: { 'X-Yam-Profile': profile },
-      })
-    let response = await request()
-    if (response.status === 503) {
-      // A seek or queue edit can briefly overlap the cancelled encoder.
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      response = await request()
+  // Cap both compressed transfer size and estimated decoded stereo memory.
+  // Leave room for an overlapping pair and the next preload on phones.
+  const smallDevice = navigator.deviceMemory <= 4 || matchMedia('(pointer: coarse)').matches
+  const maxDuration = smallDevice ? 90 : 210
+  const maxBytes = (smallDevice ? 5 : 12) * 1024 * 1024
+
+  async function read(deck, url, original = false) {
+    const { signal } = deck.abort
+    const headers = { 'X-Yam-Profile': profile }
+    if (original) headers.Range = 'bytes=0-' + (maxBytes - 1)
+    for (let attempt = 0; ; attempt++) {
+      let response
+      try {
+        response = await fetch(url, { signal, headers })
+        if (!response.ok) throw Error('Audio unavailable')
+        if (original) {
+          const size = Number(response.headers.get('Content-Length'))
+          const range = response.headers.get('Content-Range')
+          if (
+            !(size > 0 && size <= maxBytes) ||
+            (response.status === 206 && range !== 'bytes 0-' + (size - 1) + '/' + size)
+          ) {
+            await response.body?.cancel()
+            return null
+          }
+        }
+        return { response, data: await response.arrayBuffer() }
+      } catch (error) {
+        if (signal.aborted || (response && !response.ok && response.status < 500)) throw error
+        // Retry dropped bodies too. Keep rendering any already scheduled
+        // frames while the server recovers, without advancing queue history.
+        const buffered = ((deck.through ?? active?.end ?? 0) - now()) / rate
+        if (attempt >= 3 && (buffered < 1 || attempt >= 10)) throw error
+        await new Promise((resolve) => {
+          const done = () => {
+            clearTimeout(timer)
+            signal.removeEventListener('abort', done)
+            window.removeEventListener('online', done)
+            resolve()
+          }
+          const timer = setTimeout(done, Math.min(1500, 180 * 2 ** attempt))
+          signal.addEventListener('abort', done)
+          window.addEventListener('online', done)
+        })
+        if (signal.aborted) throw error
+      }
     }
-    if (!response.ok) throw Error('Audio unavailable')
+  }
+
+  async function decode(deck, part) {
+    const song = tracks.get(deck.id)
+    const stream = '/api/stream/' + deck.id
+    if (
+      !mp3 &&
+      part === Math.floor(deck.from / partSize) &&
+      song?.duration > 0 &&
+      song.duration <= maxDuration &&
+      ['flac', 'mp3', 'ogg', 'opus'].includes(song.format)
+    ) {
+      // Short originals use no encoder slots. The browser decodes at the
+      // output rate and keeps both sides of the join in memory.
+      const source = await read(deck, stream, true)
+      if (source && !deck.abort.signal.aborted) {
+        try {
+          const buffer = await context.decodeAudioData(source.data)
+          const offset = part * partSize
+          if (
+            buffer.numberOfChannels <= 2 &&
+            buffer.length > deck.from &&
+            Math.abs(buffer.duration - song.duration) < 0.25
+          )
+            return { buffer, offset, length: buffer.length - offset, last: true }
+        } catch {
+          // Browser codec unavailable. Use the same timed conversion as a long file.
+        }
+      }
+    }
+    const format = mp3 ? 'mp3' : 'wav'
+    const url = stream + '?part=' + part + '&rate=' + rate + '&format=' + format
+    const { response, data } = await read(deck, url)
     const frames = Number(response.headers.get('X-Yam-Frames'))
     const lead = Number(response.headers.get('X-Yam-Lead'))
     if (Number(response.headers.get('X-Yam-Window')) !== partSize || !(frames > lead))
       throw Error('Missing audio timing')
-    const buffer = await context.decodeAudioData(await response.arrayBuffer())
+    const buffer = await context.decodeAudioData(data)
     // Some native decoders include the encoder and decoder delays instead
     // of honoring the Xing tag. Reject ambiguous lengths instead of drifting.
     let trim = 0

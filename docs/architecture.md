@@ -90,6 +90,10 @@ events.onmessage = event => console.log(JSON.parse(event.data))
 
 ## Scheduled audio
 
+The default remains direct streaming. In a timed mode, the player tries a bounded byte range for an eligible compressed original before using FFmpeg. The limits are 5 MiB and 90 seconds on coarse-pointer or low-memory devices, and 12 MiB and 210 seconds otherwise. The client checks the returned range and decoded duration. A partial response, unsupported codec or incompatible channel count uses the window path. Forced conversion always uses MP3 windows. Decoded media stays in memory and is never placed in the service worker cache.
+
+Both paths retry dropped requests and server failures with bounded backoff. Removing a queued song cancels its pending request and scheduled source. Without a Web Audio clock, two preloaded HTML audio elements use media events and per-element volume for best-effort transitions. In this fallback, an enabled profile EQ requests server processing with `eq=1`.
+
 The optional `part` query requests independently decodable, stereo FFmpeg windows. They share the three encoder slots with MP3 streams. Each job writes a temporary file outside the music mount, finalizes its WAV or MP3 timing headers, reads the bounded result and removes the file. The first request skips input seeking to preserve AAC priming. Later windows include a second of preroll and up to 250 ms beyond their nominal end.
 
 Header counts are sample frames at the requested rate. `X-Yam-Frames` gives the audible count before cutting out the margins. `X-Yam-Lead` is the preroll. Play at most `X-Yam-Window` frames after it. A remaining count at or below that limit identifies the last window. MP3 decoders that expose encoder padding can use `X-Yam-Coded-Frames` and `X-Yam-Skip` to align the decoded signal. Direct range streaming and continuous MP3 conversion omit the part parameter.

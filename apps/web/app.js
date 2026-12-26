@@ -288,6 +288,7 @@ function shell() {
     <label id="conversion" hidden><input type="checkbox" id="convert"><span class="box">${icon('check', 16)}</span>Stream as MP3 on this device</label>`
   navigation()
   const query = $('#query')
+  searchHint()
   query.oninput = () => {
     $('[data-act="clear"]').hidden = !query.value
     go(query.value ? 'search' : 'home', null, false)
@@ -497,7 +498,17 @@ function showQueue() {
   drawQueue(true)
   drawer.focus({preventScroll:true})
 }
+const narrowSearch = matchMedia('(max-width: 430px)')
+function searchHint() {
+  const query = $('#query')
+  if (query) query.placeholder = narrowSearch.matches && document.body.dataset.glass
+    ? 'Search library'
+    : 'Search songs, artists, albums'
+}
+narrowSearch.addEventListener?.('change', searchHint)
+
 function syncAppearance() {
+  searchHint()
   const value = preview ?? me.theme
   const glass = isGlass(value)
   if (!glass) closeQueue()

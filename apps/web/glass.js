@@ -84,10 +84,10 @@ export function appearance(value) {
   const base = getComputedStyle(body).getPropertyValue('--bg').trim()
   document.querySelector('meta[name=theme-color]').content = base
 }
-systemDark.addEventListener('change', () => {
+systemDark.addEventListener?.('change', () => {
   if (theme === 'glass') appearance(theme)
 })
-solid.addEventListener('change', () => illuminate(current))
+solid.addEventListener?.('change', () => illuminate(current))
 
 // A small, static normal map bends only the backdrop at the player rim.
 // The red and green channels encode horizontal and vertical displacement.

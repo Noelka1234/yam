@@ -6,14 +6,9 @@ media files, trademarks, fonts, or artwork.
 
 ## Components and sources
 
-- **Mutagen** (version pinned in `requirements.txt`): GPL version 2 or later.
-  See [upstream documentation](https://mutagen.readthedocs.io/en/latest/) and
-  [upstream source](https://github.com/quodlibet/mutagen). Yam imports Mutagen
-  in its Python scanner. Review the applicable GPL obligations of the
-  distributed server as a whole; the repository's MIT notice alone is not
-  sufficient to make that determination.
 - **FFmpeg**: The container installs Debian's FFmpeg package and the server
-  invokes it as a separate executable. FFmpeg licensing depends on the
+  invokes FFmpeg and FFprobe as separate executables for scanning, artwork,
+  lyrics and audio conversion. FFmpeg licensing depends on the
   enabled build components. See [FFmpeg licensing and legal
   considerations](https://ffmpeg.org/legal.html). Check the exact distributed
   Debian build and preserve its copyright and license files; arrange access
@@ -31,6 +26,9 @@ media files, trademarks, fonts, or artwork.
   complete installed image, not just the direct requirements.
 
 ## Before publishing binary releases
+
+See [the container distribution checklist](docs/container-distribution.md) for
+details on collecting exact source and license information for a public image.
 
 1. Produce a dependency and license inventory for each final APK, iOS build
    and Docker image; record exact versions and retain license texts and

@@ -232,13 +232,13 @@ Yam groups tracks on the server and shares the same album identity with web and 
 
 ### Audio and metadata
 
-MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
+MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
 
 Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Gapless playback and crossfade](#gapless-playback-and-crossfade).
 
 ## Development
 
-Use Python 3.12 and FFmpeg with libmp3lame on PATH. The frontend is served directly from `apps/web` and requires no JavaScript build step.
+Use Python 3.12, FFprobe, and FFmpeg with libmp3lame on PATH. The frontend is served directly from `apps/web` and requires no JavaScript build step.
 
 ```sh
 python3 -m venv .venv

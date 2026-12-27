@@ -1,7 +1,6 @@
 from pathlib import Path
 
-from mutagen.id3 import USLT
-from mutagen.wave import WAVE
+from tests.wav_tags import write_wav_id3
 
 from apps.server.lyrics import parse_lyrics, read_lyrics, MAX_BYTES
 from tests.test_server import ADMIN, server, sample
@@ -22,9 +21,7 @@ def test_parse_timestamps():
 def test_local_sources(tmp_path):
     track = tmp_path / 'demo.wav'
     sample(track, tagged=True)
-    audio = WAVE(track)
-    audio.tags.add(USLT(lang='eng', desc='', text='Embedded example'))
-    audio.save()
+    write_wav_id3(track, lyrics='Embedded example')
     assert read_lyrics(track)['lines'] == [{'text': 'Embedded example'}]
     track.with_suffix('.txt').write_text('Plain example')
     assert read_lyrics(track)['lines'] == [{'text': 'Plain example'}]

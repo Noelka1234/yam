@@ -30,8 +30,10 @@ Future<void> main() async {
 }
 
 class YamApp extends StatefulWidget {
-  const YamApp(this.library, {super.key});
+  const YamApp(this.library, {super.key, this.previewHome});
   final Library library;
+  // Only the separate debug simulator entry point supplies this.
+  final Widget? previewHome;
   @override
   State<YamApp> createState() => _YamAppState();
 }
@@ -82,11 +84,9 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
             theme: yamTheme(
               library.previewTheme ?? library.profile?.theme ?? 'glass',
               system: MediaQuery.platformBrightnessOf(context),
-              solidGlass: MediaQuery.highContrastOf(context) ||
-                  MediaQuery.disableAnimationsOf(context),
             ),
             debugShowCheckedModeBanner: false,
-            home: library.connected
+            home: widget.previewHome ?? (library.connected
                 ? const Shell()
                 : library.loading
                 ? const Scaffold(
@@ -104,7 +104,7 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
                       ),
                     ),
                   )
-                : const ConnectPage(),
+                : const ConnectPage()),
           );
         },
       ),

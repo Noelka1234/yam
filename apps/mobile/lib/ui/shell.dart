@@ -13,6 +13,13 @@ part 'tracks.dart';
 part 'playing.dart';
 part 'settings.dart';
 
+// Actual app screens, exposed to the separate debug-only simulator entry point.
+Widget yamSimulatorScreen(String page) => switch (page) {
+  'playing' => const _NowPlaying(),
+  'settings' => const _Settings(),
+  _ => const Shell(),
+};
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -75,12 +82,8 @@ class _ShellState extends State<Shell> {
                             onPressed: () => context.open(const _Settings()),
                             icon: CircleAvatar(
                               radius: 18,
-                              backgroundColor: context.glassEnabled
-                                  ? Colors.transparent
-                                  : context.colors.primary,
-                              foregroundColor: context.glassEnabled
-                                  ? context.colors.onSurface
-                                  : context.colors.onPrimary,
+                              backgroundColor: context.colors.primary,
+                              foregroundColor: context.colors.onPrimary,
                               child: Text(
                                 library.user.name.characters.first
                                     .toUpperCase(),
@@ -150,7 +153,6 @@ class _ShellState extends State<Shell> {
                             label: item.$3,
                             child: ExcludeSemantics(
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(20),
                                 onTap: () {
                                   FocusManager.instance.primaryFocus?.unfocus();
                                   setState(() => tab = index);
@@ -163,37 +165,34 @@ class _ShellState extends State<Shell> {
                                     );
                                   }
                                 },
-                                child: GlassNavSurface(
-                                  selected: tab == index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          tab == index ? item.$2 : item.$1,
-                                          size: 24,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        tab == index ? item.$2 : item.$1,
+                                        size: 24,
+                                        color: tab == index
+                                            ? context.colors.primary
+                                            : context.muted,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.$3,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
                                           color: tab == index
                                               ? context.colors.primary
                                               : context.muted,
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          item.$3,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: tab == index
-                                                ? context.colors.primary
-                                                : context.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -288,25 +287,17 @@ Widget _line(
   VoidCallback action, {
   int? count,
   String? subtitle,
-}) {
-  final tile = ListTile(
-    contentPadding: const EdgeInsets.only(left: gutter, right: 14),
-    leading: Icon(icon, color: context.colors.onSurface),
-    title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: subtitle == null ? null : Text(subtitle, style: context.note),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (count != null) Text('$count', style: context.note),
-        Icon(Icons.chevron_right, size: 19, color: context.muted),
-      ],
-    ),
-    onTap: action,
-  );
-  return context.glassEnabled
-      ? Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: GlassNavSurface(selected: false, child: tile),
-        )
-      : tile;
-}
+}) => ListTile(
+  contentPadding: const EdgeInsets.only(left: gutter, right: 14),
+  leading: Icon(icon, color: context.colors.onSurface),
+  title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+  subtitle: subtitle == null ? null : Text(subtitle, style: context.note),
+  trailing: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (count != null) Text('$count', style: context.note),
+      Icon(Icons.chevron_right, size: 19, color: context.muted),
+    ],
+  ),
+  onTap: action,
+);

@@ -248,9 +248,6 @@ void main() {
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
     expect(find.textContaining('MADE FOR YOU'), findsNothing);
-    expect(find.byType(GlassNavSurface), findsNWidgets(4));
-    final nav = tester.widgetList<GlassNavSurface>(find.byType(GlassNavSurface));
-    expect(nav.where((item) => item.selected), hasLength(1));
     expect(
       find.ancestor(of: find.text('Play mix'), matching: find.byType(GlassPanel)),
       findsOneWidget,
@@ -272,6 +269,29 @@ void main() {
     expect(transport.bottom, inInclusiveRange(810.0, 844.0));
     await _awaitArtwork(tester);
     await _shot(tester, 'glass-playing');
+    await tester.tap(find.byTooltip('Play queue'));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'glass-queue');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Minimize'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'glass-settings');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'glass-mixes');
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'First');
+    await tester.pumpAndSettle();
+    await _shot(tester, 'glass-search');
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'glass-library');
     unawaited(f.player.stop());
     await tester.pumpAndSettle();
   });

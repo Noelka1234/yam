@@ -620,59 +620,6 @@ button[data-act='resetTheme'] {
   }
 }
 
-/* All actual controls share the glass film of the surrounding panel.
-   Keep artwork, song rows and metadata links free of raised button chrome. */
-body[data-glass] button:not(:where(.song, .album, .open-album, .card, .listening-cover,
-    .artist-link, .record-link, #now-info, #shade)),
-body[data-glass] :is(#nav > button, #connection, #menu button, .controls > button, .tools > button, .theme, .glass-modes button, [data-act="resetTheme"]) {
-  color: var(--text);
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  background: var(--panel);
-}
-body[data-glass] .theme[data-theme='paper'] i { background: #b83518; }
-body[data-glass] .theme[data-theme='ember'] i { background: #ff8061; }
-body[data-glass] .theme[data-theme='lagoon'] i { background: #76d6b3; }
-body[data-glass] #nav > button {
-  margin-block: 3px;
-  border-radius: 20px;
-}
-body[data-glass] :is(#nav > button.active, button[aria-pressed='true']) {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  body[data-glass] button:not(:where(.song, .album, .open-album, .card, .listening-cover,
-      .artist-link, .record-link, #now-info, #shade)),
-  body[data-glass] :is(#nav > button, #connection, #menu button, .controls > button, .tools > button, .theme, .glass-modes button, [data-act="resetTheme"]),
-  body[data-glass] :is(#nav > button, #connection, #menu button, .controls > button, .tools > button, .theme, .glass-modes button, [data-act="resetTheme"]):hover {
-    background-color: var(--control-film);
-    background-image: linear-gradient(145deg, var(--shine), transparent 38%, transparent 85%, var(--edge));
-    box-shadow: inset 0 1px 0 var(--rim), inset 0 -1px 1px var(--edge), 0 3px 8px #0002;
-    border-color: var(--rim);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
-  }
-  /* Main playback keeps its more pronounced lens highlight. */
-  body[data-glass] #toggle {
-    background-image: radial-gradient(ellipse at 25% 12%, var(--rim), transparent 45%),
-      linear-gradient(155deg, var(--shine), transparent 70%);
-  }
-  body[data-glass] :is(#nav > button.active, button[aria-pressed='true']) {
-    border-color: var(--accent);
-  }
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  body[data-glass] button:not(:where(.song, .album, .open-album, .card, .listening-cover,
-      .artist-link, .record-link, #now-info, #shade)),
-  body[data-glass] :is(#nav > button, #connection, #menu button, .controls > button, .tools > button, .theme, .glass-modes button, [data-act="resetTheme"]) {
-    background: var(--panel) !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-}
-
 /* TV display is deliberately independent of the selected library theme. */
 body.tv-display.tv-display {
   --bg: #111318; --panel: #20232a; --side: #15171c;

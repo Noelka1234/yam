@@ -48,6 +48,11 @@ def exercise(url):
         def profile():
             return p.request.get(url + "api/me").json()
 
+        def shot(name):
+            if os.getenv("SCREENSHOTS"):
+                p.wait_for_timeout(350)
+                p.screenshot(path=str(Path(os.environ["SCREENSHOTS"]) / ("glass-" + name + ".png")))
+
         def settings():
             p.click('#people [data-act="settings"]')
 
@@ -88,24 +93,19 @@ def exercise(url):
             const alpha = parseFloat(button.backgroundColor.split(',').pop())
             return alpha > 0 && alpha < .25 && button.backgroundImage !== 'none'
         }""")
-        assert p.evaluate("""() => {
-            if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
-            return ['#nav > button.active', '#nav > button:not(.active)'].every(selector => {
-                const style = getComputedStyle(document.querySelector(selector))
-                const alpha = parseFloat(style.backgroundColor.split(',').pop())
-                return alpha > 0 && alpha < .25 && style.backdropFilter.includes('blur(')
-            })
-        }""")
+        shot("home")
+        p.click('#nav [data-act="mixes"]')
+        p.wait_for_selector(".mix-section")
+        shot("mixes")
+        p.click('#nav [data-act="songs"]')
+        p.wait_for_selector(".row")
+        shot("songs")
+        p.click('#nav [data-act="albums"]')
+        p.wait_for_selector(".card")
+        shot("albums")
         settings()
+        shot("settings")
         assert p.locator('.theme').first.get_attribute('data-theme') == 'glass'
-        assert p.evaluate("""() => {
-            if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
-            return [...document.querySelectorAll('.theme, [data-act="resetTheme"]')].every(button => {
-                const style = getComputedStyle(button)
-                const alpha = parseFloat(style.backgroundColor.split(',').pop())
-                return alpha > 0 && alpha < .25 && style.backdropFilter.includes('blur(')
-            })
-        }""")
         p.click('[data-theme=paper].theme')
         p.wait_for_selector("body[data-theme=paper]")
         assert profile()["theme"] == "paper"
@@ -126,6 +126,7 @@ def exercise(url):
         p.click("#now-info")
         p.wait_for_selector(".listening")
         assert profile()["theme"] == "glass-dark"
+        shot("playing")
         # Full-screen display reuses the active queue and transport.
         original = p.locator('#now b').inner_text()
         p.click('.listening-cover')

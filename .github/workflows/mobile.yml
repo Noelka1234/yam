@@ -95,9 +95,21 @@ jobs:
           sleep 8
           xcrun simctl io "$device" screenshot launch.png
           xcrun simctl terminate "$device" dev.noelka.yam
+          # Build the isolated demo entry point after verifying production startup.
+          # It uses the actual app screens with synthetic data, not a mockup.
+          flutter build ios --simulator --debug --no-pub -t tool/simulator_preview.dart
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          for screen in home playing settings; do
+            SIMCTL_CHILD_YAM_PREVIEW_SCREEN="$screen" xcrun simctl launch "$device" dev.noelka.yam
+            sleep 7
+            xcrun simctl io "$device" screenshot "ios-$screen.png"
+            xcrun simctl terminate "$device" dev.noelka.yam
+          done
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'iOS'
         with:
           name: yam-simulator
-          path: apps/mobile/launch.png
+          path: |
+            apps/mobile/launch.png
+            apps/mobile/ios-*.png
           retention-days: 7

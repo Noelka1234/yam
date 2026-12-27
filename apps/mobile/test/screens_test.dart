@@ -222,7 +222,7 @@ void main() {
       }
 
       await tap(find.byTooltip('Settings'));
-      await tap(find.text('Liquid Glass'));
+      await tap(find.text('Transparent'));
       await tap(find.text('Dark'));
       expect(f.library.previewTheme, 'glass-dark');
       expect(f.library.user.theme, 'paper');
@@ -232,12 +232,12 @@ void main() {
       );
       await tap(find.text('Cancel'));
       expect(f.library.previewTheme, isNull);
-      await tap(find.text('Liquid Glass'));
+      await tap(find.text('Transparent'));
       await tap(find.text('Light'));
       await tap(find.text('Save appearance'));
       expect(f.library.user.theme, 'glass-light');
       expect(f.library.previewTheme, isNull);
-      await tap(find.text('Reset to Liquid Glass'));
+      await tap(find.text('Reset to Transparent'));
       expect(f.library.user.theme, 'glass');
     },
   );

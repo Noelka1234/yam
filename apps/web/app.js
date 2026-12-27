@@ -622,7 +622,7 @@ function settings() {
     <div class="actions">${me.admin ? '<button class="primary" data-act="user">Add profile</button>' : ''}
     <button class="secondary" data-act="logout">Sign out</button>${learn('server', 'Change server')}</div></article>
     <article>${heading('Appearance', learn('customize', 'Custom CSS &amp; JavaScript'))}<div class="actions">
-      <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Liquid Glass</button>
+      <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Transparent</button>
       ${[
       'paper',
       'ember',
@@ -635,7 +635,7 @@ function settings() {
       .join('')}
       </div>
       <div id="glass-options" hidden>
-      <div class="glass-modes" role="group" aria-label="Liquid Glass appearance">
+      <div class="glass-modes" role="group" aria-label="Transparent appearance">
         ${[['glass','System'],['glass-light','Light'],['glass-dark','Dark']].map(([value,label]) =>
           `<button data-act="glassMode" data-glass-mode="${value}">${label}</button>`).join('')}
       </div>
@@ -645,7 +645,7 @@ function settings() {
         <button data-act="cancelTheme">Cancel</button>
         <button class="primary" data-act="saveTheme">Save appearance</button>
       </div></div>
-      <button class="subtle" data-act="resetTheme">Reset to Liquid Glass</button></article>
+      <button class="subtle" data-act="resetTheme">Reset to Transparent</button></article>
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
     <div class="transitions">
       <label for="transition">Between songs</label>

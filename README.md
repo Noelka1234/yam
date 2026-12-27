@@ -49,9 +49,9 @@ With Web Audio, Yam schedules both songs on the same clock through the same EQ. 
 
 Yam retries interrupted downloads while buffered audio plays. If you lose the network for longer than the buffer lasts or the browser suspends audio, playback may pause. Without Web Audio, Yam preloads a second media element. Timing then depends on the browser, and crossfade requires volume control on each element.
 
-### Liquid Glass
+### Transparent
 
-In **Profiles & settings → Appearance**, choose **Liquid Glass**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Liquid Glass** restores the default system appearance and leaves custom CSS and JavaScript intact.
+In **Profiles & settings → Appearance**, choose **Transparent**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Transparent** restores the default system appearance and leaves custom CSS and JavaScript intact.
 
 The web player samples a tiny copy of the active cover locally. Untagged albums use Yam’s printed sleeve colors. In this theme the queue opens beside the player. Use Escape or its close button to dismiss it. The system’s reduced transparency, higher contrast and reduced motion preferences simplify the effects. The underlying player uses the same CSS variables, including `--text`, `--accent`, `--panel` and `--line`.
 
@@ -70,7 +70,7 @@ git pull --ff-only
 docker compose up --build -d
 ```
 
-The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. New profiles start with **Liquid Glass** in System mode. Select **Paper** for the warm light palette, or choose Ember or Lagoon. Existing profiles keep their saved appearance.
+The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. New profiles start with **Transparent** in System mode. Select **Paper** for the warm light palette, or choose Ember or Lagoon. Existing profiles keep their saved appearance.
 
 ### Configuration
 
@@ -93,7 +93,7 @@ Open your server URL directly in Safari or Chrome. Use **Add to Home Screen** or
 
 For installations and service workers, serve over HTTPS or use localhost. Plain HTTP on a LAN exposes credentials and music in transit. For remote use, terminate TLS in front of the server, forward the original Host and WebSocket upgrade headers, and enable secure cookies. The web app expects the root path. The offline cache only stores UI files. Music requires a connection. Media Session controls and background playback depend on the device and browser.
 
-The current mobile client is the responsive PWA. A native wrapper can start with an origin picker, open the selected server in a same-origin WebView and later replace the audio element with platform playback and download services. No native packages are required or included.
+The responsive PWA remains available. The Flutter source in [apps/mobile](apps/mobile) provides separate Android and iOS clients with server sign-in, background playback and local downloads. Debug APK and simulator verification builds are not signed public releases.
 
 ### Smart album grouping
 
@@ -121,4 +121,6 @@ MUSIC_DIRS=/path/to/music DATA_DIR=./data PORT=8080 python -m apps.server.main
 
 To run just the audio transition checks, use `python -m tests.transitions`. Tests use temporary WAV files with silence, tones and pulses alongside isolated accounts. Install FFmpeg for the decoder, transcoder and browser tests. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
 
-The repository uses the [MIT license](LICENSE). Third-party software, including Mutagen and FFmpeg, retains its own licenses.
+Yam’s original source is offered under the [MIT license](LICENSE). Third-party components retain their own licenses. See [Third-party notices and distribution checklist](THIRD_PARTY_NOTICES.md) before publishing a packaged APK, iOS app, or container image.
+
+Yam is an independent, self-hosted player, not affiliated with any commercial music or device platform. It does not provide music downloads or a licensed music catalogue. Only add, play and share media for which you have the appropriate rights.

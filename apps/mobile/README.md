@@ -5,7 +5,7 @@ The Flutter client connects directly to your Yam server. Start with the server a
 - Browse mixes and Song Radio, search the library and edit playlists. The queue supports shuffle, repeat, reordering and duplicate songs.
 - Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Use the web player for timed gapless and crossfade transitions.
 - Download songs for offline listening. Downloads are private to the profile and live in the app cache, which the OS may reclaim. Logging out removes the downloads. If server EQ fails, a downloaded copy can play without EQ. Offline playback does not sync history.
-- Appearance shares profile preferences with the web player. Liquid Glass uses a blurred local artwork backdrop and translucent native controls, with a solid accessibility fallback. CSS and JavaScript customization stays in the web player.
+- Appearance shares profile preferences with the web player. Transparent uses a blurred local artwork backdrop and translucent native controls, with a solid accessibility fallback. CSS and JavaScript customization stays in the web player.
 
 ## Build and test
 

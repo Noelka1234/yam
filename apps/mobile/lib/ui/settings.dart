@@ -36,7 +36,7 @@ class _Settings extends StatelessWidget {
                 spacing: 8,
                 children: [
                   ChoiceChip(
-                    label: const Text('Liquid Glass'),
+                    label: const Text('Transparent'),
                     selected: glassModes.containsKey(theme),
                     onSelected: (_) => library.preview(
                       glassModes.containsKey(user.theme) ? user.theme : 'glass',
@@ -99,7 +99,7 @@ class _Settings extends StatelessWidget {
                 child: TextButton(
                   onPressed: () =>
                       library.guard(() => library.setTheme('glass')),
-                  child: const Text('Reset to Liquid Glass'),
+                  child: const Text('Reset to Transparent'),
                 ),
               ),
             ),

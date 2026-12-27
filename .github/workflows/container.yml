@@ -1,0 +1,101 @@
+name: Build Yam beta container
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - 'apps/server/**'
+      - 'apps/web/**'
+      - 'packages/library_scanner/**'
+      - '.github/workflows/container.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yam-beta-container
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/noelka1234/yam
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build exact revision
+        run: |
+          docker build --pull \
+            --label org.opencontainers.image.source=https://github.com/Noelka1234/yam \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.title=Yam \
+            -t "$IMAGE:sha-$GITHUB_SHA" .
+      - name: Smoke-test packaged container
+        run: |
+          image="$IMAGE:sha-$GITHUB_SHA"
+          docker volume create yam-beta-ci-data
+          docker run -d --name yam-beta-ci --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e SETUP_KEY=ci-only-setup -e SECURE_COOKIE=0 \
+            -v yam-beta-ci-data:/data -p 127.0.0.1:18080:8080 "$image"
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/api/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/api/status >/dev/null
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<title>Yam</title>'
+          docker inspect --format '{{.Config.User}}' yam-beta-ci | grep -qx listener
+          docker restart yam-beta-ci >/dev/null
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/api/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/api/status >/dev/null
+      - name: Collect exact dependencies and notices for owner review
+        run: |
+          mkdir -p "$RUNNER_TEMP/yam-container-notices"
+          image="$IMAGE:sha-$GITHUB_SHA"
+          docker run --rm --entrypoint dpkg-query "$image" -W \
+            -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
+            > "$RUNNER_TEMP/yam-container-notices/debian-packages.tsv"
+          docker run --rm --entrypoint python "$image" -m pip list --format=json \
+            > "$RUNNER_TEMP/yam-container-notices/python-packages.json"
+          docker run --rm --entrypoint ffmpeg "$image" -version \
+            > "$RUNNER_TEMP/yam-container-notices/ffmpeg-build.txt"
+          docker image inspect "$image" > "$RUNNER_TEMP/yam-container-notices/image.json"
+          docker run --rm --entrypoint tar "$image" -czf - /usr/share/doc /app/LICENSE /app/THIRD_PARTY_NOTICES.md \
+            > "$RUNNER_TEMP/yam-container-notices/installed-notices.tar.gz"
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/yam-container-notices/yam-source.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yam-container-notices
+          path: ${{ runner.temp }}/yam-container-notices
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish owner beta to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:beta"
+          docker push "$IMAGE:beta"
+          docker buildx imagetools inspect "$IMAGE:beta"
+          docker logout ghcr.io
+      - name: Clean test container
+        if: always()
+        run: |
+          docker rm -f yam-beta-ci || true
+          docker volume rm yam-beta-ci-data || true

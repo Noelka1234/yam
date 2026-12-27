@@ -13,11 +13,12 @@ void _album(BuildContext context, Song song) {
   );
 }
 
-void _artist(BuildContext context, Song song) {
+void _artist(BuildContext context, Song song, {String? name}) {
+  final artist = name ?? song.browseArtists.first;
   context.open(
     _Collection(
-      song.artist,
-      context.library.catalogue.artists[song.artist] ?? [song],
+      artist,
+      context.library.catalogue.artists[artist] ?? [song],
       art: song,
     ),
   );
@@ -568,7 +569,7 @@ class _Artists extends StatelessWidget {
             title: Text(entry.key),
             subtitle: Text('${entry.value.length} songs'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _artist(context, entry.value.first),
+            onTap: () => _artist(context, entry.value.first, name: entry.key),
           );
         },
       ),

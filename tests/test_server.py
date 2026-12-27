@@ -525,6 +525,8 @@ async def test_album_grouping_with_real_metadata_and_pagination(server):
     assert by_title['One']['album_id'] == by_title['Two']['album_id']
     assert by_title['One']['album_id'] != by_title['Other']['album_id']
     assert by_title['Two']['album_display_artist'] == 'Example'
+    assert by_title['Two']['artist_names'] == ['Example', 'Guest']
+    assert by_title['Two']['artist'] == 'EXAMPLE feat. Guest'
     assert by_title['Two']['disc_number'] == 2
     assert 'path' not in by_title['One'] and 'release_id' not in by_title['One']
     seen = []
@@ -534,6 +536,7 @@ async def test_album_grouping_with_real_metadata_and_pagination(server):
         if not page: break
         seen.extend(page)
     assert [t['album_id'] for t in seen] == [t['album_id'] for t in tracks]
+    assert [t['artist_names'] for t in seen] == [t['artist_names'] for t in tracks]
     assert [p.read_bytes() for p in paths] == before
     # Force the new-tag migration path without changing music or track IDs.
     from apps.server.library import connect

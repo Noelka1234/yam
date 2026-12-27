@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import audio, lyrics
+from . import artists, audio, lyrics
 from .library import Library, connect
 from .mixes import daily_mixes, song_radio
 
@@ -553,9 +553,13 @@ async def playlist(request):
 def catalogue(data, before, limit):
     # Keep serialization of a large library off the HTTP / playback loop.
     with closing(connect(data)) as db:
+        # All available credits are used for consistent identities across pages.
+        credits = artists.artist_credits(db.execute(
+            "SELECT DISTINCT artist,album_artist_tag FROM available_tracks"
+        ))
         rows = db.execute(
             """
-        SELECT t.id,title,artist,album,t.album_artist,genre,year,track_number,disc_number,
+        SELECT t.id,title,artist,album,t.album_artist,t.album_artist_tag,genre,year,track_number,disc_number,
                duration,format,art, bpm,energy,loudness_db,musical_key,centroid_hz,
                flatness,bass,dynamics_db,pulse,failed AS analysis_failed,
                m.album_id,m.album_title,m.album_artist AS album_display_artist
@@ -564,9 +568,13 @@ def catalogue(data, before, limit):
         WHERE t.id<? ORDER BY t.id DESC LIMIT ?""",
             (before, limit),
         )
-        return json.dumps(
-            [dict(row) for row in rows], separators=(",", ":"), ensure_ascii=False
-        ).encode()
+        result = []
+        for row in rows:
+            item = dict(row)
+            tag = item.pop('album_artist_tag')
+            item['artist_names'] = credits.get((item['artist'], tag), [item['artist']])
+            result.append(item)
+        return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()
 
 
 @routes.get("/api/tracks")

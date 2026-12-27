@@ -431,6 +431,7 @@ window.addEventListener('popstate', ({ state }) => {
   $('[data-act="clear"]').hidden = !$('#query').value
   go(destination?.page || 'home', destination?.id, false, true)
 })
+const trackArtists = (t) => t?.artist_names?.length ? t.artist_names : t ? [t.artist] : []
 const albumTitle = (t) => t.album_title || t.album
 const albumArtist = (t) => t.album_display_artist || t.album_artist
 function albumKey(t) {
@@ -801,7 +802,7 @@ function render() {
         .slice(0, limit)
         .map(
           ([name, t]) =>
-            `<button class="card artist" data-act="artist" data-id="${t.id}">${cover(t)}<b>${esc(name)}</b></button>`,
+            `<button class="card artist" data-act="artist" data-artist="${esc(name)}">${cover(t)}<b>${esc(name)}</b></button>`,
         )
         .join('') +
       '</div>' +
@@ -829,17 +830,17 @@ function render() {
         btn('rename', 'edit', 'Rename playlist') +
         '<button class="subtle" data-act="delete">Delete playlist</button>'
     }
-    if (page === 'album' || page === 'artist') {
+    if (page === 'album') {
       const t = tracks.get(selected)
       if (!t) return go('home')
-      if (page === 'album') {
-        title = albumTitle(t)
-        sub = [albumArtist(t), t.year, t.genre].filter(Boolean).join(' · ')
-        rows = albumSongs(t)
-      } else {
-        title = t.artist
-        rows = library.filter((v) => v.artist === title)
-      }
+      title = albumTitle(t)
+      sub = [albumArtist(t), t.year, t.genre].filter(Boolean).join(' · ')
+      rows = albumSongs(t)
+    }
+    if (page === 'artist') {
+      title = typeof selected === 'string' ? selected : trackArtists(tracks.get(selected))[0]
+      if (!title) return go('home')
+      rows = library.filter(v => trackArtists(v).includes(title))
     }
     if (page === 'search') {
       title = 'Search results'
@@ -960,7 +961,8 @@ async function action(b) {
     at = Number(b.dataset.index)
   if (act !== 'quick') quick(false)
   if (act === 'queue' && document.body.dataset.glass) return showQueue()
-  if (Object.hasOwn(labels, act) || ['playlist', 'artist', 'album'].includes(act)) return go(act, id)
+  if (act === 'artist') return go('artist', b.dataset.artist || trackArtists(tracks.get(id))[0])
+  if (Object.hasOwn(labels, act) || ['playlist', 'album'].includes(act)) return go(act, id)
   switch (act) {
     case 'dismissQueue':
       closeQueue(true)
@@ -1278,7 +1280,11 @@ async function catalogue() {
     tracks.set(t.id, t)
     const key = albumKey(t)
     if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
-    artists.set(t.artist, t)
+    for (const name of trackArtists(t)) {
+      const old = artists.get(name)
+      // Prefer an actual solo artist cover over a featured appearance.
+      if (!old || !old.art && t.art || trackArtists(old).length > 1 && trackArtists(t).length === 1 && (t.art || !old.art)) artists.set(name, t)
+    }
   }
   albums = [...records.values()]
   artistNames = [...artists].sort(([a], [b]) => a.localeCompare(b))

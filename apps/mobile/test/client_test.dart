@@ -41,6 +41,17 @@ void main() {
     expect(cached.albumDisplayArtist, 'Example');
   });
 
+  test('artist collections include collaborations and survive offline caching', () {
+    final solo = Song.fromJson({...tone(0).toJson(), 'id': 1, 'artist': 'Example', 'artist_names': ['Example']});
+    final collab = Song.fromJson({...solo.toJson(), 'id': 2, 'artist': 'Example/Guest', 'artist_names': ['Example', 'Guest']});
+    final band = Song.fromJson({...solo.toJson(), 'id': 3, 'artist': 'AC/DC', 'artist_names': ['AC/DC']});
+    final cached = Song.fromJson(collab.toJson());
+    final catalogue = Catalogue([solo, cached, band]);
+    expect(catalogue.artists.keys.toSet(), {'Example', 'Guest', 'AC/DC'});
+    expect(catalogue.artists['Example']!.map((t) => t.id).toSet(), {1, 2});
+    expect(catalogue.artists['Guest']!.single.artist, 'Example/Guest');
+  });
+
   test('cached artwork reads as bytes even without a server', () async {
     final root = await Directory.systemTemp.createTemp('yam-cover-test');
     addTearDown(() => root.delete(recursive: true));

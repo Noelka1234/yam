@@ -15,6 +15,7 @@ class Song {
     : id = json['id'],
       title = json['title'],
       artist = json['artist'],
+      artistNames = List<String>.from(json['artist_names'] as List? ?? [json['artist']]),
       album = json['album'],
       albumArtist = json['album_artist'] ?? json['artist'],
       albumId = json['album_id'],
@@ -34,6 +35,8 @@ class Song {
   final int id, disc, number;
   final Duration duration;
   final String title, artist, album, albumArtist, format;
+  final List<String> artistNames;
+  List<String> get browseArtists => artistNames.isEmpty ? [artist] : artistNames;
   final String? genre, year, art, key, albumId;
   final String albumTitle, albumDisplayArtist;
   final int? bpm;
@@ -65,6 +68,7 @@ class Song {
     'id': id,
     'title': title,
     'artist': artist,
+    'artist_names': browseArtists,
     'album': album,
     'album_artist': albumArtist,
     'album_id': albumId,
@@ -142,7 +146,9 @@ class Catalogue {
     for (final song in items) {
       songs[song.id] = song;
       albums.putIfAbsent(song.albumKey, () => []).add(song);
-      artists.putIfAbsent(song.artist, () => []).add(song);
+      for (final name in song.browseArtists.toSet()) {
+        artists.putIfAbsent(name, () => []).add(song);
+      }
     }
     for (final album in albums.values) {
       album.sort((a, b) {

@@ -21,12 +21,21 @@ def exercise(url):
         p.goto(url)
         p.click('#nav [data-act="albums"]')
         p.wait_for_selector('.open-album')
-        assert p.locator('.open-album').count() == 2
+        assert p.locator('.open-album').count() == 3
         p.locator('.open-album').filter(has_text='Example').click()
-        assert p.locator('#content .row .song b').all_text_contents() == ['First','Second','Third']
+        assert p.locator('#content .row .song b').all_text_contents() == ['First','Second','Third','Fourth']
         p.click('#nav [data-act="albums"]')
         p.locator('.open-album').filter(has_text='Unrelated').click()
         assert p.locator('#content .row .song b').all_text_contents() == ['Separate']
+        p.click('#nav [data-act="artists"]')
+        p.wait_for_selector('.card.artist')
+        assert set(p.locator('.card.artist b').all_text_contents()) == {'Example', 'Guest', 'Unrelated', 'AC/DC'}
+        p.locator('.card.artist').filter(has_text='Example').click()
+        assert set(p.locator('#content .row .song b').all_text_contents()) == {'First','Second','Fourth'}
+        p.click('#nav [data-act="artists"]')
+        p.locator('.card.artist').filter(has_text='Guest').click()
+        assert set(p.locator('#content .row .song b').all_text_contents()) == {'Second','Third','Fourth'}
+        assert any('EXAMPLE/Guest' in text for text in p.locator('#content .row .song').all_inner_texts())
         browser.close()
 
 
@@ -37,7 +46,9 @@ async def main():
             ('First','Example','Midnight','Example','Example/Midnight'),
             ('Second','EXAMPLE feat. Guest','MIDNIGHT',None,'Example/Midnight'),
             ('Third','Guest','Midnight',None,'Example/Midnight'),
+            ('Fourth','EXAMPLE/Guest','Midnight','Example','Example/Midnight'),
             ('Separate','Unrelated','Midnight','Unrelated','Unrelated/Midnight'),
+            ('Band track','AC/DC','Rock','AC/DC','Band/Rock'),
         ], 1):
             path = root/'music'/location/f'{i}.wav'
             sample(path)

@@ -261,6 +261,12 @@ void main() {
       findsWidgets,
     );
     await _awaitArtwork(tester);
+    final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
+    final mini = tester.getRect(find.byKey(const ValueKey('floating-mini-player')));
+    expect(dock.left, 0);
+    expect(dock.right, 390);
+    expect(dock.bottom, 844);
+    expect(mini.bottom, lessThanOrEqualTo(dock.top));
     await _shot(tester, 'glass-home');
     await tester.tap(find.text('First Light').last);
     await tester.pumpAndSettle();
@@ -314,6 +320,10 @@ void main() {
     expect(find.byKey(const ValueKey('nav-2')), findsNothing);
     expect(find.byKey(const ValueKey('nav-3')), findsOneWidget);
     expect(find.text('Home'), findsNothing);
+    final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
+    expect(dock.left, 0);
+    expect(dock.right, 402);
+    expect(dock.bottom, 874);
     await _shot(tester, 'ios-layout-home');
     await tester.tap(search);
     await tester.enterText(search, 'First');

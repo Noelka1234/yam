@@ -198,72 +198,74 @@ class _ShellState extends State<Shell> {
             ),
           ),
         ),
-        bottomNavigationBar: Padding(
-          padding: context.glassEnabled
-              ? const EdgeInsets.fromLTRB(10, 0, 10, 8)
-              : EdgeInsets.zero,
-          child: GlassPanel(
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _MiniPlayer(safe: false),
-                  const Divider(),
-                  Row(
-                    children: [
-                      for (final (index, item) in destinations.indexed)
-                        if (!iphone || index != 2)
-                        Expanded(
-                          child: Semantics(
-                            key: ValueKey('nav-$index'),
-                            selected: tab == index,
-                            button: true,
-                            label: item.$3,
-                            onTap: () => selectTab(index),
-                            child: ExcludeSemantics(
-                              child: InkWell(
-                                onTap: () => selectTab(index),
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: iphone ? 14 : 10,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        tab == index ? item.$2 : item.$1,
-                                        size: iphone ? 27 : 24,
-                                        color: tab == index
-                                            ? context.colors.primary
-                                            : context.muted,
-                                      ),
-                                      if (!iphone) const SizedBox(height: 4),
-                                      if (!iphone) Text(
-                                        item.$3,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _FloatingMiniPlayer(safe: false),
+            Material(
+              key: const ValueKey('docked-navigation'),
+              color: context.colors.surface,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Divider(),
+                    Row(
+                      children: [
+                        for (final (index, item) in destinations.indexed)
+                          if (!iphone || index != 2)
+                          Expanded(
+                            child: Semantics(
+                              key: ValueKey('nav-$index'),
+                              selected: tab == index,
+                              button: true,
+                              label: item.$3,
+                              onTap: () => selectTab(index),
+                              child: ExcludeSemantics(
+                                child: InkWell(
+                                  onTap: () => selectTab(index),
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: iphone ? 14 : 10,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          tab == index ? item.$2 : item.$1,
+                                          size: iphone ? 27 : 24,
                                           color: tab == index
                                               ? context.colors.primary
                                               : context.muted,
                                         ),
-                                      ),
-                                    ],
+                                        if (!iphone) const SizedBox(height: 4),
+                                        if (!iphone) Text(
+                                          item.$3,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: tab == index
+                                                ? context.colors.primary
+                                                : context.muted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -306,7 +308,7 @@ class _Screen extends StatelessWidget {
         ),
       ),
     ),
-    bottomNavigationBar: player ? GlassPanel(child: const _MiniPlayer()) : null,
+    bottomNavigationBar: player ? const _FloatingMiniPlayer() : null,
   );
 }
 

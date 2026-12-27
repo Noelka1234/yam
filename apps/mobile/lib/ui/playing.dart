@@ -1,5 +1,40 @@
 part of 'shell.dart';
 
+
+// The transport floats above the docked navigation, never inside its panel.
+class _FloatingMiniPlayer extends StatelessWidget {
+  const _FloatingMiniPlayer({this.safe = true});
+  final bool safe;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: context.library.player,
+    builder: (context, _) {
+      if (context.library.player.current == null) {
+        return safe ? const SafeArea(top: false, child: SizedBox.shrink())
+            : const SizedBox.shrink();
+      }
+      const mini = _MiniPlayer(safe: false);
+      return SafeArea(
+        top: false,
+        bottom: safe,
+        child: Padding(
+          key: const ValueKey('floating-mini-player'),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+          child: context.glassEnabled
+              ? const GlassPanel(radius: 24, child: mini)
+              : Material(
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  clipBehavior: Clip.antiAlias,
+                  child: mini,
+                ),
+        ),
+      );
+    },
+  );
+}
+
 class _MiniPlayer extends StatelessWidget {
   const _MiniPlayer({this.safe = true});
   final bool safe;

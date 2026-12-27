@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +12,7 @@ import 'package:yam/data/device.dart';
 import 'package:yam/data/library.dart';
 import 'package:yam/data/models.dart';
 import 'package:yam/main.dart';
+import 'package:yam/ui/design.dart';
 import 'package:yam/playback/player.dart';
 
 import 'helpers.dart';
@@ -20,7 +23,16 @@ class _LocalStore extends Fake implements DeviceStore {
 }
 
 class _Files extends DeviceFiles {
-  _Files(String key) : super(Directory.systemTemp, key);
+  _Files(String key, {this.demoArtwork = false})
+    : super(Directory.systemTemp, key);
+  final bool demoArtwork;
+  @override
+  Future<Uint8List?> coverBytes(YamClient? api, String? art) async =>
+      demoArtwork && art != null
+      ? base64Decode(
+          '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',
+        )
+      : null;
   @override
   Future<void> clear() async {
     saved.clear();
@@ -99,18 +111,25 @@ class _AppFixture {
   final api = _Client();
   late final player = YamPlayer(output);
   late final library = Library(_LocalStore(), player)..loading = false;
-  void connect() {
-    final files = _Files(api.person.key);
+  void connect({bool artwork = false}) {
+    final files = _Files(api.person.key, demoArtwork: artwork);
     library
       ..api = api
       ..files = files
-      ..catalogue = api.collection
+      ..catalogue = artwork
+          ? Catalogue(
+              api.collection.songs.values.map(
+                (song) =>
+                    Song.fromJson({...song.toJson(), 'art': '${'a' * 64}.png'}),
+              ),
+            )
+          : api.collection
       ..profile = api.person
       ..daily = [
         for (final entry in (api.mixes['daily'] as List)) Mix.fromJson(entry),
       ]
       ..server = 'https://yam.example';
-    player.attach(api, files, api.person, api.collection);
+    player.attach(api, files, api.person, library.catalogue);
   }
 
   void dispose() {
@@ -162,12 +181,13 @@ Future<_AppFixture> _start(
   WidgetTester tester,
   Size size, {
   bool connected = true,
+  bool artwork = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final fixture = _AppFixture();
-  if (connected) fixture.connect();
+  if (connected) fixture.connect(artwork: artwork);
   addTearDown(fixture.dispose);
   await _fonts(tester);
   await tester.pumpWidget(
@@ -209,6 +229,29 @@ void main() {
       expect(f.library.user.theme, 'glass');
     },
   );
+
+  testWidgets('Mobile glass displays artwork and accessible transport', (
+    tester,
+  ) async {
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(
+      find.descendant(of: find.byType(Cover), matching: find.byType(Image)),
+      findsWidgets,
+    );
+    await _shot(tester, 'glass-home');
+    await tester.tap(find.text('First Light').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.text('NOW PLAYING'), findsOneWidget);
+    await _shot(tester, 'glass-playing');
+    unawaited(f.player.stop());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('First launch asks for a server before showing credentials', (
     tester,

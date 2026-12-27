@@ -16,6 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.noelka.yam"
+        manifestPlaceholders["yamLabel"] = "Yam"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -40,6 +41,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Optional isolated preview app, installable alongside an existing build.
+            if (System.getenv("YAM_TEST_INSTALL") == "1") {
+                applicationIdSuffix = ".preview"
+                manifestPlaceholders["yamLabel"] = "Yam Preview"
+            }
+        }
         release {
             // Local and CI builds are for testing. A release must have its own key.
             if (System.getenv("YAM_KEYSTORE") != null) {

@@ -143,6 +143,21 @@ class DeviceFiles {
     }
   }
 
+  // Reading through Dart avoids relying on platform file-backed image codecs.
+  // The byte cap also applies when loading an existing cached cover.
+  Future<Uint8List?> coverBytes(YamClient? api, String? art) async {
+    final file = await cover(api, art);
+    if (file == null || _closed) return null;
+    try {
+      final length = await file.length();
+      if (length == 0 || length > 12 * 1024 * 1024) return null;
+      return await file.readAsBytes();
+    } catch (_) {
+      // A missing or unreadable cache entry is not fatal to the library.
+      return null;
+    }
+  }
+
   Future<void> download(
     YamClient api,
     Song song, {

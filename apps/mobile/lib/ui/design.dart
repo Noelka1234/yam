@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -12,8 +14,7 @@ const paper = Color(0xfff8f7f4),
 const gutter = 20.0;
 const displayFamily = 'serif';
 
-// Keep these profile identifiers and opaque palettes in sync with
-// apps/web/glass.css. Native controls use the solid, high contrast variant.
+// Shared profile IDs and colors, with native translucent surfaces below.
 const glassModes = {
   'glass': 'System',
   'glass-light': 'Light',
@@ -31,7 +32,7 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
       ? (dark ? Colors.white : const Color(0xff12171d))
       : (dark ? paper : ink);
   final accent = glass
-      ? (dark ? const Color(0xffffb79f) : const Color(0xff832510))
+      ? (dark ? const Color(0xffffd3c4) : const Color(0xff70200e))
       : switch (name) {
           'lagoon' => const Color(0xff76d6b3),
           'ember' => const Color(0xffff8061),
@@ -46,7 +47,7 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
     primary: accent,
     onPrimary: dark ? ink : Colors.white,
     onSurfaceVariant: glass
-        ? (dark ? const Color(0xffe0e5ed) : const Color(0xff343c45))
+        ? (dark ? const Color(0xfff0f3f8) : const Color(0xff343c45))
         : dark
         ? const Color(0xffb7b3a9)
         : const Color(0xff656058),
@@ -117,13 +118,23 @@ extension YamContext on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   Library get library => Store.of(this);
   Color get muted => colors.onSurfaceVariant;
+  bool get glassEnabled =>
+      glassModes.containsKey(library.previewTheme ?? library.profile?.theme);
+  bool get glassEffects =>
+      glassEnabled &&
+      !MediaQuery.highContrastOf(this) &&
+      !MediaQuery.disableAnimationsOf(this);
   TextStyle display(double size) => TextStyle(
-    fontFamily: Platform.isIOS ? 'Georgia' : displayFamily,
+    fontFamily: glassEnabled
+        ? 'Roboto'
+        : Platform.isIOS
+        ? 'Georgia'
+        : displayFamily,
     fontSize: size,
     letterSpacing: -size * .03,
     height: 1.13,
     color: colors.onSurface,
-    fontWeight: FontWeight.w400,
+    fontWeight: glassEnabled ? FontWeight.w700 : FontWeight.w400,
   );
   TextStyle get note => TextStyle(color: muted, fontSize: 14, height: 1.45);
   TextStyle get label => TextStyle(
@@ -314,7 +325,7 @@ class Cover extends StatefulWidget {
 }
 
 class _CoverState extends State<Cover> {
-  Future<File?>? _file;
+  Future<Uint8List?>? _bytes;
   Object? _identity;
   @override
   void didChangeDependencies() {
@@ -330,10 +341,10 @@ class _CoverState extends State<Cover> {
 
   void _resolve() {
     final store = context.library;
-    final key = (widget.song.art, store.files, store.offline);
-    if (_identity == key) return;
-    _identity = key;
-    _file = store.files?.cover(
+    final identity = (widget.song.art, store.files, store.offline, store.api);
+    if (_identity == identity) return;
+    _identity = identity;
+    _bytes = store.files?.coverBytes(
       store.offline ? null : store.api,
       widget.song.art,
     );
@@ -343,39 +354,150 @@ class _CoverState extends State<Cover> {
   Widget build(BuildContext context) {
     final size = widget.size;
     final placeholder = Sleeve(
-      (widget.song.albumArtist + widget.song.album).codeUnits.fold(
+      (widget.song.albumDisplayArtist + widget.song.albumTitle).codeUnits.fold(
         0,
         (a, b) => a * 31 + b,
       ),
       size: size,
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.circular(context.glassEnabled ? 8 : 3),
       child: SizedBox.square(
         dimension: size,
-        child: _file == null
+        child: _bytes == null
             ? placeholder
-            : FutureBuilder<File?>(
-                future: _file,
+            : FutureBuilder<Uint8List?>(
+                key: ValueKey(_identity),
+                future: _bytes,
                 builder: (context, snapshot) {
-                  final file = snapshot.data;
+                  final bytes = snapshot.data;
                   if (snapshot.connectionState != ConnectionState.done ||
-                      file == null) {
+                      bytes == null) {
                     return placeholder;
                   }
+                  // Some Android decoders fail when both resize dimensions are
+                  // passed. Use memory-backed bytes, one dimension, then retry with
+                  // the original image, instead of silently abandoning valid covers.
                   final pixels = (size * MediaQuery.devicePixelRatioOf(context))
                       .round()
                       .clamp(64, 1600);
-                  return Image.file(
-                    file,
+                  return Image.memory(
+                    bytes,
                     cacheWidth: pixels,
-                    cacheHeight: pixels,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => placeholder,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, _, _) => Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, error, _) {
+                        debugPrint(
+                          'Yam: cover decoding failed (${error.runtimeType})',
+                        );
+                        return placeholder;
+                      },
+                    ),
                   );
                 },
               ),
       ),
+    );
+  }
+}
+
+/// One static, dimmed artwork layer per screen. Lists aren't individually blurred.
+class GlassBackdrop extends StatelessWidget {
+  const GlassBackdrop({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (!context.glassEffects) return child;
+    final player = context.library.player;
+    final dark = context.colors.brightness == Brightness.dark;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: ListenableBuilder(
+                  listenable: player,
+                  builder: (context, _) {
+                    final song = player.current;
+                    if (song == null) return const SizedBox.shrink();
+                    return Opacity(
+                      opacity: dark ? .24 : .22,
+                      child: ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: 24,
+                          sigmaY: 24,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.cover,
+                          child: Cover(song, size: 160),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({super.key, required this.child, this.radius = 24});
+  final Widget child;
+  final double radius;
+  @override
+  Widget build(BuildContext context) {
+    if (!context.glassEnabled) {
+      return Material(color: context.colors.surface, child: child);
+    }
+    final dark = context.colors.brightness == Brightness.dark;
+    final effects = context.glassEffects;
+    final rim = Colors.white.withValues(alpha: dark ? .25 : .76);
+    final corner = BorderRadius.circular(radius);
+    final panel = ColoredBox(
+      color: context.colors.surface.withValues(
+        alpha: effects ? (dark ? .48 : .56) : 1,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: effects
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: dark ? .12 : .38),
+                    Colors.transparent,
+                    Colors.white.withValues(alpha: dark ? .03 : .1),
+                  ],
+                  stops: const [0, .34, 1],
+                )
+              : null,
+          border: Border.all(
+            color: effects ? rim : context.colors.outlineVariant,
+          ),
+          borderRadius: corner,
+        ),
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: corner,
+      child: effects
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: panel,
+            )
+          : panel,
     );
   }
 }

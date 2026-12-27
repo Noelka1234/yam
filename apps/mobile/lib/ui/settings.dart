@@ -70,7 +70,7 @@ class _Settings extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      'Uses the same colors as the web player with opaque mobile controls.',
+                      'The artwork lights the background; glass controls become solid when high contrast or reduced motion is enabled.',
                       style: context.note,
                     ),
                     Wrap(
@@ -97,7 +97,8 @@ class _Settings extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  onPressed: () => library.guard(() => library.setTheme('glass')),
+                  onPressed: () =>
+                      library.guard(() => library.setTheme('glass')),
                   child: const Text('Reset to Liquid Glass'),
                 ),
               ),

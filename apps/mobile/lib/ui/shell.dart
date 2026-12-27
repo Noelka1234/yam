@@ -37,148 +37,165 @@ class _ShellState extends State<Shell> {
         if (!didPop && tab != 0) setState(() => tab = 0);
       },
       child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 930),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(gutter, 10, 8, 10),
-                    child: Row(
-                      children: [
-                        const Mark(),
-                        const Spacer(),
-                        if (library.offline)
-                          TextButton.icon(
-                            icon: const Icon(
-                              Icons.cloud_off_outlined,
-                              size: 17,
+        extendBody: context.glassEnabled,
+        body: GlassBackdrop(
+          child: SafeArea(
+            bottom: false,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 930),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 10, 8, 10),
+                      child: Row(
+                        children: [
+                          const Mark(),
+                          const Spacer(),
+                          if (library.offline)
+                            TextButton.icon(
+                              icon: const Icon(
+                                Icons.cloud_off_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Reconnect'),
+                              onPressed: library.refreshing
+                                  ? null
+                                  : () => library.guard(library.refresh),
                             ),
-                            label: const Text('Reconnect'),
-                            onPressed: library.refreshing
-                                ? null
-                                : () => library.guard(library.refresh),
-                          ),
-                        if (library.downloads.isNotEmpty)
+                          if (library.downloads.isNotEmpty)
+                            IconButton(
+                              tooltip: 'Downloads',
+                              onPressed: () => context.open(const _Downloads()),
+                              icon: const Icon(Icons.downloading_outlined),
+                            ),
                           IconButton(
-                            tooltip: 'Downloads',
-                            onPressed: () => context.open(const _Downloads()),
-                            icon: const Icon(Icons.downloading_outlined),
-                          ),
-                        IconButton(
-                          tooltip: 'Settings',
-                          onPressed: () => context.open(const _Settings()),
-                          icon: CircleAvatar(
-                            radius: 18,
-                            backgroundColor: context.colors.primary,
-                            foregroundColor: context.colors.onPrimary,
-                            child: Text(
-                              library.user.name.characters.first.toUpperCase(),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
+                            tooltip: 'Settings',
+                            onPressed: () => context.open(const _Settings()),
+                            icon: CircleAvatar(
+                              radius: 18,
+                              backgroundColor: context.colors.primary,
+                              foregroundColor: context.colors.onPrimary,
+                              child: Text(
+                                library.user.name.characters.first
+                                    .toUpperCase(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: gutter),
-                    child: Divider(),
-                  ),
-                  Expanded(
-                    child: RefreshIndicator(
-                      color: context.colors.primary,
-                      onRefresh: () => library.guard(library.refresh),
-                      child: KeyedSubtree(
-                        key: ValueKey(tab),
-                        child: switch (tab) {
-                          1 => const _Mixes(),
-                          2 => const _Search(),
-                          3 => const _LibraryPage(),
-                          _ => const _Home(),
-                        },
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      child: Divider(),
+                    ),
+                    Expanded(
+                      child: Builder(
+                        builder: (context) => Padding(
+                          padding: EdgeInsets.only(
+                            bottom: context.glassEnabled
+                                ? MediaQuery.paddingOf(context).bottom
+                                : 0,
+                          ),
+                          child: RefreshIndicator(
+                            color: context.colors.primary,
+                            onRefresh: () => library.guard(library.refresh),
+                            child: KeyedSubtree(
+                              key: ValueKey(tab),
+                              child: switch (tab) {
+                                1 => const _Mixes(),
+                                2 => const _Search(),
+                                3 => const _LibraryPage(),
+                                _ => const _Home(),
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-        bottomNavigationBar: Material(
-          color: context.colors.surface,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const _MiniPlayer(safe: false),
-                const Divider(),
-                Row(
-                  children: [
-                    for (final (index, item) in destinations.indexed)
-                      Expanded(
-                        child: Semantics(
-                          selected: tab == index,
-                          button: true,
-                          label: item.$3,
-                          child: ExcludeSemantics(
-                            child: InkWell(
-                              onTap: () {
-                                FocusManager.instance.primaryFocus?.unfocus();
-                                setState(() => tab = index);
-                                if (index == 1 ||
-                                    index == 0 && !library.offline) {
-                                  unawaited(
-                                    library.guard(
-                                      () => library.refresh(all: false),
-                                    ),
-                                  );
-                                }
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      tab == index ? item.$2 : item.$1,
-                                      size: 24,
-                                      color: tab == index
-                                          ? context.colors.primary
-                                          : context.muted,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      item.$3,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
+        bottomNavigationBar: Padding(
+          padding: context.glassEnabled
+              ? const EdgeInsets.fromLTRB(10, 0, 10, 8)
+              : EdgeInsets.zero,
+          child: GlassPanel(
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const _MiniPlayer(safe: false),
+                  const Divider(),
+                  Row(
+                    children: [
+                      for (final (index, item) in destinations.indexed)
+                        Expanded(
+                          child: Semantics(
+                            selected: tab == index,
+                            button: true,
+                            label: item.$3,
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                onTap: () {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                  setState(() => tab = index);
+                                  if (index == 1 ||
+                                      index == 0 && !library.offline) {
+                                    unawaited(
+                                      library.guard(
+                                        () => library.refresh(all: false),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        tab == index ? item.$2 : item.$1,
+                                        size: 24,
                                         color: tab == index
                                             ? context.colors.primary
                                             : context.muted,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.$3,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: tab == index
+                                              ? context.colors.primary
+                                              : context.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -210,18 +227,20 @@ class _Screen extends StatelessWidget {
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ),
     ),
-    body: SafeArea(
-      top: false,
-      bottom: !player,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 930),
-          child: child,
+    body: GlassBackdrop(
+      child: SafeArea(
+        top: false,
+        bottom: !player,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 930),
+            child: child,
+          ),
         ),
       ),
     ),
-    bottomNavigationBar: player ? const _MiniPlayer() : null,
+    bottomNavigationBar: player ? GlassPanel(child: const _MiniPlayer()) : null,
   );
 }
 

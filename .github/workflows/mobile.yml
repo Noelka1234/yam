@@ -51,9 +51,17 @@ jobs:
           flutter analyze --no-pub
           cd ../..
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install -r requirements-dev.txt
-          python -m tests.mobile
+          mkdir -p "$RUNNER_TEMP/yam-screenshots"
+          YAM_SCREENSHOTS="$RUNNER_TEMP/yam-screenshots" python -m tests.mobile
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'Android'
+        with:
+          name: yam-mobile-screenshots
+          path: ${{ runner.temp }}/yam-screenshots
+          if-no-files-found: error
+          retention-days: 7
       - name: Build Android debug APK
         if: matrix.target == 'Android'
         run: flutter build apk --debug --target-platform android-arm64 --no-pub
@@ -61,6 +69,18 @@ jobs:
         if: matrix.target == 'Android'
         with:
           name: yam-android-arm64-debug
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build isolated Android preview APK
+        if: matrix.target == 'Android'
+        env:
+          YAM_TEST_INSTALL: '1'
+        run: flutter build apk --debug --target-platform android-arm64 --no-pub
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'Android'
+        with:
+          name: yam-android-preview
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7

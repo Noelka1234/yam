@@ -30,13 +30,27 @@ void main() {
       'album_display_artist': 'Example',
     });
     final other = Song.fromJson({
-      ...first.toJson(), 'id': 3, 'album_id': 'another-release',
+      ...first.toJson(),
+      'id': 3,
+      'album_id': 'another-release',
     });
     final cached = Song.fromJson(second.toJson());
     final catalogue = Catalogue([first, cached, other]);
     expect(catalogue.albums.length, 2);
     expect(catalogue.albums[first.albumKey]!.map((t) => t.id).toSet(), {1, 2});
     expect(cached.albumDisplayArtist, 'Example');
+  });
+
+  test('cached artwork reads as bytes even without a server', () async {
+    final root = await Directory.systemTemp.createTemp('yam-cover-test');
+    addTearDown(() => root.delete(recursive: true));
+    final files = DeviceFiles(root, '0' * 32);
+    final art = '${'a' * 64}.png';
+    await files.folder.create(recursive: true);
+    final sample = [137, 80, 78, 71, 13, 10, 26, 10];
+    await File('${files.folder.path}/$art').writeAsBytes(sample);
+    expect(await files.coverBytes(null, art), sample);
+    expect(await files.coverBytes(null, null), isNull);
   });
 
   test('private IPv4 and IPv6, hostnames, malformed addresses', () {

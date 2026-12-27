@@ -267,6 +267,8 @@ void main() {
     expect(find.text('NOW PLAYING'), findsOneWidget);
     final transport = tester.getRect(find.byKey(const ValueKey('now-playing-transport')));
     expect(transport.bottom, inInclusiveRange(810.0, 844.0));
+    final cover = tester.getRect(find.byKey(const ValueKey('now-playing-artwork')));
+    expect(transport.top - cover.bottom, inInclusiveRange(18.0, 55.0));
     await _awaitArtwork(tester);
     await _shot(tester, 'glass-playing');
     await tester.tap(find.byTooltip('Play queue'));

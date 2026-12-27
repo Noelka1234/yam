@@ -241,7 +241,7 @@ class _NowPlaying extends StatelessWidget {
                       : math.min(
                           458.0,
                           math.min(
-                            bounds.maxWidth - 52,
+                            bounds.maxWidth - (context.glassEnabled ? 32 : 48),
                             math.max(
                               142.0,
                               math.min(
@@ -251,8 +251,10 @@ class _NowPlaying extends StatelessWidget {
                             ),
                           ),
                         );
-                  final artwork = Center(
-                    child: Cover(song, size: math.max(100, size)),
+                  final artwork = Cover(
+                    song,
+                    key: const ValueKey('now-playing-artwork'),
+                    size: math.max(100, size),
                   );
                   final controls = Column(
                     mainAxisSize: MainAxisSize.min,
@@ -401,7 +403,7 @@ class _NowPlaying extends StatelessWidget {
                       child: wide
                           ? Row(
                               children: [
-                                Expanded(child: artwork),
+                                Expanded(child: Center(child: artwork)),
                                 const SizedBox(width: 32),
                                 Expanded(child: transport),
                               ],
@@ -411,13 +413,22 @@ class _NowPlaying extends StatelessWidget {
                                 maxWidth: 520,
                                 minHeight: math.max(0.0, bounds.maxHeight - 24),
                               ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  artwork,
-                                  const SizedBox(height: 26),
-                                  transport,
-                                ],
+                              // Let the cover occupy the remaining space above
+                              // the controls. Bias it down gently, instead of
+                              // creating a large empty gap between the two.
+                              child: IntrinsicHeight(
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: Align(
+                                        alignment: const Alignment(0, .60),
+                                        child: artwork,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 20),
+                                    transport,
+                                  ],
+                                ),
                               ),
                             ),
                     ),

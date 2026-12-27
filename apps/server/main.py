@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import audio
+from . import audio, lyrics
 from .library import Library, connect
 from .mixes import daily_mixes, song_radio
 
@@ -818,6 +818,19 @@ async def audio_window(request, path):
             "X-Yam-Window": str(WINDOW * rate),
         },
     )
+
+
+@routes.get("/api/lyrics/{id}")
+async def track_lyrics(request):
+    row = request.app[DB].execute(
+        "SELECT root,path FROM available_tracks WHERE id=?", (item_id(request),)
+    ).fetchone()
+    require(row, "Track unavailable", 404)
+    root, path = Path(row["root"]), Path(row["path"])
+    require(root in request.app[LIB].roots and path.resolve() == path
+            and path.is_relative_to(root) and path.is_file(), "File unavailable", 404)
+    data = await asyncio.to_thread(lyrics.read_lyrics, path)
+    return reply(data, headers={"Cache-Control": "private, no-store"})
 
 
 @routes.get("/api/stream/{id}")

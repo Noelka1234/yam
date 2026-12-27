@@ -751,3 +751,31 @@ body.tv-display.tv-idle:not(:has(footer:focus-within)) { cursor:none; }
   .listening-cover { width:min(100%,42dvh); margin:0 auto 28px; }
   .listening .listening-cover .cover { width:100%; margin:0; }
 }
+
+/* Optional TV lyrics: typography over the existing artwork, not another panel. */
+.tv-actions { display:flex; align-items:center; gap:10px; }
+#tv-lyrics-toggle { border:1px solid #fff4; border-radius:99px; padding:10px 16px; background:#0003; color:white; }
+#tv-lyrics-toggle[aria-pressed=true] { border-color:#fff9; background:#fff2; }
+.tv-with-lyrics .tv-copy { display:flex; flex-direction:column; min-height:0; max-height:100%; }
+.tv-with-lyrics .tv-copy h1 { font-size:clamp(23px,2.8vw,52px); margin:9px 0; -webkit-line-clamp:2; }
+.tv-with-lyrics .tv-copy > p { font-size:clamp(15px,1.65vw,27px); }
+.tv-with-lyrics .tv-album { display:none; }
+#tv-lyrics { color:#eee; margin-top:clamp(12px,4vh,44px); overflow:auto; min-height:0; overscroll-behavior:contain; scrollbar-width:thin; }
+#tv-lyrics p { display:block; font-size:clamp(20px,3vw,54px); line-height:1.26; font-weight:650; margin:0 0 .58em; overflow-wrap:anywhere; color:#f7f7f7; }
+#tv-lyrics .lyric-muted { color:#aaa; }
+#tv-lyrics .lyric-active { color:white; text-shadow:0 0 19px #fff5; }
+#tv-lyrics.lyrics-untimed p { font-size:clamp(17px,2.2vw,34px); font-weight:500; }
+@media (max-width:720px) and (orientation:portrait) {
+  .tv-content.tv-with-lyrics { grid-template-rows:minmax(0,.65fr) minmax(0,1fr); gap:12px; }
+  .tv-with-lyrics .tv-art { width:min(100%,26dvh); }
+  #tv-lyrics { margin-top:12px; }
+  #tv-lyrics p { font-size:clamp(18px,4.6vw,32px); }
+}
+@media (max-height:440px) and (orientation:landscape) {
+  #tv-lyrics { margin-top:10px; }
+  #tv-lyrics p { font-size:clamp(16px,2.5vw,25px); margin-bottom:.3em; }
+}
+@media (prefers-contrast:more),(forced-colors:active) {
+  #tv-lyrics .lyric-muted { color:#ddd; }
+  #tv-lyrics .lyric-active { text-decoration:underline; text-shadow:none; }
+}

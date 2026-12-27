@@ -60,6 +60,80 @@ let me,
   artistNames = [],
   limit = 80
 let displayOwned = false, displayTimer
+let lyricsOn = false, lyricsTrack = null, lyricsData = null, lyricsRequest = 0, lyricsTimer, lyricsError = false
+function stopLyrics() {
+  clearInterval(lyricsTimer)
+  lyricsTimer = null
+  lyricsTrack = null
+  lyricsData = null
+  lyricsError = false
+  lyricsRequest++
+}
+function updateLyrics() {
+  const stage = $('#tv-lyrics')
+  if (!stage || !lyricsOn || !lyricsData?.synced) return
+  const lines = lyricsData.lines
+  const ms = player.position() * 1000
+  let lo = 0, hi = lines.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (lines[mid].time_ms <= ms) lo = mid + 1
+    else hi = mid
+  }
+  const active = lo - 1
+  if (stage.dataset.active === String(active)) return
+  stage.dataset.active = active
+  const start = Math.max(0, active - 1)
+  const end = Math.min(lines.length, Math.max(0, active) + 3)
+  stage.replaceChildren(...lines.slice(start, end).map((line, index) => {
+    const el = document.createElement('p')
+    el.textContent = line.text || '♪'
+    const current = start + index === active
+    el.className = current ? 'lyric-active' : 'lyric-muted'
+    if (current) el.setAttribute('aria-current', 'true')
+    return el
+  }))
+}
+function paintLyrics() {
+  const stage = $('#tv-lyrics')
+  if (!stage) return
+  delete stage.dataset.active
+  if (!lyricsData?.lines?.length) {
+    stage.textContent = lyricsError ? 'Lyrics unavailable. Try again.' : lyricsData ? 'No local lyrics for this song.' : 'Loading lyrics…'
+    return
+  }
+  if (lyricsData.synced) updateLyrics()
+  else {
+    stage.replaceChildren(...lyricsData.lines.map(line => {
+      const p = document.createElement('p')
+      p.textContent = line.text
+      return p
+    }))
+    stage.classList.add('lyrics-untimed')
+    stage.tabIndex = 0
+    stage.setAttribute('aria-label', 'Unsynchronized lyrics')
+  }
+}
+function syncLyrics() {
+  if (page !== 'display' || !lyricsOn || !player.current()) return stopLyrics()
+  const id = player.current().id
+  if (lyricsTrack !== id) {
+    stopLyrics()
+    lyricsTrack = id
+    const request = ++lyricsRequest
+    api('lyrics/' + id).then(data => {
+      if (request !== lyricsRequest || page !== 'display' || player.current()?.id !== id) return
+      lyricsData = data
+      paintLyrics()
+    }).catch(() => {
+      if (request !== lyricsRequest) return
+      lyricsError = true
+      paintLyrics()
+    })
+  }
+  paintLyrics()
+  if (!lyricsTimer) lyricsTimer = setInterval(updateLyrics, 150)
+}
 let daily = { mixes: [] },
   activeMix = 0,
   toastTimer,
@@ -335,6 +409,7 @@ function go(next, id = null, clear = true, fromHistory = false) {
   if (page !== 'display') {
     clearTimeout(displayTimer)
     document.body.classList.remove('tv-idle')
+    stopLyrics()
     if (displayOwned) {
       displayOwned = false
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
@@ -483,13 +558,14 @@ document.addEventListener('yam:player', () => {
   const status = $('#tv-status')
   if (status) status.textContent = player.playing ? 'NOW PLAYING' : 'PAUSED'
   wakeDisplay()
+  updateLyrics()
 })
 function display() {
   const song = player.current()
   return `<section class="tv-stage" aria-label="Full-screen Now Playing">
     <div class="tv-backdrop" aria-hidden="true">${song ? cover(song) : ''}</div>
-    <div class="tv-top">${brand}<button id="tv-exit" data-act="closeDisplay" aria-label="Exit full-screen display">${icon('shrink', 24)}<span>Exit display</span></button></div>
-    ${song ? `<div class="tv-content"><div class="tv-art">${cover(song)}</div><div class="tv-copy"><small id="tv-status" role="status">${player.playing ? 'NOW PLAYING' : 'PAUSED'}</small><h1>${esc(song.title)}</h1><p>${esc(song.artist)}</p><p class="tv-album">${esc(song.album)}</p></div></div>` : '<div class="tv-empty"><h1>Nothing playing</h1></div>'}
+    <div class="tv-top">${brand}<div class="tv-actions">${song ? `<button id="tv-lyrics-toggle" data-act="toggleLyrics" aria-pressed="${lyricsOn}">Lyrics</button>` : ''}<button id="tv-exit" data-act="closeDisplay" aria-label="Exit full-screen display">${icon('shrink', 24)}<span>Exit display</span></button></div></div>
+    ${song ? `<div class="tv-content${lyricsOn ? ' tv-with-lyrics' : ''}"><div class="tv-art">${cover(song)}</div><div class="tv-copy"><small id="tv-status" role="status">${player.playing ? 'NOW PLAYING' : 'PAUSED'}</small><h1>${esc(song.title)}</h1><p>${esc(song.artist)}</p><p class="tv-album">${esc(song.album)}</p>${lyricsOn ? '<div id="tv-lyrics" role="region" aria-label="Lyrics"></div>' : ''}</div></div>` : '<div class="tv-empty"><h1>Nothing playing</h1></div>'}
     </section>`
 }
 function listening() {
@@ -783,6 +859,7 @@ function render() {
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
   target.innerHTML = html
+  if (page === 'display') syncLyrics()
   syncAppearance()
   if ($('#pref')) {
     $('#pref').append($('#conversion'))
@@ -902,6 +979,11 @@ async function action(b) {
       break
     case 'display':
       showDisplay()
+      break
+    case 'toggleLyrics':
+      lyricsOn = !lyricsOn
+      render()
+      $('#tv-lyrics-toggle')?.focus({preventScroll:true})
       break
     case 'closeDisplay':
       closeDisplay()

@@ -124,3 +124,11 @@ To run just the audio transition checks, use `python -m tests.transitions`. Test
 Yam’s original source is offered under the [MIT license](LICENSE). Third-party components retain their own licenses. See [Third-party notices and distribution checklist](THIRD_PARTY_NOTICES.md) before publishing a packaged APK, iOS app, or container image.
 
 Yam is an independent, self-hosted player, not affiliated with any commercial music or device platform. It does not provide music downloads or a licensed music catalogue. Only add, play and share media for which you have the appropriate rights.
+
+### Local lyrics in full-screen Now Playing
+
+Open the album artwork in Now Playing, then choose **Lyrics**. Yam reads same-name
+`.lrc` files beside tracks (e.g. `01 - Tune.wav` and `01 - Tune.lrc`), or `.txt`
+files and common embedded lyrics tags. Timed LRC text follows playback and seeking;
+untimed text remains scrollable. No lyrics are downloaded, and music files are
+never modified. Turn Lyrics off to use the original TV display.

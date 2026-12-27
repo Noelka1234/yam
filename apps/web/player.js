@@ -470,6 +470,7 @@ export function createPlayer({
       return tracks.get(nextChoice()?.id)
     },
     current,
+    position,
     equalizer,
     toggle,
     save,

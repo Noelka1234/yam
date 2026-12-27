@@ -164,6 +164,16 @@ def exercise(url):
         p.click('#toggle')
         p.wait_for_function("() => document.querySelector('#tv-status')?.textContent === 'PAUSED'")
         assert p.locator("body.tv-display").count() == 1
+        p.click('#tv-lyrics-toggle')
+        p.wait_for_selector('#tv-lyrics .lyric-active')
+        assert p.locator('#tv-lyrics .lyric-active').inner_text() == 'A quiet moment'
+        p.locator('#seek').evaluate("el => { el.value = 12; el.dispatchEvent(new Event('change', {bubbles:true})) }")
+        p.wait_for_function("() => document.querySelector('#tv-lyrics .lyric-active')?.textContent === 'A second moment'")
+        shot('lyrics')
+        p.locator('#seek').evaluate("el => { el.value = 1; el.dispatchEvent(new Event('change', {bubbles:true})) }")
+        p.wait_for_function("() => document.querySelector('#tv-lyrics .lyric-active')?.textContent === 'A quiet moment'")
+        p.click('#tv-lyrics-toggle')
+        assert p.locator('#tv-lyrics').count() == 0
         p.click('#next')
         p.wait_for_function("""name => document.querySelector('.tv-copy h1').textContent !== name""", arg=original)
         p.click('#prev')
@@ -284,6 +294,8 @@ async def main():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         fixture(root / "music")
+        for track in (root / 'music').rglob('*.wav'):
+            track.with_suffix('.lrc').write_text('[00:00]A quiet moment\n[00:10]A second moment\n[00:20]A third moment')
         os.environ.update(
             DATA_DIR=str(root / "data"),
             MUSIC_DIRS=str(root / "music"),

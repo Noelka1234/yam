@@ -163,6 +163,17 @@ Future<void> _fonts(WidgetTester tester) async {
   });
 }
 
+Future<void> _awaitArtwork(WidgetTester tester) async {
+  final covers = find.descendant(of: find.byType(Cover), matching: find.byType(Image));
+  final elements = covers.evaluate().toList();
+  expect(elements, isNotEmpty);
+  await tester.runAsync(() async {
+    await Future.wait(elements.map((element) => precacheImage((element.widget as Image).image, element))).timeout(const Duration(seconds: 8));
+  });
+  await tester.pumpAndSettle();
+  expect(tester.widgetList<RawImage>(find.descendant(of: find.byType(Cover), matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
+}
+
 Future<void> _shot(WidgetTester tester, String name) async {
   if (outputFolder == null) return;
   await tester.runAsync(() async {
@@ -243,11 +254,13 @@ void main() {
       find.descendant(of: find.byType(Cover), matching: find.byType(Image)),
       findsWidgets,
     );
+    await _awaitArtwork(tester);
     await _shot(tester, 'glass-home');
     await tester.tap(find.text('First Light').last);
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsWidgets);
     expect(find.text('NOW PLAYING'), findsOneWidget);
+    await _awaitArtwork(tester);
     await _shot(tester, 'glass-playing');
     unawaited(f.player.stop());
     await tester.pumpAndSettle();

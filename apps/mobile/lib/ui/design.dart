@@ -386,9 +386,13 @@ class _CoverState extends State<Cover> {
                     cacheWidth: pixels,
                     fit: BoxFit.cover,
                     filterQuality: FilterQuality.medium,
+                    frameBuilder: (_, child, frame, synchronous) =>
+                        synchronous || frame != null ? child : placeholder,
                     errorBuilder: (_, _, _) => Image.memory(
                       bytes,
                       fit: BoxFit.cover,
+                      frameBuilder: (_, child, frame, synchronous) =>
+                          synchronous || frame != null ? child : placeholder,
                       errorBuilder: (_, error, _) {
                         debugPrint(
                           'Yam: cover decoding failed (${error.runtimeType})',
@@ -417,16 +421,28 @@ class GlassBackdrop extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [context.colors.primary.withValues(alpha: dark ? .12 : .08), Colors.transparent, context.colors.primary.withValues(alpha: dark ? .09 : .06)],
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
           child: IgnorePointer(
             child: ExcludeSemantics(
               child: RepaintBoundary(
                 child: ListenableBuilder(
                   listenable: player,
                   builder: (context, _) {
-                    final song = player.current;
+                    final songs = context.library.catalogue.songs.values;
+                    final song = player.current ?? (songs.isEmpty ? null : songs.first);
                     if (song == null) return const SizedBox.shrink();
                     return Opacity(
-                      opacity: dark ? .24 : .22,
+                      opacity: dark ? .29 : .30,
                       child: ImageFiltered(
                         imageFilter: ui.ImageFilter.blur(
                           sigmaX: 24,
@@ -462,11 +478,11 @@ class GlassPanel extends StatelessWidget {
     }
     final dark = context.colors.brightness == Brightness.dark;
     final effects = context.glassEffects;
-    final rim = Colors.white.withValues(alpha: dark ? .25 : .76);
+    final rim = Colors.white.withValues(alpha: dark ? .48 : .88);
     final corner = BorderRadius.circular(radius);
     final panel = ColoredBox(
       color: context.colors.surface.withValues(
-        alpha: effects ? (dark ? .48 : .56) : 1,
+        alpha: effects ? (dark ? .18 : .20) : 1,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -475,9 +491,9 @@ class GlassPanel extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: dark ? .12 : .38),
+                    Colors.white.withValues(alpha: dark ? .21 : .44),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: dark ? .03 : .1),
+                    Colors.white.withValues(alpha: dark ? .08 : .16),
                   ],
                   stops: const [0, .34, 1],
                 )

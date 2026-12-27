@@ -67,22 +67,40 @@ class _PlayButton extends StatelessWidget {
   final bool large;
   @override
   Widget build(BuildContext context) {
-    final button = IconButton(
+    final glass = context.glassEnabled;
+    final glassEffects = context.glassEffects;
+    Widget button = IconButton(
       tooltip: player.playing ? 'Pause' : 'Play',
       iconSize: large ? 38 : 30,
       onPressed: () =>
           context.library.guard(player.playing ? player.pause : player.play),
-      style: large
+      style: glass
           ? IconButton.styleFrom(
+              backgroundColor: glassEffects ? Colors.transparent : context.colors.surface,
+              foregroundColor: context.colors.onSurface,
+              fixedSize: Size.square(large ? 68 : 44),
+            )
+          : large ? IconButton.styleFrom(
               backgroundColor: context.colors.onSurface,
               foregroundColor: context.colors.surface,
               fixedSize: const Size(68, 68),
-            )
-          : null,
+            ) : null,
       icon: Icon(
         player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
       ),
     );
+    if (glass) {
+      final dark = context.colors.brightness == Brightness.dark;
+      button = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: context.colors.surface.withValues(alpha: glassEffects ? .22 : 1),
+          border: Border.all(color: glassEffects ? Colors.white.withValues(alpha: dark ? .64 : .92) : context.colors.outlineVariant),
+          gradient: glassEffects ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withValues(alpha: dark ? .38 : .68), Colors.transparent, Colors.white.withValues(alpha: dark ? .09 : .23)]) : null,
+          boxShadow: glassEffects ? [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 8, offset: const Offset(0, 3))] : null,
+        ), child: button,
+      );
+    }
     if (!player.busy) return button;
     return Stack(
       alignment: Alignment.center,

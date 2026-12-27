@@ -132,6 +132,12 @@ def exercise(url):
                 })
             }""")
             assert p.eval_on_selector('#toggle svg', 'el=>getComputedStyle(el).animationName') == 'none'
+            assert p.evaluate("""() => {
+                if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+                const style = getComputedStyle(document.querySelector('#toggle'))
+                const alpha = parseFloat(style.backgroundColor.split(',').pop())
+                return alpha > 0 && alpha < .25 && style.backgroundImage !== 'none'
+            }""")
             for pixel in (255, 0):
                 p.wait_for_function(
                     """v=>Math.abs(document.querySelector('#art-light')

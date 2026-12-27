@@ -1,10 +1,12 @@
 // Debug-only simulator entry point. Production builds use lib/main.dart.
 // All tracks, covers and activity are synthetic; no credentials or real media.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:yam/data/client.dart';
 import 'package:yam/data/device.dart';
 import 'package:yam/data/library.dart';
@@ -91,7 +93,14 @@ Future<Uint8List> _cover(int i) async {
 Future<void> main() async {
   if (!kDebugMode) throw StateError('Simulator demo is debug-only');
   WidgetsFlutterBinding.ensureInitialized();
-  final page = Platform.environment['YAM_PREVIEW_SCREEN'] ?? 'home';
+  // The simulator launch environment is not reliably visible to Dart on iOS.
+  // Read a non-secret route request from the isolated debug app's Documents folder.
+  final documents = await getApplicationDocumentsDirectory();
+  final request = File('${documents.path}/yam-preview-screen.txt');
+  final page = (await request.readAsString()).trim();
+  if (!['home', 'playing', 'settings'].contains(page)) {
+    throw StateError('Unknown preview screen: $page');
+  }
   final api = _DemoClient();
   final tracks = <Song>[];
   for (int i = 0; i < 6; i++) {
@@ -115,4 +124,7 @@ Future<void> main() async {
   player.attach(api, files, api.profileData, library.catalogue);
   await player.start(tracks);
   runApp(YamApp(library, previewHome: yamSimulatorScreen(page)));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(File('${documents.path}/yam-preview-ready.txt').writeAsString(page));
+  });
 }

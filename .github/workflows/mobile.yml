@@ -84,24 +84,25 @@ jobs:
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Build and launch iOS simulator app
+      - name: Build and capture iOS simulator demo
         if: matrix.target == 'iOS'
         run: |
-          flutter build ios --simulator --debug --no-pub
+          flutter build ios --simulator --debug --no-pub -t tool/simulator_preview.dart
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
-          xcrun simctl launch "$device" dev.noelka.yam
-          sleep 8
-          xcrun simctl io "$device" screenshot launch.png
-          xcrun simctl terminate "$device" dev.noelka.yam
-          # Build the isolated demo entry point after verifying production startup.
-          # It uses the actual app screens with synthetic data, not a mockup.
-          flutter build ios --simulator --debug --no-pub -t tool/simulator_preview.dart
-          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          container=$(xcrun simctl get_app_container "$device" dev.noelka.yam data)
+          mkdir -p "$container/Documents"
           for screen in home playing settings; do
-            SIMCTL_CHILD_YAM_PREVIEW_SCREEN="$screen" xcrun simctl launch "$device" dev.noelka.yam
-            sleep 7
+            printf '%s' "$screen" > "$container/Documents/yam-preview-screen.txt"
+            rm -f "$container/Documents/yam-preview-ready.txt"
+            xcrun simctl launch "$device" dev.noelka.yam
+            for attempt in $(seq 1 45); do
+              if [ -f "$container/Documents/yam-preview-ready.txt" ] && [ "$(cat "$container/Documents/yam-preview-ready.txt")" = "$screen" ]; then break; fi
+              sleep 1
+            done
+            test "$(cat "$container/Documents/yam-preview-ready.txt")" = "$screen"
+            sleep 3
             xcrun simctl io "$device" screenshot "ios-$screen.png"
             xcrun simctl terminate "$device" dev.noelka.yam
           done
@@ -109,7 +110,22 @@ jobs:
         if: matrix.target == 'iOS'
         with:
           name: yam-simulator
-          path: |
-            apps/mobile/launch.png
-            apps/mobile/ios-*.png
+          path: apps/mobile/ios-*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Verify production iOS startup
+        if: matrix.target == 'iOS'
+        run: |
+          flutter build ios --simulator --debug --no-pub
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$device" dev.noelka.yam
+          sleep 8
+          xcrun simctl io "$device" screenshot launch.png
+          xcrun simctl terminate "$device" dev.noelka.yam
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'iOS'
+        with:
+          name: yam-ios-launch
+          path: apps/mobile/launch.png
           retention-days: 7

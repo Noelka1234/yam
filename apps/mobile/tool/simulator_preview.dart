@@ -1,7 +1,6 @@
 // Debug-only simulator entry point. Production builds use lib/main.dart.
 // All tracks, covers and activity are synthetic; no credentials or real media.
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';

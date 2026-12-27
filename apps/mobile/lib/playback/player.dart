@@ -78,7 +78,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final session = _dj;
     if (session == null || session.pending || session.exhausted ||
         _otherDevice || _api != session.client ||
-        order.songs.length - order.index > 3) return;
+        order.songs.length - order.index > 3) {
+      return;
+    }
     if (order.songs.length >= 1000) {
       session.exhausted = true;
       return;

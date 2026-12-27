@@ -2,15 +2,31 @@
 
 Stream a music collection you control from a single self-hosted container. The Python server, SQLite catalogue, FFmpeg and installable web player run together. Playback, artwork, search, authentication and playlists work on your LAN without a cloud account or an external metadata service.
 
+**Public beta:** see [beta notes and limitations](docs/public-beta.md) and [report bugs or share feedback](https://github.com/Noelka1234/yam/issues/new/choose).
+
 ## Quick start
 
-On a Linux host with Git, Docker and Compose v2 already installed, clone the repository. Then run one setup command from the checkout:
+On a Linux host, install Docker Engine and the Docker Compose v2 plugin first. Then get the Yam source and run the local setup helper:
 
 ```sh
+git clone --depth 1 https://github.com/Noelka1234/yam.git
+cd yam
 ./yam.sh setup
 ```
 
-The helper asks for your existing music folder, creates a private `.env` with a random one-time administrator setup key, builds the container locally, and starts it. You do not need a registry account, a prebuilt Yam image, or another container. The initial local build still needs internet access to obtain its dependencies.
+**No Git on the server?** Download **Source code (tar.gz)** for a specific tag or reviewed commit from the [official Yam GitHub repository](https://github.com/Noelka1234/yam) on any computer. Copy it to the Docker host. Extract into a fresh, stable directory on a Linux filesystem, then invoke the helper with Bash:
+
+```sh
+mkdir yam
+# Replace yam-source.tar.gz with the official archive you downloaded.
+tar -xzf yam-source.tar.gz --strip-components=1 -C yam
+cd yam
+bash yam.sh setup
+```
+
+The archive contains everything needed to build Yam; neither Git nor a registry login is required on the Docker host. Keep this same `yam` directory and `.env` for later upgrades. Do not pipe downloaded scripts into a shell.
+
+The helper asks for your existing music folder, creates a private `.env` with a random one-time administrator setup key, builds the container locally, and starts it. You do not need a registry account, a prebuilt Yam image, or another container. The initial local build still needs internet access to obtain its base image, FFmpeg and Python dependencies. Later source-only builds reuse the dependency layers from Docker’s local cache; no feature or codec has been removed.
 
 For unattended use or a preview:
 
@@ -23,7 +39,7 @@ Open the printed address (default `http://127.0.0.1:8080/`) **on the Docker host
 
 Run `grep '^SETUP_KEY=' .env` on the host's terminal to find the key; paste only its value into the first-run browser form. Keep this key and your `.env` private. Create your administrator username and password. Yam automatically scans your mounted library.
 
-**Rerun:** `./yam.sh setup` reuses its unchanged private `.env` and project data. It refuses to overwrite a manually configured project, existing container volume, or custom Compose configuration. If needed, use `docker compose logs -f music` to troubleshoot. Existing manual installations can continue using their usual Compose commands.
+**Rerun:** `./yam.sh setup` reuses its unchanged private `.env` and project data. It refuses to overwrite a manually configured project, existing container volume, or custom Compose configuration. If Docker cannot start, confirm the daemon is running and your account has access to its socket; the helper will not change Docker or system permissions. For a failed build or startup, check available Docker disk space and `docker compose logs -f music`. If the port is occupied, choose a free port at initial setup; an existing `.env` can be edited deliberately with Yam stopped. Existing manual installations can continue using their usual Compose commands.
 
 **OpenMediaVault:** keep the Yam checkout/configuration and Docker data on a Linux filesystem (e.g. ext4), rather than a mixed NTFS/mergerfs storage pool. The bootstrap requires `.env` mode `600`; it won't write a setup key to an insecure filesystem. Music can remain on the media pool as a read-only mount. Give container UID 10001 read/traverse permission; the helper will not change file ownership or permissions.
 
@@ -140,12 +156,19 @@ Import one account’s favorites, playlists and available listening history from
 
 ### Upgrading an existing installation
 
-Run these commands in the original checkout. Keeping the same Compose project and directory preserves the named data volume, relative music path and local port settings.
+For a bootstrap installation made with `yam.sh`, update source in the **original checkout** and run the upgrade helper:
 
 ```sh
-git pull --ff-only
-docker compose up --build -d
+git pull --ff-only        # Review and fetch the intended revision first.
+./yam.sh upgrade --dry-run
+./yam.sh upgrade
 ```
+
+`upgrade` does not fetch source or rewrite `.env`. It builds the image before stopping the old service, then saves a private, compressed snapshot of the stopped `library` volume in `backups/` (directory mode 700, backup mode 600). It checks that the archive contains the library database before starting the new code. A failed build leaves the original service running; a failed backup refuses to replace it and tries to resume it if it was previously running. If the new service fails a health check, the backup remains intact and no automatic schema rollback is attempted. Keep enough free space for the backup and image build. Store copies securely; these archives contain private account and listening data and do not include the music files or `.env`.
+
+For **no-Git archive updates**, keep your music in a separate directory outside the Yam checkout. Download the intended official source archive to the parent directory and extract it to a new empty directory. Stop Yam, retain the previous source directory as a backup, and replace it with the freshly extracted directory at the exact same path (for example `yam`). Copy the original `.env` to the new source using `install -m 600`; keep the original Compose project name. Do not extract a new release over the old source or delete the named Docker volume. Run `bash yam.sh upgrade` in the replacement directory. If anything fails before the new container starts, you can still start the original stopped container using `docker compose start music` from the original directory path.
+
+For manual/custom Compose installations, back up your complete library volume with the service stopped and preserve your configuration before running your usual `docker compose up --build -d`. The helper deliberately refuses to reinterpret custom configuration. Never use `docker compose down -v` to update Yam.
 
 The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. New profiles start with **Transparent** in System mode. Select **Paper** for the warm light palette, or choose Ember or Lagoon. Existing profiles keep their saved appearance.
 

@@ -5,8 +5,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 listener && useradd --no-create-home --uid 10001 --gid listener listener \
     && mkdir /data /music && chown listener:listener /data
-COPY requirements.txt LICENSE THIRD_PARTY_NOTICES.md ./
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+# Source and notice updates do not invalidate the expensive dependency layer.
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY packages/library_scanner/ packages/library_scanner/
 COPY apps/server/ apps/server/
 COPY apps/web/ apps/web/

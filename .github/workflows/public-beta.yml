@@ -1,0 +1,55 @@
+name: Publish first source beta
+on:
+  workflow_run:
+    workflows: ["Verify Yam"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yam-first-source-beta
+  cancel-in-progress: false
+
+jobs:
+  source-beta:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: v0.1.0-beta.1
+    steps:
+      - name: Publish source-only prerelease for verified main
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never publish an untested branch, untrusted PR or a superseded revision.
+          test "$GH_REPO" = "Noelka1234/yam"
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$VERIFIED_SHA" ]]; then
+            echo "A newer main exists; leave release for its verification."
+            exit 0
+          fi
+          existing=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .tag_name")
+          if [[ -n "$existing" ]]; then
+            echo "The first beta already exists; no changes made."
+            exit 0
+          fi
+          # Only create a new tag. Never adopt or replace an unrelated tag.
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")
+          if [[ -n "$tags" ]]; then
+            echo "Tag exists without a release; refusing to overwrite or adopt it."
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/contents/docs/public-beta.md?ref=$VERIFIED_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/yam-beta-notes.md"
+          test -s "$RUNNER_TEMP/yam-beta-notes.md"
+          gh release create "$TAG" --target "$VERIFIED_SHA" --title "Yam 0.1.0 Public Beta" --prerelease --notes-file "$RUNNER_TEMP/yam-beta-notes.md"

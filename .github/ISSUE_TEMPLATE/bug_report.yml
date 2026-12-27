@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem with the Yam public beta.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying Yam! Issues are public. Do not include passwords, setup keys, tokens, private server addresses, file paths containing your name, music files or unredacted logs.
+  - type: input
+    id: version
+    attributes:
+      label: Yam version or commit
+      description: Include the GitHub release or revision you installed.
+      placeholder: v0.1.0-beta.1 or commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where did the issue happen?
+      options:
+        - Docker installation / upgrade
+        - Web player on desktop
+        - Web player on Android
+        - Web player on iPhone / iPad
+        - Android native app
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and environment
+      description: OS, browser or device model; for Docker, host OS and Compose version.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional screenshots or redacted logs
+      description: Remove secrets, private addresses and personal data before attaching.

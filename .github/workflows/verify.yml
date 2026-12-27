@@ -13,10 +13,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify the one-command single-container setup
+      - name: Verify source-archive installation and backed-up upgrade
         run: |
+          # Use a plain source archive, not Git, on the simulated Docker host.
+          install_dir="$RUNNER_TEMP/yam-archive"
+          mkdir "$install_dir"
+          git archive HEAD | tar -x -C "$install_dir"
+          cd "$install_dir"
+          test ! -d .git
           mkdir music
-          ./yam.sh setup --music "$PWD/music"
+          bash yam.sh setup --music "$PWD/music"
           test "$(stat -c %a .env)" = 600
           before="$(sha256sum .env)"
           ./yam.sh setup
@@ -25,6 +31,22 @@ jobs:
           curl -fsS http://127.0.0.1:8080/api/status | grep '"keyRequired": true'
           curl -fsS http://127.0.0.1:8080/ | grep 'Yam'
           docker compose exec -T music ffmpeg -version
+          python - <<'PYTHON'
+          import json, urllib.request
+          key = next(line.split("=", 1)[1] for line in open(".env").read().splitlines() if line.startswith("SETUP_KEY="))
+          data = json.dumps({"name": "CI admin", "password": "ci-test-password", "key": key}).encode()
+          request = urllib.request.Request("http://127.0.0.1:8080/api/setup", data=data, headers={"Content-Type": "application/json"})
+          with urllib.request.urlopen(request) as response:
+              assert response.status == 200
+          PYTHON
+          bash yam.sh upgrade
+          test "$before" = "$(sha256sum .env)"
+          test "$(stat -c %a backups)" = 700
+          for archive in backups/*.tar.gz; do
+            test "$(stat -c %a "$archive")" = 600
+            tar -tzf "$archive" ./library.db >/dev/null
+          done
+          curl -fsS http://127.0.0.1:8080/api/status | grep '"setup": false'
           docker compose down
       - name: Verify the API, scanner and PWA
         run: |

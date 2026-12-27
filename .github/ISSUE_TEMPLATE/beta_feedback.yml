@@ -1,0 +1,27 @@
+name: Beta feedback
+description: Tell us what's useful or what would improve Yam.
+title: "[Feedback]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We're interested in what makes Yam useful for your own music library. This issue is public; please avoid personal or sensitive details.
+  - type: input
+    id: version
+    attributes:
+      label: Yam version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What did you try?
+      description: Installation, listening, DJ, Replay, library, mobile web, or another flow.
+    validations:
+      required: true
+  - type: textarea
+    id: improvements
+    attributes:
+      label: What worked, and what would make Yam better?
+    validations:
+      required: true

@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ def helper(tmp_path):
     fake.mkdir()
     docker = fake / 'docker'
     docker.write_text('''#!/usr/bin/env python3
-import json, os, subprocess, sys
+import io, json, os, subprocess, sys, tarfile
 from pathlib import Path
 args = sys.argv[1:]
 with open(os.environ['FAKE_LOG'], 'a') as log:
@@ -32,17 +33,44 @@ if args[:2] == ['context','inspect']:
     print(os.environ.get('FAKE_ENDPOINT','unix:///var/run/docker.sock'))
 elif args[:2] == ['ps','-aq']:
     print(os.environ.get('FAKE_CONTAINERS',''))
+elif args[:2] == ['ps','-q']:
+    print(os.environ.get('FAKE_VOLUME_USERS',''))
 elif args[:3] == ['volume','ls','-q']:
     print(os.environ.get('FAKE_NAMED_VOLUMES','') if args[-1].startswith('name=') else os.environ.get('FAKE_VOLUMES',''))
+elif args[0] == 'info' and os.environ.get('FAKE_INFO_FAIL'):
+    sys.exit(1)
 elif args[:2] == ['inspect','--format']:
-    print(os.environ.get('FAKE_STATE','exited') if 'State.Status' in args[2] else os.environ.get('FAKE_WORKDIR',''))
-elif args[:3] == ['compose','ps','--all']:
+    if 'State.Status' in args[2]:
+        path = Path(os.environ['FAKE_STATE_FILE'])
+        print(path.read_text() if path.exists() else os.environ.get('FAKE_STATE','exited'))
+    elif '.Mounts' in args[2]:
+        print(os.environ.get('FAKE_MOUNT','yam-test_library'))
+    else:
+        print(os.environ.get('FAKE_WORKDIR',''))
+elif 'ps' in args and '--all' in args:
     print(os.environ.get('FAKE_EXISTING_SERVICE','test-container'))
 elif 'run' in args and 'navidrome-backup.XXXXXXXX' in ' '.join(args):
     data = sys.stdin.buffer.read()
     Path(os.environ['FAKE_STREAM']).write_bytes(data)
     if os.environ.get('FAKE_STAGE'):
         sys.exit(subprocess.run(args[args.index('music')+1:], input=data).returncode)
+elif args == ['compose','up','--help']:
+    print('old compose' if os.environ.get('FAKE_OLD_COMPOSE') else '--wait-timeout')
+elif 'build' in args and os.environ.get('FAKE_BUILD_FAIL'):
+    sys.exit(1)
+elif 'stop' in args:
+    Path(os.environ['FAKE_STATE_FILE']).write_text('exited')
+elif 'start' in args:
+    Path(os.environ['FAKE_STATE_FILE']).write_text('running')
+elif 'run' in args and 'tar' in args:
+    if os.environ.get('FAKE_BACKUP_FAIL'):
+        sys.stdout.buffer.write(b'partial')
+        sys.exit(1)
+    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|gz') as archive:
+        contents = b'SQLite test data, not a real profile'
+        info = tarfile.TarInfo('./library.db')
+        info.size = len(contents)
+        archive.addfile(info, io.BytesIO(contents))
 elif 'up' in args and os.environ.get('FAKE_FAIL'):
     sys.exit(1)
 ''')
@@ -59,7 +87,8 @@ Path(os.environ['FAKE_STAGED_PATH']).write_text(str(backup))
     python.chmod(0o755)
     env = dict(os.environ, PATH=str(fake) + ':' + os.environ['PATH'],
                FAKE_LOG=str(tmp_path / 'docker.log'), FAKE_STREAM=str(tmp_path / 'streamed'),
-               FAKE_STAGED_PATH=str(tmp_path / 'staged-path'))
+               FAKE_STAGED_PATH=str(tmp_path / 'staged-path'),
+               FAKE_STATE_FILE=str(tmp_path / 'service-state'))
     env.pop('DOCKER_HOST', None)
     env.pop('DOCKER_CONTEXT', None)
 
@@ -93,7 +122,7 @@ def test_fresh_setup_preview_and_rerun(helper):
     key = next(line.split('=',1)[1] for line in initial.splitlines() if line.startswith('SETUP_KEY='))
     assert len(key) == 64 and key not in installed.stdout + installed.stderr
     assert 'http://127.0.0.1:8081/' in installed.stdout
-    up = next(entry for entry in logs() if 'up' in entry['args'])
+    up = next(entry for entry in logs() if 'up' in entry['args'] and '--help' not in entry['args'])
     assert up['args'][-6:] == ['up','--build','-d','--wait','--wait-timeout','120']
     assert all(value is None for value in up['overrides'].values())
     repeat = run('setup')
@@ -166,3 +195,71 @@ def test_migration_streams_local_backup_in_dry_run_and_requires_stopped_apply(he
     assert run(*args, FAKE_ENDPOINT='tcp://remote:2376').returncode != 0
     Path(str(backup)+'-wal').touch()
     assert run(*args).returncode != 0
+
+
+def commands(logs):
+    return [entry['args'] for entry in logs]
+
+
+def test_upgrade_builds_then_backs_up_original_data_before_restarting(helper):
+    project, media, run, logs, _ = helper
+    assert run('upgrade').returncode != 0
+    assert not logs()
+    assert run('setup', '--music', media).returncode == 0
+    original = (project / '.env').read_bytes()
+    before = len(logs())
+    assert run('upgrade', '--dry-run').returncode == 0
+    assert len(logs()) == before
+    assert not (project / 'backups').exists()
+    result = run('upgrade', FAKE_STATE='running', FAKE_CONTAINERS='test-container', FAKE_WORKDIR=str(project))
+    assert result.returncode == 0, result.stderr
+    actual = [args for args in commands(logs())[before:] if '--help' not in args]
+    build = next(i for i, args in enumerate(actual) if 'build' in args)
+    stop = next(i for i, args in enumerate(actual) if 'stop' in args)
+    backup = next(i for i, args in enumerate(actual) if 'tar' in args)
+    up = next(i for i, args in enumerate(actual) if 'up' in args)
+    assert build < stop < backup < up and '--no-build' in actual[up]
+    assert not any('down' in args or 'rm' in args for args in actual)
+    assert (project / '.env').read_bytes() == original
+    archives = list((project / 'backups').glob('*.tar.gz'))
+    assert len(archives) == 1
+    assert stat.S_IMODE(archives[0].stat().st_mode) == 0o600
+    assert stat.S_IMODE(archives[0].parent.stat().st_mode) == 0o700
+    with tarfile.open(archives[0]) as archive:
+        assert archive.extractfile(archive.getmembers()[0]).read().startswith(b'SQLite test data')
+    assert 'SETUP_KEY=' not in result.stderr
+
+
+def test_failed_upgrade_never_replaces_old_container_without_backup(helper):
+    project, media, run, logs, _ = helper
+    result = run('setup', '--music', media, FAKE_INFO_FAIL='1')
+    assert result.returncode != 0 and 'Cannot reach the local Docker engine' in result.stderr
+    assert not (project / '.env').exists()
+    result = run('setup', '--music', media, FAKE_OLD_COMPOSE='1')
+    assert result.returncode != 0 and 'too old' in result.stderr
+    assert not (project / '.env').exists()
+    assert run('setup', '--music', media).returncode == 0
+    options = dict(FAKE_STATE='running', FAKE_CONTAINERS='test-container', FAKE_WORKDIR=str(project))
+    before = len(logs())
+    result = run('upgrade', FAKE_BUILD_FAIL='1', **options)
+    assert result.returncode != 0
+    actual = [args for args in commands(logs())[before:] if '--help' not in args]
+    assert not any('stop' in args or 'up' in args for args in actual)
+    assert not list((project / 'backups').iterdir())
+    before = len(logs())
+    result = run('upgrade', FAKE_VOLUME_USERS='other-container', **options)
+    assert result.returncode != 0 and 'Another running container' in result.stderr
+    assert not any('tar' in args for args in commands(logs())[before:])
+    before = len(logs())
+    result = run('upgrade', FAKE_BACKUP_FAIL='1', **options)
+    assert result.returncode != 0
+    actual = [args for args in commands(logs())[before:] if '--help' not in args]
+    assert any('stop' in args for args in actual) and any('start' in args for args in actual)
+    assert not any('up' in args for args in actual)
+    assert not list((project / 'backups').iterdir())
+    before = len(logs())
+    result = run('upgrade', FAKE_FAIL='1', **options)
+    assert result.returncode != 0
+    actual = [args for args in commands(logs())[before:] if '--help' not in args]
+    assert any('up' in args for args in actual) and not any('start' in args for args in actual)
+    assert len(list((project / 'backups').glob('*.tar.gz'))) == 1

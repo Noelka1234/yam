@@ -232,3 +232,6 @@ __marimo__/
 
 # Temporary private bootstrap configuration
 .env.yam-*
+
+# Private Yam upgrade snapshots (contain account and listening data)
+/backups/

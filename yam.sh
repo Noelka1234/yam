@@ -12,13 +12,16 @@ usage() {
 Yam local Docker helper
 
   ./yam.sh setup [--music PATH] [--port PORT] [--bind IPv4] [--dry-run]
+  ./yam.sh upgrade [--dry-run]
   ./yam.sh migrate --backup FILE --source-user USER --target-user PROFILE
                    [--source-root PATH] [--source-name LABEL] [--apply]
 
 Setup builds Yam locally and creates a private .env only on a fresh checkout.
 The default address is 127.0.0.1:8080. Rerun setup without options to reuse it.
+Upgrade builds the current source, backs up the existing library privately,
+and restarts Yam. It never fetches new source or replaces your .env.
 Migration previews a completed local Navidrome database backup by default.
-Neither command publishes an image, edits music, or contacts a remote Docker host.
+These commands never publish an image, edit music, or contact a remote Docker host.
 HELP
 }
 
@@ -31,6 +34,7 @@ local_docker() {
     endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') || die 'Cannot inspect Docker context.'
     [[ "$endpoint" == unix://* ]] || die 'Use a local Docker context (Unix socket), not a remote Docker host.'
     [[ -z "${DOCKER_HOST:-}" || "$DOCKER_HOST" == unix://* ]] || die 'DOCKER_HOST points to a remote host.'
+    docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || die 'Cannot reach the local Docker engine. Start Docker and check that your account can access its Unix socket. Do not chmod the socket; use your host’s documented Docker access setup.'
 }
 
 valid_port() {
@@ -71,7 +75,61 @@ stock_compose() (
     docker compose --project-directory "$repo" --project-name "$project" --env-file "$repo/.env" -f "$repo/docker-compose.yml" "$@"
 )
 
+# Build before stopping the old service. Back up the entire persistent data
+# volume while the server is stopped (includes SQLite and its WAL, cover art,
+# profile configuration). No live writes occur during backup. If backup fails,
+# keep the original container and try to resume its previous running state.
+upgrade_existing() (
+    local services id state mount backup_dir temp='' archive resume_old=0 active
+    command -v tar >/dev/null || die 'Install the standard tar utility before upgrading.'
+    services=$(stock_compose ps --all -q music) || die 'Cannot inspect the existing Yam service.'
+    [[ -n "$services" && "$services" != *$'\n'* ]] || die 'Upgrade needs exactly one existing Yam service. Start the existing project first; never delete its data volume.'
+    id=$services
+    state=$(docker inspect --format '{{.State.Status}}' "$id") || die 'Cannot inspect Yam service state.'
+    [[ "$state" == running || "$state" == exited ]] || die 'Wait until Yam is running or fully stopped before upgrading.'
+    mount=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$id") || die 'Cannot verify the data volume.'
+    [[ "$mount" == "${project}_library" ]] || die 'Existing Yam uses a different data volume. Keep its configuration and follow the manual backup/upgrade instructions.'
+    umask 077
+    backup_dir="$repo/backups"
+    [[ "$backup_dir" != "$music" && "$backup_dir" != "$music/"* ]] || die 'Choose a private backup directory separate from the music folder; upgrade was not started.'
+    if [[ ! -e "$backup_dir" && ! -L "$backup_dir" ]]; then
+        mkdir -m 700 -- "$backup_dir" || die 'Cannot create private backup directory.'
+    fi
+    [[ -d "$backup_dir" && ! -L "$backup_dir" && -O "$backup_dir" && $(stat -c '%a' "$backup_dir") == 700 ]] || die 'Backups directory must be owned by you and mode 700 on a Linux filesystem.'
+    temp=$(mktemp "$backup_dir/.yam-library.XXXXXXXX") || die 'Cannot create private backup file.'
+    # The original container is still usable until `up` replaces it. Cleanup
+    # also covers an interrupted backup or a disk-full failure.
+    trap '[[ -z "${temp:-}" ]] || rm -f -- "$temp"; if (( resume_old )); then stock_compose start music || printf "Yam: Could not restart the old service; run docker compose start music.\n" >&2; fi' EXIT
+    [[ $(stat -c '%a' "$temp") == 600 ]] || die 'This filesystem cannot protect your private backup.'
+    printf 'Building the new image before stopping the running service…\n'
+    stock_compose build music || die 'Build failed; the existing container and data are unchanged.'
+    [[ $(stock_compose ps --all -q music) == "$id" ]] || die 'Yam service changed during the build; do not run simultaneous upgrades.'
+    state=$(docker inspect --format '{{.State.Status}}' "$id") || die 'Cannot recheck Yam service state.'
+    [[ "$state" == running || "$state" == exited ]] || die 'Wait until Yam is running or fully stopped before upgrading.'
+    if [[ "$state" == running ]]; then
+        resume_old=1
+        stock_compose stop music || die 'Could not stop the old service for a consistent backup.'
+        [[ $(docker inspect --format '{{.State.Status}}' "$id") == exited ]] || die 'Cannot confirm that the old service stopped.'
+    fi
+    active=$(docker ps -q --filter "volume=$mount") || die 'Cannot check for other running users of the library volume.'
+    [[ -z "$active" ]] || die 'Another running container uses this library volume. Refusing to back up an active database.'
+    printf 'Saving a private backup of the stopped library…\n'
+    stock_compose run --rm --no-deps -T music tar -czf - -C /data . > "$temp" || die 'Backup failed; refusing to replace the old container.'
+    # A successful command alone is not enough: ensure the archive is readable
+    # and contains the existing database before permitting schema migrations.
+    tar -tzf "$temp" ./library.db >/dev/null || die 'Backup is unreadable or missing the library database; refusing to upgrade.'
+    archive="$backup_dir/yam-library-$(date -u +%Y%m%dT%H%M%SZ)-${temp##*.}.tar.gz"
+    ln -T -- "$temp" "$archive" || die 'Could not preserve the backup; refusing to upgrade.'
+    rm -f -- "$temp"; temp=''
+    printf 'Saved backup: %s\n' "$archive"
+    # If new code starts and migrates SQLite before failing its health check,
+    # never automatically run old code over the possibly newer database.
+    resume_old=0
+    stock_compose up --no-build -d --wait --wait-timeout 120 || die 'Upgrade did not pass startup checks. Your backup and .env remain intact. Inspect docker compose logs music; do not delete the data volume.'
+)
+
 setup() {
+    local upgrading=$1; shift
     local requested_music='' requested_port='' requested_bind='' dry=0
     local music='' port=8080 bind=127.0.0.1 project='' key='' temp='' extra=''
     local fresh=1
@@ -111,6 +169,7 @@ setup() {
         resolve_music "$music"
         [[ "${config[1]}" == "MUSIC_PATH='$music'" ]] || die 'The music folder now resolves to a different directory. Review the mount before starting Yam.'
     else
+        (( ! upgrading )) || die 'Upgrade requires an existing Yam bootstrap .env; create the initial installation with ./yam.sh setup.'
         project=$(basename -- "$repo" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
         [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Choose a checkout directory with a valid Compose project name (e.g. yam).'
         if [[ -n "$requested_music" ]]; then
@@ -131,7 +190,9 @@ setup() {
         printf 'Warning: Yam will listen on a non-default address. Use HTTPS for remote access; do not expose this port to the internet directly.\n' >&2
     fi
     if (( dry )); then
-        if (( fresh )); then
+        if (( upgrading )); then
+            printf 'Dry run: would build current source, stop the existing service, make a private data backup, and restart Yam; no changes made.\n'
+        elif (( fresh )); then
             printf 'Dry run: would create a private .env with a new setup key, build the image and start Yam; no files or containers changed.\n'
         else
             printf 'Dry run: would reuse the existing .env and start Yam; no files or containers changed.\n'
@@ -139,6 +200,9 @@ setup() {
         return
     fi
     local_docker
+    local compose_help
+    compose_help=$(docker compose up --help) || die 'Cannot inspect Docker Compose capabilities.'
+    [[ "$compose_help" == *--wait-timeout* ]] || die 'The Docker Compose plugin is too old for startup health checks. Update the Compose v2 plugin, then retry.'
     if (( fresh )); then
         # A previous Compose deployment could have no .env, or be down but
         # retain its data volume. Refuse to repurpose it or another same-name stack.
@@ -172,7 +236,11 @@ setup() {
     for id in $workdirs; do
         [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$repo" ]] || die 'Another checkout is using this Compose project name; no container changed.'
     done
-    stock_compose up --build -d --wait --wait-timeout 120 || die 'Build/start failed. Your .env and data were retained; rerun ./yam.sh setup after fixing the reported error.'
+    if (( upgrading )); then
+        upgrade_existing
+    else
+        stock_compose up --build -d --wait --wait-timeout 120 || die 'Build/start failed. Your .env and data were retained; check the Docker error (including port conflicts and disk capacity) or use docker compose logs music, then rerun ./yam.sh setup.'
+    fi
     if ! stock_compose exec -T music sh -c 'test -r /music && test -x /music'; then
         printf 'Warning: the container cannot read the music mount. Give UID 10001 read/traverse permission; do not make secrets world-readable.\n' >&2
     fi
@@ -236,7 +304,8 @@ migrate() {
 }
 
 case "${1:-}" in
-    setup) shift; setup "$@" ;;
+    setup) shift; setup 0 "$@" ;;
+    upgrade) shift; setup 1 "$@" ;;
     migrate) shift; migrate "$@" ;;
     -h|--help|'') usage ;;
     *) usage >&2; die "Unknown command: $1" ;;

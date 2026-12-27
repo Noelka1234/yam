@@ -33,6 +33,23 @@ Yam uses FFmpeg and NumPy on your server to measure each track in the background
 
 Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
 
+### Yam DJ
+
+Choose **Yam DJ** on Home or Mixes and select **For me**, **Chill**, **Focus**, or
+**Workout**. DJ starts a short queue using your saved likes, recent finishes,
+skips and repeated listens, considers the measured sound and keeps the selected
+mood in mind. It adds fresh songs as the session progresses, re-reading the
+profile’s local listening history for every batch. Songs already in the session
+are excluded and early skips reduce the weight of disliked songs and sounds.
+When your library is still being analyzed, the remaining tags and listening
+history provide a useful starting point.
+
+This is local analysis, not a cloud DJ. It does not generate audio or download
+music. DJ needs access to your Yam server (LAN is enough); offline downloads are
+unchanged. You can play ordinary mixes or edit, clear, shuffle or repeat the
+queue to leave DJ mode; the already selected songs remain unless replaced or
+cleared. Closing the app saves the queue as usual but ends the adaptive session.
+
 ### Full-screen display
 
 Click the current album cover in the transport bar, or open Now Playing and select its artwork or full-screen button. The display is designed for TVs and monitors, with large artwork, readable track details, a soft artwork backdrop and the same playback controls. It uses browser fullscreen where available, with a viewport-filling fallback. Exit with the button or Escape. No new player or queue is created.
@@ -60,6 +77,10 @@ The web player samples a tiny copy of the active cover locally. Untagged albums 
 In **Profiles & settings** you can change your password or sign out other devices. Under **Appearance → Custom CSS & JavaScript**, try **Insert example**, then **Preview** before saving. Code is opt-in and stored per profile in this browser. Use only code you trust. Visit `/?safe=1` on your server to bypass it and reset both tabs.
 
 CSS applies to the signed-in player. Use `:scope` to change theme variables. Scripts run in a separate worker on track, play state, page and theme changes, with a one-second limit. Use `yam.track`, `yam.playing`, `yam.page` and `yam.theme` with `yam.css(text)`, `yam.title(text)` and `yam.caption(text)`. Direct DOM access, external resources and network calls are disabled.
+
+### Moving from Navidrome
+
+Import one account’s favorites, playlists and available listening history from a private local backup, with a read-only preview before applying. See [the migration guide](docs/navidrome-import.md).
 
 ### Upgrading an existing installation
 
@@ -92,6 +113,23 @@ The named volume `library` holds private SQLite data and extracted covers. Stop 
 Open your server URL directly in Safari or Chrome. Use **Add to Home Screen** or **Install app** where available. To switch servers, select the address on the sign-in screen or **Change server** under settings. The browser navigates to the new origin before you enter credentials.
 
 For installations and service workers, serve over HTTPS or use localhost. Plain HTTP on a LAN exposes credentials and music in transit. For remote use, terminate TLS in front of the server, forward the original Host and WebSocket upgrade headers, and enable secure cookies. The web app expects the root path. The offline cache only stores UI files. Music requires a connection. Media Session controls and background playback depend on the device and browser.
+
+#### Move playback between devices
+
+On the device you are listening on, open **Profiles & settings → Move playback
+between devices → Send to another device** (or **Settings** in the native app).
+Confirm to pause and save the current song, position, queue, shuffle traversal and
+repeat mode. On another signed-in device on the same server and profile, choose
+**Resume here**, check the song and position, and confirm. If Safari requires it,
+tap Play once more. This replaces only the receiving device's queue. The original
+is paused, but Yam does not remotely stop other devices.
+
+Transfers are stored privately on your server and available for 24 hours; one
+pending transfer per profile may be claimed once. Sending a new transfer replaces
+the pending one. Both devices need a connection to the server to send or receive;
+ordinary offline listening is unchanged. The receiving device skips missing
+queue entries, and requests a library refresh if the current track is unavailable.
+No files are moved or uploaded.
 
 The responsive PWA remains available. The Flutter source in [apps/mobile](apps/mobile) provides separate Android and iOS clients with server sign-in, background playback and local downloads. Debug APK and simulator verification builds are not signed public releases.
 

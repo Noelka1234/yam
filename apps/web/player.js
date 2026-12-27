@@ -38,10 +38,61 @@ export function createPlayer({
     saved = revision ? 0 : -1,
     following = false,
     interacted = false
-  const queueChanged = () => {
+  let dj = null, djRequest = 0
+  const stopDj = () => { dj = null; djRequest++ }
+  const queueChanged = (keepDj = false) => {
+    if (!keepDj) stopDj()
     generation++
     following = false
     interacted = true
+  }
+  async function replenishDj() {
+    const session = dj
+    if (!session || session.pending || session.exhausted || following || queue.length - index > 3) return
+    if (queue.length >= 1000) { session.exhausted = true; return }
+    session.pending = true
+    try {
+      const result = await api('dj', 'POST', {
+        mood: session.mood, seed: queue.at(-1), exclude: queue.slice(),
+      })
+      // A user could have replaced the queue or another device could have
+      // taken over while the recommendation request was in flight.
+      if (dj !== session || following) return
+      const available = result.tracks.filter((id) => tracks.has(id) && !queue.includes(id))
+      if (!available.length) { session.exhausted = true; return }
+      queue.push(...available.slice(0, 1000 - queue.length))
+      queueChanged(true)
+      replan()
+      changed()
+      save()
+    } catch (e) {
+      // Radio failure must never interrupt a track or retry endlessly.
+      if (dj === session) {
+        session.exhausted = true
+        notify('Yam DJ could not find more songs. Your current queue is unchanged.')
+      }
+    } finally { session.pending = false }
+  }
+  async function startDj(mood) {
+    const request = ++djRequest
+    const result = await api('dj', 'POST', { mood })
+    if (request !== djRequest) return
+    const picks = result.tracks.filter((id) => tracks.has(id))
+    if (!picks.length) return notify('No eligible songs for Yam DJ yet.')
+    if (current()?.id !== picks[0]) skip()
+    order = null
+    repeat = 0
+    el('shuffle').setAttribute('aria-pressed', false)
+    el('repeat').setAttribute('aria-pressed', false)
+    el('repeat').setAttribute('aria-label', 'Repeat off')
+    el('repeat').title = 'Repeat off'
+    el('repeat').innerHTML = icon('repeat')
+    queue = picks
+    index = 0
+    queueChanged()
+    dj = { mood, pending: false, exhausted: false }
+    load()
+    notify('Yam DJ started' + (result.mode === 'metadata' ? ' · learning from your library tags' : ''), true)
   }
   function shuffle() {
     order = queue.map((_, i) => i).filter((i) => i !== index)
@@ -120,6 +171,7 @@ export function createPlayer({
           if (!result) return
           await api('history/' + result.play, 'PUT', { track: event.track, outcome })
           listeningChanged()
+          replenishDj()
         })
         .catch((e) => notify(e.message))
   }
@@ -202,6 +254,10 @@ export function createPlayer({
     if (current() && !started) {
       started = true
       playEvent = { track: current().id, duration: current().duration, promise: played(current().id) }
+      // Later skips may not be marked as early skips; a new play still
+      // provides a weak signal and another chance to fill the queue.
+      const session = dj
+      playEvent.promise.then(() => { if (dj === session) replenishDj() }).catch(() => {})
     }
   }
   function tick() {
@@ -379,6 +435,7 @@ export function createPlayer({
     volume()
   }
   el('shuffle').onclick = (e) => {
+    stopDj()
     if (order) order = null
     else shuffle()
     e.currentTarget.setAttribute('aria-pressed', !!order)
@@ -386,6 +443,7 @@ export function createPlayer({
     notify(order ? 'Shuffle on' : 'Shuffle off')
   }
   el('repeat').onclick = (e) => {
+    stopDj()
     repeat = (repeat + 1) % 3
     const label = ['Repeat off', 'Repeat queue', 'Repeat song'][repeat]
     e.currentTarget.setAttribute('aria-pressed', !!repeat)
@@ -448,6 +506,71 @@ export function createPlayer({
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && isPlaying()) save()
   })
+  // Only an explicit user action prepares or consumes a handoff. Ordinary
+  // playback checkpoints never modify the pending transfer.
+  async function sendHandoff() {
+    if (!current()) throw Error('Choose a song first.')
+    stopDj()
+    // Freeze first, and fence queued autosaves before publishing the snapshot.
+    const wasFollowing = following
+    following = true
+    pause()
+    try {
+      const arranged = order ? order.map((slot) => queue[slot]) : queue.slice()
+      const snapshot = {
+        queue: arranged,
+        index: order ? order.indexOf(index) : index,
+        position: Math.max(0, Math.min(current().duration, position())),
+        repeat,
+      }
+      await saving
+      await api('handoff', 'PUT', snapshot)
+      notify('Playback ready on another device. Resume within 24 hours.', true)
+    } catch (error) {
+      following = wasFollowing
+      throw error
+    }
+  }
+  async function resumeHandoff(preview) {
+    if (!tracks.has(preview.song.id)) throw Error('Refresh your library to find this song.')
+    const wasFollowing = following
+    following = true
+    let transfer
+    try {
+      await saving
+      transfer = await api('handoff/claim', 'POST', { token: preview.token })
+    } catch (error) {
+      following = wasFollowing
+      throw error
+    }
+    stopDj()
+    pause()
+    const { playback } = transfer
+    const original = playback.queue
+    const target = original[playback.index]
+    queue = original.filter((id) => tracks.has(id))
+    index = original.slice(0, playback.index).filter((id) => tracks.has(id)).length
+    if (queue[index] !== target) {
+      // The library changed while the transfer was in flight. Its saved server
+      // state remains available after the next catalogue refresh.
+      index = Math.min(index, Math.max(0, queue.length - 1))
+    }
+    order = null
+    repeat = playback.repeat
+    el('shuffle').setAttribute('aria-pressed', false)
+    el('repeat').setAttribute('aria-pressed', repeat !== 0)
+    el('repeat').setAttribute('aria-label', ['Repeat off', 'Repeat queue', 'Repeat song'][repeat])
+    el('repeat').title = ['Repeat off', 'Repeat queue', 'Repeat song'][repeat]
+    el('repeat').innerHTML = icon('repeat') + (repeat === 2 ? '<sup>1</sup>' : '')
+    generation++
+    revision = transfer.revision
+    saved = queue.length === original.length ? generation : -1
+    interacted = false
+    load(false, queue[index] === target ? playback.position : 0)
+    following = false
+    // A mobile browser can require a second tap after the network round trip.
+    if (current()) play()
+  }
   function restore() {
     const selected = queue[index]
     const before = queue.slice(0, index).filter((id) => tracks.has(id)).length
@@ -476,10 +599,13 @@ export function createPlayer({
       return tracks.get(nextChoice()?.id)
     },
     current,
+    startDj,
     position,
     equalizer,
     toggle,
     save,
+    sendHandoff,
+    resumeHandoff,
     restore,
     get queue() {
       return queue

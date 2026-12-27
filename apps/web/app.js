@@ -487,10 +487,15 @@ function analysisText() {
   const retry = failed && me.admin ? ' Scan the library to retry.' : ''
   return `${done - failed} of ${total} songs analyzed.${failed ? ' Failed to analyze ' + failed + '.' + retry : ''}`
 }
+function djControls() {
+  const moods = [['auto', 'For me'], ['chill', 'Chill'], ['focus', 'Focus'], ['workout', 'Workout']]
+  return `<section class="mix-section dj-section"><div><h2>Yam DJ</h2><p>A session that learns as you listen. Choose a mood or let Yam decide.</p></div><div class="actions">${moods.map(([mood, title]) =>
+    `<button class="${mood === 'auto' ? 'primary' : 'secondary'}" data-act="startDj" data-mood="${mood}" aria-label="Play Yam DJ: ${title}">${icon('play', 16)} ${title}</button>`
+  ).join('')}</div></section>`
+}
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
-  if (!daily.mixes.length)
-    return '<h1>Mixes</h1><p>Play or like a song to refresh your mixes.</p>' + learn('songs', 'Browse songs')
+
   function section(group, title, caption) {
     const mixes = daily[group]
     if (!mixes?.length) return ''
@@ -509,7 +514,7 @@ function mixLibrary() {
       .join('')}</div></section>`
   }
   return (
-    '<h1>Mixes</h1>' +
+    '<h1>Mixes</h1>' + djControls() +
     section('daily', 'Daily mixes', 'Songs grouped by sound, refreshed each day.') +
     section('mixes', 'For you', 'Based on your likes, plays and skips.') +
     (section('moods', 'By mood', 'Selected by tempo, energy and tone.') ||
@@ -734,6 +739,9 @@ function settings() {
     <p id="analysis">${esc(analysisText())}</p>
     ${unavailable ? `<p>${counted(unavailable, 'song')} unavailable. Check your music folders. Returning files recover their likes and playlist entries.</p>` : ''}
     ${me.admin ? '<button class="secondary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</article>
+    <article>${heading('Move playback between devices')}<p>Pause and save this queue and exact position on your server. Open Yam with the same profile on your other device to resume within 24 hours.</p>
+    <div class="actions"><button class="secondary" data-act="sendHandoff">Send to another device</button>
+    <button class="secondary" data-act="resumeHandoff">Resume here</button></div></article>
     <article>${heading('Sign-in & devices')}<p>${counted(me.sessions, 'active session')} including this browser</p>
     <div class="actions"><button data-act="password" class="secondary">Change password</button>
     ${me.sessions > 1 ? '<button data-act="signoutOthers" class="subtle">Sign out other devices</button>' : ''}
@@ -772,7 +780,7 @@ function render() {
     </section>`
     if (full) {
       rows = (recent.length ? recent : library).slice(0, 8)
-      html +=
+      html += djControls() +
         heading(
           'Recently added',
           '<div class="actions"><button data-act="mix" class="shuffle-all">' +
@@ -1038,6 +1046,9 @@ async function action(b) {
     case 'openMix':
       go('daily', daily[b.dataset.group][id])
       break
+    case 'startDj':
+      await player.startDj(b.dataset.mood)
+      break
     case 'playStation':
     case 'playMix': {
       const mix = act === 'playMix' ? featured()[activeMix] : daily[b.dataset.group][id]
@@ -1110,6 +1121,21 @@ async function action(b) {
     case 'like':
       await like(id, b)
       break
+    case 'sendHandoff':
+      if (!player.current()) return notify('Choose a song first.')
+      modal('Send playback to another device?',
+        '<p>Playback pauses on this device. The queue and exact position replace any pending transfer for your profile and stay ready for 24 hours.</p>',
+        'Pause and send', () => player.sendHandoff())
+      break
+    case 'resumeHandoff': {
+      const pending = await api('handoff')
+      if (!pending.pending) return notify('No pending transfer. Send from your other device first.')
+      modal('Resume playback here?',
+        `<p>${esc(pending.song.title)} · ${esc(pending.song.artist)} at ${clock(pending.position)} · ${counted(pending.count, 'song')}</p>
+        <p>This replaces this device’s current queue. Other devices are not remotely stopped.</p>`,
+        'Resume here', () => player.resumeHandoff(pending))
+      break
+    }
     case 'clearQueue':
       modal(
         'Clear the play queue?',

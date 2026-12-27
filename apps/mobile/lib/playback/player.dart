@@ -11,6 +11,14 @@ import '../data/models.dart';
 import 'output.dart';
 import 'queue.dart';
 
+class _DjSession {
+  _DjSession(this.mood, this.catalogue, this.client);
+  final String mood;
+  final Catalogue catalogue;
+  final YamClient client;
+  bool pending = false, exhausted = false;
+}
+
 class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   YamPlayer(this.output) {
     _updates = output.changes.listen((_) => _stateChanged());
@@ -40,6 +48,71 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   Timer? _timer;
   String? problem;
   void Function(String message)? message;
+  _DjSession? _dj;
+  int _djRequest = 0;
+
+  void _stopDj() {
+    _dj = null;
+    _djRequest++;
+  }
+
+  Future<void> startDj(String mood, Catalogue catalogue) async {
+    final client = _api;
+    if (client == null) throw const Failure('Reconnect to your server first.');
+    final request = ++_djRequest;
+    final result = await client.send('dj', data: {'mood': mood});
+    if (request != _djRequest || _api != client) return;
+    final picks = catalogue.resolve(ids(result['tracks']));
+    if (picks.isEmpty) throw const Failure('No eligible songs for Yam DJ yet.');
+    _stopDj();
+    _skip();
+    order.setShuffle(false);
+    order.repeat = Repeat.off;
+    order.replace(picks);
+    _otherDevice = false;
+    _dj = _DjSession(mood, catalogue, client);
+    await _load();
+  }
+
+  Future<void> _replenishDj() async {
+    final session = _dj;
+    if (session == null || session.pending || session.exhausted ||
+        _otherDevice || _api != session.client ||
+        order.songs.length - order.index > 3) return;
+    if (order.songs.length >= 1000) {
+      session.exhausted = true;
+      return;
+    }
+    session.pending = true;
+    try {
+      final result = await session.client.send('dj', data: {
+        'mood': session.mood,
+        'seed': order.songs.last.id,
+        'exclude': order.songs.map((s) => s.id).toList(),
+      });
+      if (_dj != session || _otherDevice || _api != session.client) return;
+      final queued = order.songs.map((s) => s.id).toSet();
+      final picks = session.catalogue.resolve(ids(result['tracks']))
+          .where((song) => queued.add(song.id)).take(1000 - order.songs.length).toList();
+      if (picks.isEmpty) {
+        session.exhausted = true;
+        return;
+      }
+      for (final song in picks) {
+        order.add(song);
+      }
+      notifyListeners();
+      unawaited(save());
+    } catch (_) {
+      if (_dj == session) {
+        session.exhausted = true;
+        message?.call('Yam DJ could not find more songs. Your current queue is unchanged.');
+      }
+    } finally {
+      session.pending = false;
+    }
+  }
+
   Song? get current => order.current;
   bool get playing => _loading ? _wantsPlay : _loaded && output.playing;
   bool get busy => _loading || output.state == ProcessingState.buffering;
@@ -54,6 +127,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     Catalogue catalogue, {
     bool restore = true,
   }) {
+    if (_api != client) _stopDj();
     _api = client;
     _files = files;
     _profile = profile;
@@ -84,6 +158,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> detach() async {
+    _stopDj();
     ++_serial;
     _timer?.cancel();
     _timer = null;
@@ -189,7 +264,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     history.insert(0, id);
     if (history.length > 200) history.removeLast();
     try {
-      return (await _api!.send('history/$id'))['play'];
+      final result = (await _api!.send('history/$id'))['play'];
+      unawaited(_replenishDj());
+      return result;
     } catch (_) {
       return null;
     }
@@ -208,6 +285,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             method: 'PUT',
             data: {'track': id, 'outcome': outcome},
           );
+          unawaited(_replenishDj());
         } catch (_) {
           /* A missing outcome stays a weak play signal. */
         }
@@ -272,7 +350,79 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     return _saving;
   }
 
+  Future<void> sendHandoff() async {
+    final client = _api;
+    if (client == null) throw const Failure('Reconnect to your server first.');
+    if (current == null) throw const Failure('Choose a song first.');
+    _stopDj();
+    final wasFollowing = _otherDevice;
+    _otherDevice = true;
+    try {
+      await pause();
+      final song = current;
+      if (client != _api || song == null) {
+        throw const Failure('Playback changed. Try again.');
+      }
+      final traversal = order.handoffOrder;
+      final state = {
+        'queue': [for (final slot in traversal) order.songs[slot].id],
+        'index': traversal.indexOf(order.index),
+        'position': position.inMilliseconds.clamp(0, song.duration.inMilliseconds) / 1000,
+        'repeat': order.repeat.index,
+      };
+      await _saving;
+      if (client != _api) throw const Failure('Profile changed.');
+      await client.send('handoff', method: 'PUT', data: state);
+      message?.call('Playback ready on another device. Resume within 24 hours.');
+    } catch (_) {
+      if (client == _api) _otherDevice = wasFollowing;
+      rethrow;
+    }
+  }
+
+  Future<void> resumeHandoff(Json preview, Catalogue catalogue) async {
+    final client = _api;
+    if (client == null) throw const Failure('Reconnect to your server first.');
+    if (catalogue.resolve([preview['song']['id'] as int]).isEmpty) {
+      throw const Failure('Refresh your library to find this song.');
+    }
+    // Stop stale queued checkpoint requests from racing the fresh revision.
+    final wasFollowing = _otherDevice;
+    _otherDevice = true;
+    Json transfer;
+    try {
+      await _saving;
+      if (client != _api) throw const Failure('Profile changed.');
+      transfer = await client.send('handoff/claim', data: {'token': preview['token']});
+    } catch (_) {
+      if (client == _api) _otherDevice = wasFollowing;
+      rethrow;
+    }
+    if (client != _api) return;
+    _stopDj();
+    final state = transfer['playback'] as Json;
+    final queueIds = ids(state['queue']);
+    final available = catalogue.resolve(queueIds);
+    final index = state['index'] as int;
+    final before = catalogue.resolve(queueIds.take(index)).length;
+    order.setShuffle(false);
+    order.repeat = Repeat.values[state['repeat'] as int];
+    order.replace(available, before);
+    _revision = transfer['revision'] as String;
+    _saved = available.length == queueIds.length ? order.generation : -1;
+    _otherDevice = false;
+    if (current == null) {
+      await stop();
+      return;
+    }
+    final at = current!.id == queueIds[index]
+        ? seconds(state['position'] as num)
+        : Duration.zero;
+    await _load(at: at);
+  }
+
   Future<void> start(List<Song> songs, [int at = 0]) async {
+    _stopDj();
     if (songs.isEmpty) return;
     if (songs.length > 100000) {
       throw const Failure('Queue limit is 100,000 songs.');
@@ -412,6 +562,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> stop() async {
+    _stopDj();
     ++_serial;
     _timer?.cancel();
     _timer = null;
@@ -464,16 +615,19 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   void shuffle() {
+    _stopDj();
     order.setShuffle(!order.shuffled);
     notifyListeners();
   }
 
   void repeat() {
+    _stopDj();
     order.repeat = Repeat.values[(order.repeat.index + 1) % 3];
     notifyListeners();
   }
 
   void add(Song song, {bool next = false}) {
+    _stopDj();
     if (order.songs.length >= 100000) throw const Failure('Queue is full.');
     order.add(song, next: next);
     if (order.songs.length == 1) _announce();
@@ -483,6 +637,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   void move(int from, int to) {
+    _stopDj();
     order.move(from, to);
     _otherDevice = false;
     notifyListeners();
@@ -490,6 +645,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> remove(int index) async {
+    _stopDj();
     final active = index == order.index;
     order.remove(index);
     _otherDevice = false;
@@ -504,6 +660,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> clear() async {
+    _stopDj();
     _otherDevice = false;
     order.replace([]);
     mediaItem.add(null);

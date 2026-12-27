@@ -1,0 +1,87 @@
+"""Use the real player and server to verify a DJ session's adaptive continuation.
+
+Run: python -m tests.dj_browser
+"""
+import asyncio
+import os
+import tempfile
+from pathlib import Path
+
+from aiohttp.test_utils import TestServer
+from playwright.sync_api import sync_playwright
+
+from apps.server.main import create_app
+from tests.browser import fixture
+
+
+def exercise(url):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=os.getenv("CHROMIUM")
+        )
+        p = browser.new_page(viewport={"width": 1366, "height": 900})
+        p.set_default_timeout(10000)
+        errors = []
+        p.on("pageerror", lambda error: errors.append(str(error)))
+        requests = []
+        p.on("request", lambda r: requests.append(r.post_data_json) if r.url.endswith("/api/dj") else None)
+        p.goto(url)
+        p.fill("#auth input[name=name]", "Alex")
+        p.fill("#auth input[name=password]", "temporary-password")
+        p.click("#auth .primary")
+        p.wait_for_selector(".dj-section")
+        p.wait_for_function("""async () => {
+            const response = await fetch('/api/scan');
+            const {analysis} = await response.json();
+            return analysis.done === 18 && !analysis.failed
+        }""", timeout=60000, polling=500)
+        with p.expect_response(lambda r: r.url.endswith("/api/dj") and r.ok) as initial:
+            p.get_by_role("button", name="Play Yam DJ: For me").click()
+        first = initial.value.json()["tracks"]
+        assert len(first) == 6
+        p.wait_for_selector("body.playing")
+        p.wait_for_function("""async () => (await (await fetch('/api/me')).json()).history.length >= 1""")
+        for i in range(3):
+            with p.expect_response(lambda r: "/api/history/" in r.url and r.request.method == "POST" and r.ok):
+                p.click("#next")
+        # A fresh batch is requested from the server with the already queued
+        # songs excluded. The normal player continues through its own queue.
+        p.wait_for_function("""async () => {
+            const {playback} = await (await fetch('/api/me')).json();
+            return playback.queue.length > 6 && playback.index >= 3;
+        }""")
+        assert requests[-1]["seed"] == first[-1]
+        assert set(requests[-1]["exclude"]) == set(first)
+        state = p.request.get(url + "api/me").json()["playback"]
+        assert state["queue"][:6] == first
+        assert len(state["queue"]) == len(set(state["queue"]))
+
+        # Leaving DJ for ordinary browsing resets the adaptive session.
+        p.locator('#nav [data-act="songs"]').click()
+        p.locator('.row [data-act="play"]').first.click()
+        p.wait_for_function("""async () => (await (await fetch('/api/me')).json()).playback.queue.length === 18""")
+        calls = len(requests)
+        with p.expect_response(lambda r: "/api/history/" in r.url and r.request.method == "POST" and r.ok):
+            p.click("#next")
+        assert len(requests) == calls
+        p.set_viewport_size({"width": 375, "height": 812})
+        p.locator('[data-act="mixes"]:visible').first.click()
+        p.wait_for_selector(".dj-section")
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+        browser.close()
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        music = root / "music"
+        fixture(music)
+        os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(music),
+                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+        async with TestServer(create_app()) as server:
+            await asyncio.to_thread(exercise, str(server.make_url("/")))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

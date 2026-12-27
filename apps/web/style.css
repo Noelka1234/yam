@@ -1628,7 +1628,7 @@ dialog,
   gap: 20px;
   align-items: center;
 }
-.mix-section > div:last-child > * + * {
+.mix-section:not(.dj-section) > div:last-child > * + * {
   border-top: 1px solid var(--line);
 }
 .mix-row [data-act='playStation'] {

@@ -15,6 +15,11 @@ class PlayOrder {
   Repeat repeat = Repeat.off;
   bool get shuffled => _order != null;
   Song? get current => songs.isEmpty ? null : songs[index];
+  // Freeze the actual traversal (including duplicates) rather than reshuffling
+  // on the receiving device. The recipient plays this order linearly.
+  List<int> get handoffOrder =>
+      List.of(_order ?? List.generate(songs.length, (i) => i));
+
 
   void setShuffle(bool value) {
     if (!value) {

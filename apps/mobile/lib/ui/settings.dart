@@ -113,6 +113,43 @@ class _Settings extends StatelessWidget {
                   ? 'On · MP3 at 192 kbps'
                   : 'Off · Original audio',
             ),
+            const Heading('Move playback between devices'),
+            _line(
+              context,
+              Icons.devices,
+              'Send to another device',
+              () async {
+                if (library.player.current == null) {
+                  library.show('Choose a song first.');
+                  return;
+                }
+                if (await _confirm(context, 'Send playback to another device?',
+                    'Playback pauses here. Your queue and exact position replace any pending transfer for your profile and stay ready for 24 hours.',
+                    'Pause and send')) {
+                  await library.guard(library.player.sendHandoff);
+                }
+              },
+            ),
+            _line(
+              context,
+              Icons.play_circle_outline,
+              'Resume here',
+              () => library.guard(() async {
+                final preview = await library.online.get('handoff');
+                if (preview['pending'] != true) {
+                  library.show('No pending transfer. Send from your other device first.');
+                  return;
+                }
+                if (!context.mounted) return;
+                final song = preview['song'] as Json;
+                final at = clock(seconds(preview['position'] as num));
+                if (await _confirm(context, 'Resume playback here?',
+                    "${song['title']} · ${song['artist']} at $at · ${preview['count']} songs. This replaces this device's current queue. Other devices are not remotely stopped.",
+                    'Resume here')) {
+                  await library.player.resumeHandoff(preview, library.catalogue);
+                }
+              }),
+            ),
             const Heading('Library'),
             Padding(
               padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 12),

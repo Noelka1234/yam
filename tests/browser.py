@@ -457,7 +457,8 @@ def exercise(url, music):
         assert p.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
         exercise_editor(p, url, shot)
         # Simulate browsers whose native media volume property ignores writes.
-        fallback = p.context.new_page()
+        fallback_context = browser.new_context(storage_state=p.context.storage_state(), service_workers="block")
+        fallback = fallback_context.new_page()
         fallback.add_init_script("""
           Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
             get() { return 1 }, set(_) {}, configurable: true
@@ -474,7 +475,7 @@ def exercise(url, music):
         assert fallback.evaluate("document.querySelector('audio').volume") == 1
         fallback.wait_for_function("() => Math.abs(mediaVolumeGain.gain.value - .01) < .000001")
         assert fallback.locator("#volume").input_value() == "0.1"
-        fallback.close()
+        fallback_context.close()
         for f in music.rglob("*.wav"):
             f.unlink()
         p.wait_for_selector("text=Your library is empty", timeout=7000)

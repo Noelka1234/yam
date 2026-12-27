@@ -89,3 +89,11 @@ CREATE TABLE IF NOT EXISTS playback_cursors (
     current_index INTEGER NOT NULL,
     position REAL NOT NULL
 );
+
+-- User-initiated transfer; separate from the passive resume cursor so another
+-- device's ordinary listening cannot silently replace a prepared handoff.
+CREATE TABLE IF NOT EXISTS playback_handoffs (
+    user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    token TEXT NOT NULL, state TEXT NOT NULL,
+    created INTEGER NOT NULL DEFAULT (unixepoch())
+);

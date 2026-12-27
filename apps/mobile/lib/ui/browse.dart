@@ -224,6 +224,7 @@ class _HomeState extends State<_Home> {
           ),
           for (final (i, _) in tracks.indexed) _Track(tracks, i),
         ],
+        if (!library.offline && catalogue.songs.isNotEmpty) _djControls(context),
       ],
     );
   }
@@ -238,6 +239,43 @@ Widget _offline(BuildContext context) => Notice(
     child: const Text('View downloads'),
   ),
 );
+
+Widget _djControls(BuildContext context) {
+  final library = context.library;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Heading('Yam DJ'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: gutter),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('A session that learns as you listen. Choose a mood or let Yam decide.',
+                style: context.note),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (mood, title) in const [
+                  ('auto', 'For me'), ('chill', 'Chill'),
+                  ('focus', 'Focus'), ('workout', 'Workout'),
+                ])
+                  ActionChip(
+                    avatar: const Icon(Icons.play_arrow, size: 18),
+                    label: Text(title),
+                    onPressed: () => library.guard(() =>
+                        library.player.startDj(mood, library.catalogue)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
 
 class _Mixes extends StatelessWidget {
   const _Mixes();
@@ -255,6 +293,7 @@ class _Mixes extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 28),
       children: [
+        if (library.catalogue.songs.isNotEmpty) _djControls(context),
         for (final (title, mixes) in sections)
           if (mixes.isNotEmpty) ...[
             Heading(title),

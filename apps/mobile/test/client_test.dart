@@ -217,6 +217,33 @@ void main() {
       out.complete();
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(player.current?.id, picks[2].id);
+      // Two real authenticated clients, same profile, already running players.
+      final otherClient = YamClient(uri);
+      final otherOut = TestOutput();
+      final otherPlayer = YamPlayer(otherOut);
+      addTearDown(() {
+        otherPlayer.dispose();
+        otherOut.dispose();
+        otherClient.close();
+      });
+      await otherClient.signIn(name: 'Mobile', password: 'isolated-password', setup: false);
+      otherPlayer.attach(otherClient, restored, await otherClient.profile(), songs);
+      player.repeat();
+      await player.seek(const Duration(milliseconds: 12375));
+      await player.sendHandoff();
+      expect(player.playing, isFalse);
+      final transfer = await otherClient.get('handoff');
+      expect(transfer['pending'], isTrue);
+      expect(transfer['position'], 12.375);
+      await otherPlayer.resumeHandoff(transfer, songs);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(otherPlayer.playing, isTrue);
+      expect(otherPlayer.current?.id, player.current?.id);
+      expect(otherPlayer.position, const Duration(milliseconds: 12375));
+      expect(otherPlayer.order.songs.map((t) => t.id), player.order.songs.map((t) => t.id));
+      expect(otherPlayer.order.repeat, Repeat.all);
+      expect((await otherClient.get('handoff'))['pending'], isFalse);
+      await otherPlayer.detach();
       final eq = CurveSettings(true, [5, 4, 3, 2, 1, 0, 0, 0, 0, -1]);
       await api.send('me', method: 'PUT', data: {'eq': eq.toJson()});
       final converted = YamSource(

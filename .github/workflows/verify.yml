@@ -28,6 +28,10 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python -m playwright install --with-deps chromium --only-shell
           python -m pytest -q
+          node tests/dj_player.mjs
+          node tests/handoff_player.mjs
+          python -m tests.dj_browser
+          python -m tests.handoff_browser
           mkdir -p "$RUNNER_TEMP/yam-web-screenshots"
           SCREENSHOTS="$RUNNER_TEMP/yam-web-screenshots" python -m tests.browser
       - uses: actions/upload-artifact@v4

@@ -15,6 +15,9 @@ WEIGHTS = dict(audio=0.40, behavior=0.30, preference=0.20, discovery=0.10)
 HALF_LIFE_DAYS = 21
 MAX_TRACKS = 25
 MAX_ANCHORS = 12
+DJ_MOODS = ("auto", "chill", "focus", "workout")
+DJ_BATCH = 6
+DJ_EXCLUSIONS = 1000
 
 
 def hybrid_score(audio, behavior, preference, discovery):
@@ -324,6 +327,59 @@ class Recommendations:
             )
         return result
 
+    def dj(self, mood, seed=None, exclude=()):
+        """A small, fresh session queue using the latest profile history.
+
+        Keep both a taste and a local musical-flow signal: repeatedly choosing
+        the nearest neighbour alone can get stuck on one album. Exclusions
+        include the already scheduled songs, not the listener's entire history.
+        """
+        remaining = self.eligible & (self.ids != seed) & ~np.isin(self.ids, list(exclude))
+        if not remaining.any():
+            return {"mood": mood, "mode": "metadata", "tracks": []}
+        sound = self.sound
+        mood_match = np.full(len(self.ids), 0.5)
+        if mood != "auto":
+            mood_match = np.nan_to_num(dict(sound.moods())[mood.title()], nan=0.5)
+        # Match positive anchors but softly steer away from recently rejected
+        # sounds. A dislike of one track must not blacklist its entire genre.
+        rejected = np.flatnonzero(sound.valid & (self.taste.signal < -1))
+        rejected = rejected[np.argsort(self.taste.signal[rejected])[:6]]
+        aversion = np.zeros(len(self.ids))
+        for index in rejected:
+            aversion = np.maximum(aversion, np.nan_to_num(sound.similar(index)) *
+                                  min(1.0, -self.taste.signal[index] / 5))
+        taste = np.nan_to_num(self.match, nan=0.5)
+        base = (0.32 * taste + 0.24 * self.taste.behavior
+                + 0.12 * self.taste.preference + 0.24 * self.taste.novelty
+                + 0.08 * self.discovery - 0.18 * aversion)
+        if mood != "auto":
+            base = 0.48 * base + 0.52 * mood_match
+        # Start from the requested continuation seed, if it is still known.
+        previous = np.flatnonzero(self.ids == seed)
+        previous = int(previous[0]) if len(previous) else None
+        artists, albums = Counter(), Counter()
+        selected = []
+        analyzed = False
+        for _ in range(min(DJ_BATCH, int(remaining.sum()))):
+            flow = np.full(len(self.ids), 0.5)
+            if previous is not None and sound.valid[previous]:
+                flow = np.where(sound.valid, np.nan_to_num(sound.similar(previous)), 0.5)
+            # Favor a smooth sequence, but keep the listener's requested mood
+            # and taste dominant. Encourage variety across the batch.
+            penalty = np.array([0.06 * artists[a] + 0.04 * albums[b]
+                                for a, b in zip(self.artists, self.albums)])
+            score = 0.84 * base + 0.16 * flow - penalty
+            picked = int(np.argmax(np.where(remaining, score, -np.inf)))
+            selected.append(int(self.ids[picked]))
+            remaining[picked] = False
+            analyzed |= bool(sound.valid[picked])
+            artists[self.artists[picked]] += 1
+            albums[self.albums[picked]] += 1
+            previous = picked
+        return {"mood": mood, "mode": "audio" if analyzed else "metadata",
+                "tracks": selected}
+
     def radio(self, tid):
         indices = np.flatnonzero(self.ids == tid)
         if not len(indices):
@@ -369,3 +425,9 @@ def daily_mixes(data, uid, now=None):
 
 def song_radio(data, uid, tid):
     return Recommendations(data, uid, datetime.now(timezone.utc)).radio(tid)
+
+
+def dj_batch(data, uid, mood, seed=None, exclude=(), now=None):
+    return Recommendations(data, uid, now or datetime.now(timezone.utc)).dj(
+        mood, seed, exclude
+    )

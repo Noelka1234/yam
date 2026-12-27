@@ -19,7 +19,7 @@ from aiohttp import web
 
 from . import artists, audio, lyrics
 from .library import Library, connect
-from .mixes import daily_mixes, song_radio
+from .mixes import DJ_EXCLUSIONS, DJ_MOODS, daily_mixes, dj_batch, song_radio
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 DB = web.AppKey("db", sqlite3.Connection)
@@ -338,7 +338,7 @@ async def profile(request):
         dict(r)
         for r in db.execute(
             """SELECT track,played FROM history JOIN available_tracks ON track=id
-            WHERE user=? ORDER BY history.rowid DESC LIMIT 200""",
+            WHERE user=? ORDER BY history.played DESC,history.rowid DESC LIMIT 200""",
             (uid,),
         )
     ]
@@ -435,6 +435,88 @@ async def checkpoint(request):
     return reply({})
 
 
+HANDOFF_TTL = 24 * 60 * 60
+
+
+def handoff_state(db, state):
+    queue, index, pos, repeat = (state.get(k) for k in ("queue", "index", "position", "repeat"))
+    require(isinstance(queue, list) and 1 <= len(queue) <= 100000
+            and all(type(i) is int and 0 < i < 2**53 for i in queue))
+    require(type(index) is int and 0 <= index < len(queue))
+    require(type(pos) in (float, int) and math.isfinite(pos) and 0 <= pos < 1e7)
+    require(type(repeat) is int and 0 <= repeat <= 2)
+    song = db.execute(
+        "SELECT id,title,artist,duration FROM available_tracks WHERE id=?",
+        (queue[index],),
+    ).fetchone()
+    require(song, "The current song is unavailable", 404)
+    return {
+        "queue": queue, "index": index,
+        "position": min(pos, song["duration"]), "repeat": repeat,
+    }, song
+
+
+@routes.put("/api/handoff")
+async def send_handoff(request):
+    """Prepare a frozen resume point, explicitly replacing any pending transfer."""
+    db, uid = request.app[DB], request[UID]
+    with db:
+        state, _ = handoff_state(db, request[BODY])
+        db.execute(
+            "INSERT OR REPLACE INTO playback_handoffs(user,token,state) VALUES(?,?,?)",
+            (uid, secrets.token_hex(16), json.dumps(state)),
+        )
+    return reply({})
+
+
+@routes.get("/api/handoff")
+async def preview_handoff(request):
+    db, uid = request.app[DB], request[UID]
+    row = db.execute(
+        "SELECT token,state,created FROM playback_handoffs WHERE user=? AND created>unixepoch()-?",
+        (uid, HANDOFF_TTL),
+    ).fetchone()
+    if not row:
+        with db:
+            db.execute(
+                "DELETE FROM playback_handoffs WHERE user=? AND created<=unixepoch()-?",
+                (uid, HANDOFF_TTL),
+            )
+        return reply({"pending": False})
+    state, song = handoff_state(db, json.loads(row["state"]))
+    return reply({
+        "pending": True, "token": row["token"], "created": row["created"],
+        "song": {"id": song["id"], "title": song["title"], "artist": song["artist"]},
+        "position": state["position"], "count": len(state["queue"]),
+    })
+
+
+@routes.post("/api/handoff/claim")
+async def claim_handoff(request):
+    """Consume only the transfer previewed by this profile, and fence old cursors."""
+    db, uid = request.app[DB], request[UID]
+    token = request[BODY].get("token")
+    require(isinstance(token, str) and re.fullmatch(r"[a-f0-9]{32}", token))
+    with db:
+        row = db.execute(
+            "SELECT state FROM playback_handoffs WHERE user=? AND token=? AND created>unixepoch()-?",
+            (uid, token, HANDOFF_TTL),
+        ).fetchone()
+        require(row, "Transfer expired or changed. Check again.", 409)
+        state, _ = handoff_state(db, json.loads(row["state"]))
+        revision = secrets.token_hex(16)
+        # Keep legacy playback responses compatible; the explicit claim includes
+        # repeat mode, while the ordinary resume cursor uses its original fields.
+        playback = {k: state[k] for k in ("queue", "index", "position")}
+        db.execute("UPDATE users SET playback=? WHERE id=?", (json.dumps(playback), uid))
+        db.execute(
+            "INSERT OR REPLACE INTO playback_cursors VALUES(?,?,?,?,?)",
+            (uid, revision, len(state["queue"]), state["index"], state["position"]),
+        )
+        db.execute("DELETE FROM playback_handoffs WHERE user=? AND token=?", (uid, token))
+    return reply({"playback": state, "revision": revision})
+
+
 def item_id(request, key="id"):
     return int(request.match_info[key])
 
@@ -489,6 +571,19 @@ async def mixes(request):
     return reply(
         await asyncio.to_thread(daily_mixes, request.app[LIB].data, request[UID])
     )
+
+
+@routes.post("/api/dj")
+async def dj(request):
+    body = request[BODY]
+    mood, seed, exclude = body.get("mood", "auto"), body.get("seed"), body.get("exclude", [])
+    require(isinstance(mood, str) and mood in DJ_MOODS, "Choose a DJ mood")
+    require(seed is None or (type(seed) is int and 0 < seed < 2**63))
+    require(isinstance(exclude, list) and len(exclude) <= DJ_EXCLUSIONS and
+            all(type(tid) is int and 0 < tid < 2**63 for tid in exclude))
+    return reply(await asyncio.to_thread(
+        dj_batch, request.app[LIB].data, request[UID], mood, seed, exclude
+    ))
 
 
 @routes.get("/api/radio/{id}")

@@ -247,6 +247,11 @@ void main() {
     final f = await _start(tester, const Size(390, 844), artwork: true);
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
+    expect(find.textContaining('MADE FOR YOU'), findsNothing);
+    expect(
+      find.ancestor(of: find.text('Play mix'), matching: find.byType(GlassPanel)),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Play mix'));
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsWidgets);
@@ -260,6 +265,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsWidgets);
     expect(find.text('NOW PLAYING'), findsOneWidget);
+    final transport = tester.getRect(find.byKey(const ValueKey('now-playing-transport')));
+    expect(transport.bottom, inInclusiveRange(810.0, 844.0));
     await _awaitArtwork(tester);
     await _shot(tester, 'glass-playing');
     unawaited(f.player.stop());

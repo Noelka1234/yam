@@ -81,7 +81,7 @@ class _Settings extends StatelessWidget {
                             onPressed: () => library.preview(null),
                             child: const Text('Cancel'),
                           ),
-                          FilledButton(
+                          GlassAction(
                             onPressed: () =>
                                 library.guard(() => library.setTheme(theme)),
                             child: const Text('Save appearance'),

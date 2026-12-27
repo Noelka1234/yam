@@ -53,7 +53,6 @@ class _HomeState extends State<_Home> {
         ? catalogue.songs.values.take(6).toList()
         : recent;
     final albums = catalogue.albums.values.take(14).toList();
-    final date = DateTime.now().toUtc();
     final wide = MediaQuery.sizeOf(context).width > 620;
     final actions = mix == null
         ? null
@@ -61,7 +60,7 @@ class _HomeState extends State<_Home> {
             spacing: 14,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
+              GlassAction.icon(
                 onPressed: () =>
                     library.guard(() => library.player.start(picks)),
                 icon: const Icon(Icons.play_arrow, size: 20),
@@ -86,15 +85,10 @@ class _HomeState extends State<_Home> {
           _offline(context)
         else if (mix != null && picks.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(gutter, 30, gutter, 0),
+            padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'MADE FOR YOU  /  ${MaterialLocalizations.of(context).formatShortMonthDay(date).toUpperCase()}',
-                  style: context.label,
-                ),
-                const SizedBox(height: 12),
                 LayoutBuilder(
                   builder: (context, bounds) {
                     final size = math.min(

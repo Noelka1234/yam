@@ -79,6 +79,15 @@ def exercise(url):
         assert profile()["theme"] == "glass"
         p.goto(url)
         p.wait_for_selector("body[data-glass=dark]")
+        p.wait_for_selector('.hero-text h1')
+        assert 'MADE FOR YOU' not in p.locator('.hero-text').inner_text()
+        p.wait_for_selector('.hero-text .primary')
+        assert p.evaluate("""() => {
+            if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+            const button = getComputedStyle(document.querySelector('.hero-text .primary'))
+            const alpha = parseFloat(button.backgroundColor.split(',').pop())
+            return alpha > 0 && alpha < .25 && button.backgroundImage !== 'none'
+        }""")
         settings()
         assert p.locator('.theme').first.get_attribute('data-theme') == 'glass'
         p.click('[data-theme=paper].theme')

@@ -94,10 +94,12 @@ class _PlayButton extends StatelessWidget {
       button = DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: context.colors.surface.withValues(alpha: glassEffects ? .22 : 1),
+          color: glassEffects
+              ? Colors.black.withValues(alpha: dark ? .26 : .13)
+              : context.colors.surface,
           border: Border.all(color: glassEffects ? Colors.white.withValues(alpha: dark ? .64 : .92) : context.colors.outlineVariant),
           gradient: glassEffects ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withValues(alpha: dark ? .38 : .68), Colors.transparent, Colors.white.withValues(alpha: dark ? .09 : .23)]) : null,
-          boxShadow: glassEffects ? [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 8, offset: const Offset(0, 3))] : null,
+          boxShadow: glassEffects ? [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0, 4))] : null,
         ), child: button,
       );
     }
@@ -380,6 +382,7 @@ class _NowPlaying extends StatelessWidget {
                   );
                   final transport = context.glassEnabled
                       ? GlassPanel(
+                          key: const ValueKey('now-playing-transport'),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
@@ -404,8 +407,12 @@ class _NowPlaying extends StatelessWidget {
                               ],
                             )
                           : ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
+                              constraints: BoxConstraints(
+                                maxWidth: 520,
+                                minHeight: math.max(0.0, bounds.maxHeight - 24),
+                              ),
                               child: Column(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   artwork,
                                   const SizedBox(height: 26),

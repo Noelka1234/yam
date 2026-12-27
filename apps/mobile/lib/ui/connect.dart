@@ -221,8 +221,7 @@ class _ConnectPageState extends State<ConnectPage> {
                     ),
                   ),
                 const SizedBox(height: 24),
-                GlassPanel(radius: 32, child: FilledButton.icon(
-                  style: context.glassEnabled ? FilledButton.styleFrom(backgroundColor: Colors.transparent, disabledBackgroundColor: Colors.transparent, foregroundColor: context.colors.onSurface, disabledForegroundColor: context.muted) : null,
+                GlassAction.icon(
                   onPressed: _busy ? null : _submit,
                   label: Text(
                     _busy
@@ -239,7 +238,7 @@ class _ConnectPageState extends State<ConnectPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.arrow_forward, size: 19),
-                )),
+                ),
                 if (library.error != null && !auth)
                   TextButton(
                     onPressed: _busy ? null : library.initialize,

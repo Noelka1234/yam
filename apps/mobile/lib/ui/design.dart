@@ -469,9 +469,10 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false});
   final Widget child;
   final double radius;
+  final bool control;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -482,9 +483,11 @@ class GlassPanel extends StatelessWidget {
     final rim = Colors.white.withValues(alpha: dark ? .48 : .88);
     final corner = BorderRadius.circular(radius);
     final panel = ColoredBox(
-      color: context.colors.surface.withValues(
-        alpha: effects ? (dark ? .18 : .20) : 1,
-      ),
+      color: control && effects
+          ? Colors.black.withValues(alpha: dark ? .24 : .10)
+          : context.colors.surface.withValues(
+              alpha: effects ? (dark ? .18 : .20) : 1,
+            ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: effects
@@ -515,6 +518,58 @@ class GlassPanel extends StatelessWidget {
               child: panel,
             )
           : panel,
+    );
+  }
+}
+
+/// Shared primary action: an actual translucent, softly raised glass surface.
+class GlassAction extends StatelessWidget {
+  const GlassAction({
+    super.key,
+    required this.onPressed,
+    required this.child,
+  }) : icon = null;
+  const GlassAction.icon({
+    super.key,
+    required this.onPressed,
+    required Widget label,
+    required Widget this.icon,
+  }) : child = label;
+
+  final VoidCallback? onPressed;
+  final Widget child;
+  final Widget? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = context.glassEnabled;
+    final effects = context.glassEffects;
+    final style = glass
+        ? FilledButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            foregroundColor: context.colors.onSurface,
+            disabledForegroundColor: context.muted,
+          )
+        : null;
+    final button = icon == null
+        ? FilledButton(onPressed: onPressed, style: style, child: child)
+        : FilledButton.icon(
+            onPressed: onPressed, style: style, icon: icon!, label: child,
+          );
+    if (!glass) return button;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: effects
+            ? [BoxShadow(
+                color: Colors.black.withValues(alpha: .18),
+                blurRadius: 9,
+                offset: const Offset(0, 3),
+              )]
+            : null,
+      ),
+      child: GlassPanel(radius: 28, control: true, child: button),
     );
   }
 }

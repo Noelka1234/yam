@@ -179,7 +179,7 @@ class _Collection extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 9,
                     children: [
-                      FilledButton.icon(
+                      GlassAction.icon(
                         onPressed: () =>
                             library.guard(() => library.player.start(songs)),
                         icon: const Icon(Icons.play_arrow),
@@ -521,7 +521,7 @@ class _Downloads extends StatelessWidget {
               if (songs.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 16),
-                  child: FilledButton.icon(
+                  child: GlassAction.icon(
                     onPressed: () =>
                         library.guard(() => library.player.start(songs)),
                     icon: const Icon(Icons.play_arrow),

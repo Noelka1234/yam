@@ -677,14 +677,9 @@ function render() {
     if (!mixes[activeMix]) activeMix = 0
     const mix = mixes[activeMix]
     const picks = mix ? fromIds(mix.tracks) : []
-    const date = new Date(daily.day + 'T00:00:00Z').toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    })
     html = `<section class="banner">
       <div class="hero-text">
-        <small>${full ? 'MADE FOR YOU / ' + esc(date) : 'YAM / LIBRARY'}</small>
+        ${full ? '' : '<small>YAM / LIBRARY</small>'}
         <h1>${full && mix ? esc(mix.title) : 'Welcome, ' + esc(me.name)}</h1>
         <p>${full ? (mix ? esc(mixArtists(mix)) : 'Play or like a song to refresh your mixes.') : 'Add songs to your music folder to get started.'}</p>
         <div class="actions">${picks.length ? `<button class="primary" data-act="playMix">${icon('play', 16)} Play mix</button>${learn('daily', 'Track list')}` : full ? learn('songs', 'Browse songs') : me.admin ? '<button class="primary" data-act="scan">' + icon('scan') + ' Scan library</button>' : ''}</div>

@@ -1,4 +1,4 @@
-name: Build Yam beta container
+name: Build Yam beta container (publishing paused)
 on:
   push:
     branches: [main]
@@ -22,8 +22,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  retire-public-package:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.head_commit.message == 'Stop public Yam container publishing and retire public package'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Retire explicitly approved public Yam package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          endpoint=/users/Noelka1234/packages/container/yam
+          gh api "$endpoint" | jq -e '(.owner.login | ascii_downcase) == "noelka1234" and .name == "yam" and .package_type == "container" and .visibility == "public" and .version_count == 1'
+          gh api --method DELETE "$endpoint"
+          echo "Public package deletion accepted by GitHub."
   package:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.head_commit.message != 'Stop public Yam container publishing and retire public package'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -84,16 +101,6 @@ jobs:
           path: ${{ runner.temp }}/yam-container-notices
           if-no-files-found: error
           retention-days: 90
-      - name: Publish owner beta to GHCR
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:beta"
-          docker push "$IMAGE:beta"
-          docker buildx imagetools inspect "$IMAGE:beta"
-          docker logout ghcr.io
       - name: Clean test container
         if: always()
         run: |

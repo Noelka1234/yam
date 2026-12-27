@@ -66,9 +66,11 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
     inputDecorationTheme: InputDecorationTheme(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       labelStyle: TextStyle(color: scheme.onSurfaceVariant),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
+      filled: glass,
+      fillColor: glass ? background.withValues(alpha: .35) : null,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(glass ? 18 : 4)),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(glass ? 18 : 4),
         borderSide: BorderSide(color: line),
       ),
     ),
@@ -119,7 +121,7 @@ extension YamContext on BuildContext {
   Library get library => Store.of(this);
   Color get muted => colors.onSurfaceVariant;
   bool get glassEnabled =>
-      glassModes.containsKey(library.previewTheme ?? library.profile?.theme);
+      glassModes.containsKey(library.previewTheme ?? library.profile?.theme ?? 'glass');
   bool get glassEffects =>
       glassEnabled &&
       !MediaQuery.highContrastOf(this) &&
@@ -440,7 +442,6 @@ class GlassBackdrop extends StatelessWidget {
                   builder: (context, _) {
                     final songs = context.library.catalogue.songs.values;
                     final song = player.current ?? (songs.isEmpty ? null : songs.first);
-                    if (song == null) return const SizedBox.shrink();
                     return Opacity(
                       opacity: dark ? .29 : .30,
                       child: ImageFiltered(
@@ -450,7 +451,7 @@ class GlassBackdrop extends StatelessWidget {
                         ),
                         child: FittedBox(
                           fit: BoxFit.cover,
-                          child: Cover(song, size: 160),
+                          child: song == null ? const Sleeve(0, size: 160) : Cover(song, size: 160),
                         ),
                       ),
                     );

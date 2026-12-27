@@ -68,7 +68,7 @@ class _ConnectPageState extends State<ConnectPage> {
     final auth = library.status != null,
         setup = library.status?['setup'] == true;
     return Scaffold(
-      body: SafeArea(
+      body: GlassBackdrop(child: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -79,7 +79,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 const Mark(size: 36),
                 const SizedBox(height: 30),
                 if (!auth) ...[
-                  const AspectRatio(aspectRatio: 2.4, child: Sleeve(0)),
+                  ClipRRect(borderRadius: BorderRadius.circular(20), child: const AspectRatio(aspectRatio: 2.4, child: Sleeve(0))),
                   const SizedBox(height: 40),
                 ] else ...[
                   Align(
@@ -221,7 +221,8 @@ class _ConnectPageState extends State<ConnectPage> {
                     ),
                   ),
                 const SizedBox(height: 24),
-                FilledButton.icon(
+                GlassPanel(radius: 32, child: FilledButton.icon(
+                  style: context.glassEnabled ? FilledButton.styleFrom(backgroundColor: Colors.transparent, disabledBackgroundColor: Colors.transparent, foregroundColor: context.colors.onSurface, disabledForegroundColor: context.muted) : null,
                   onPressed: _busy ? null : _submit,
                   label: Text(
                     _busy
@@ -238,7 +239,7 @@ class _ConnectPageState extends State<ConnectPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.arrow_forward, size: 19),
-                ),
+                )),
                 if (library.error != null && !auth)
                   TextButton(
                     onPressed: _busy ? null : library.initialize,
@@ -248,7 +249,7 @@ class _ConnectPageState extends State<ConnectPage> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

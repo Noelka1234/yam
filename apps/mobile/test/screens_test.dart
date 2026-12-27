@@ -272,6 +272,7 @@ void main() {
     await _start(tester, const Size(360, 740), connected: false);
     await _shot(tester, 'connect');
     expect(find.text('Server address'), findsOneWidget);
+    expect(find.ancestor(of: find.text('Continue'), matching: find.byType(GlassPanel)), findsOneWidget);
     expect(find.text('Password'), findsNothing);
     await tester.enterText(find.byType(TextField), 'file:///music');
     await tester.tap(find.text('Continue'));

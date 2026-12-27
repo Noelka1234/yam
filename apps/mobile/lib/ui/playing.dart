@@ -79,6 +79,7 @@ class _PlayButton extends StatelessWidget {
               backgroundColor: glassEffects ? Colors.transparent : context.colors.surface,
               foregroundColor: context.colors.onSurface,
               fixedSize: Size.square(large ? 68 : 44),
+              side: BorderSide.none,
             )
           : large ? IconButton.styleFrom(
               backgroundColor: context.colors.onSurface,

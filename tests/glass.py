@@ -88,8 +88,24 @@ def exercise(url):
             const alpha = parseFloat(button.backgroundColor.split(',').pop())
             return alpha > 0 && alpha < .25 && button.backgroundImage !== 'none'
         }""")
+        assert p.evaluate("""() => {
+            if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+            return ['#nav > button.active', '#nav > button:not(.active)'].every(selector => {
+                const style = getComputedStyle(document.querySelector(selector))
+                const alpha = parseFloat(style.backgroundColor.split(',').pop())
+                return alpha > 0 && alpha < .25 && style.backdropFilter.includes('blur(')
+            })
+        }""")
         settings()
         assert p.locator('.theme').first.get_attribute('data-theme') == 'glass'
+        assert p.evaluate("""() => {
+            if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+            return [...document.querySelectorAll('.theme, [data-act="resetTheme"]')].every(button => {
+                const style = getComputedStyle(button)
+                const alpha = parseFloat(style.backgroundColor.split(',').pop())
+                return alpha > 0 && alpha < .25 && style.backdropFilter.includes('blur(')
+            })
+        }""")
         p.click('[data-theme=paper].theme')
         p.wait_for_selector("body[data-theme=paper]")
         assert profile()["theme"] == "paper"

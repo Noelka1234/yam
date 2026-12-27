@@ -248,6 +248,9 @@ void main() {
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
     expect(find.textContaining('MADE FOR YOU'), findsNothing);
+    expect(find.byType(GlassNavSurface), findsNWidgets(4));
+    final nav = tester.widgetList<GlassNavSurface>(find.byType(GlassNavSurface));
+    expect(nav.where((item) => item.selected), hasLength(1));
     expect(
       find.ancestor(of: find.text('Play mix'), matching: find.byType(GlassPanel)),
       findsOneWidget,

@@ -82,6 +82,8 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
             theme: yamTheme(
               library.previewTheme ?? library.profile?.theme ?? 'glass',
               system: MediaQuery.platformBrightnessOf(context),
+              solidGlass: MediaQuery.highContrastOf(context) ||
+                  MediaQuery.disableAnimationsOf(context),
             ),
             debugShowCheckedModeBanner: false,
             home: library.connected

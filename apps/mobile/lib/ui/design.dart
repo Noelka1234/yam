@@ -20,7 +20,7 @@ const glassModes = {
   'glass-light': 'Light',
   'glass-dark': 'Dark',
 };
-ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
+ThemeData yamTheme(String name, {Brightness system = Brightness.light, bool solidGlass = false}) {
   final glass = glassModes.containsKey(name);
   final dark = glass
       ? name == 'glass-dark' || name == 'glass' && system == Brightness.dark
@@ -53,6 +53,15 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
         : const Color(0xff656058),
     outlineVariant: line,
   );
+  // Small controls use the same tint and rim as the larger glass surface.
+  // They do not each need a separate blur pass, particularly on older phones.
+  final controlTint = solidGlass
+      ? background
+      : Colors.black.withValues(alpha: dark ? .24 : .10);
+  final controlRim = solidGlass
+      ? line
+      : Colors.white.withValues(alpha: dark ? .48 : .88);
+  final controlSide = glass ? BorderSide(color: controlRim) : null;
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
@@ -76,6 +85,9 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: glass ? controlTint : null,
+        foregroundColor: glass ? text : null,
+        side: controlSide,
         padding: const EdgeInsets.symmetric(horizontal: 17),
         minimumSize: const Size(0, 46),
         shape: RoundedRectangleBorder(
@@ -91,10 +103,29 @@ ThemeData yamTheme(String name, {Brightness system = Brightness.light}) {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: text,
+        backgroundColor: glass ? controlTint : null,
+        side: controlSide,
+        shape: glass ? const StadiumBorder() : null,
         minimumSize: const Size(44, 46),
         padding: const EdgeInsets.symmetric(horizontal: 10),
       ),
     ),
+    iconButtonTheme: IconButtonThemeData(
+      style: glass ? IconButton.styleFrom(
+        backgroundColor: controlTint,
+        foregroundColor: text,
+        side: controlSide,
+        shape: const CircleBorder(),
+      ) : null,
+    ),
+    chipTheme: glass ? ChipThemeData(
+      backgroundColor: controlTint,
+      selectedColor: controlTint,
+      side: BorderSide(color: controlRim),
+      shape: const StadiumBorder(),
+      checkmarkColor: accent,
+      labelStyle: TextStyle(color: text),
+    ) : const ChipThemeData(),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: background,
       shape: const RoundedRectangleBorder(
@@ -550,6 +581,7 @@ class GlassAction extends StatelessWidget {
             disabledBackgroundColor: Colors.transparent,
             foregroundColor: context.colors.onSurface,
             disabledForegroundColor: context.muted,
+            side: BorderSide.none,
           )
         : null;
     final button = icon == null
@@ -570,6 +602,47 @@ class GlassAction extends StatelessWidget {
             : null,
       ),
       child: GlassPanel(radius: 28, control: true, child: button),
+    );
+  }
+}
+
+/// Glass tint over the already composited navigation panel, without extra blur.
+class GlassNavSurface extends StatelessWidget {
+  const GlassNavSurface({super.key, required this.selected, required this.child});
+  final bool selected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.glassEnabled) return child;
+    final effects = context.glassEffects;
+    final dark = context.colors.brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: effects
+              ? Colors.black.withValues(alpha: dark ? .24 : .10)
+              : context.colors.surface,
+          border: Border.all(
+            color: selected ? context.colors.primary
+                : effects ? Colors.white.withValues(alpha: dark ? .42 : .82)
+                : context.colors.outlineVariant,
+          ),
+          gradient: effects ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Colors.white.withValues(alpha: dark ? .17 : .32), Colors.transparent],
+          ) : null,
+          boxShadow: effects ? [BoxShadow(
+            color: Colors.black.withValues(alpha: .13),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          )] : null,
+        ),
+        child: child,
+      ),
     );
   }
 }

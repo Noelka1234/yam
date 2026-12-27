@@ -122,7 +122,11 @@ class DeviceFiles {
     }
     return _jobs.putIfAbsent(
       art,
-      () => _cover(api, art).whenComplete(() => _jobs.remove(art)),
+      () => _cover(api, art).whenComplete(() {
+        // Removing the entry returns this same Future. Do not return it from
+        // whenComplete, or the cover request waits on its own completion.
+        _jobs.remove(art);
+      }),
     );
   }
 

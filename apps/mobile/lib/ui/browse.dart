@@ -192,6 +192,10 @@ class _HomeState extends State<_Home> {
               label: const Text('Refresh library'),
             ),
           ),
+        if (!library.offline)
+          _line(context, Icons.insights, 'Yam Replay',
+              () => context.open(const _Replay()),
+              subtitle: 'Your last 7 or 30 listening days'),
         if (albums.isNotEmpty) ...[
           Heading(
             library.offline ? 'Downloaded albums' : 'Recently added',
@@ -242,38 +246,58 @@ Widget _offline(BuildContext context) => Notice(
 
 Widget _djControls(BuildContext context) {
   final library = context.library;
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Heading('Yam DJ'),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: gutter),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('A session that learns as you listen. Choose a mood or let Yam decide.',
-                style: context.note),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (mood, title) in const [
-                  ('auto', 'For me'), ('chill', 'Chill'),
-                  ('focus', 'Focus'), ('workout', 'Workout'),
-                ])
-                  ActionChip(
-                    avatar: const Icon(Icons.play_arrow, size: 18),
-                    label: Text(title),
-                    onPressed: () => library.guard(() =>
-                        library.player.startDj(mood, library.catalogue)),
-                  ),
-              ],
-            ),
-          ],
+  return ListenableBuilder(
+    listenable: library.player,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Heading('Yam DJ'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: gutter),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('A session that learns as you listen. Choose a mood or let Yam decide.',
+                  style: context.note),
+              const SizedBox(height: 12),
+              Text('Listening style for the next session', style: context.note),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (style, title) in const [
+                    ('familiar', 'More familiar'), ('balanced', 'Balanced'),
+                    ('discover', 'Discover more'),
+                  ])
+                    ChoiceChip(
+                      label: Text(title),
+                      selected: library.player.djDiscovery == style,
+                      onSelected: (_) => library.player.selectDjDiscovery(style),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (mood, title) in const [
+                    ('auto', 'For me'), ('chill', 'Chill'),
+                    ('focus', 'Focus'), ('workout', 'Workout'),
+                  ])
+                    ActionChip(
+                      avatar: const Icon(Icons.play_arrow, size: 18),
+                      label: Text(title),
+                      onPressed: () => library.guard(() =>
+                          library.player.startDj(mood, library.catalogue,
+                              discovery: library.player.djDiscovery)),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 

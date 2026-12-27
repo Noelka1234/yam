@@ -13,11 +13,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and start the single-container stack
+      - name: Verify the one-command single-container setup
         run: |
           mkdir music
-          BIND_ADDRESS=127.0.0.1 docker compose up --build --wait --wait-timeout 90
+          ./yam.sh setup --music "$PWD/music"
+          test "$(stat -c %a .env)" = 600
+          before="$(sha256sum .env)"
+          ./yam.sh setup
+          test "$before" = "$(sha256sum .env)"
           curl -fsS http://127.0.0.1:8080/api/status | grep '"setup": true'
+          curl -fsS http://127.0.0.1:8080/api/status | grep '"keyRequired": true'
           curl -fsS http://127.0.0.1:8080/ | grep 'Yam'
           docker compose exec -T music ffmpeg -version
           docker compose down
@@ -30,8 +35,12 @@ jobs:
           python -m pytest -q
           node tests/dj_player.mjs
           node tests/handoff_player.mjs
+          node tests/replay_view.mjs
+          node --test website/demo/demo.test.cjs
           python -m tests.dj_browser
+          python -m tests.setup_browser
           python -m tests.handoff_browser
+          python -m tests.replay_browser
           mkdir -p "$RUNNER_TEMP/yam-web-screenshots"
           SCREENSHOTS="$RUNNER_TEMP/yam-web-screenshots" python -m tests.browser
       - uses: actions/upload-artifact@v4

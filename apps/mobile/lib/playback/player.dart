@@ -12,8 +12,9 @@ import 'output.dart';
 import 'queue.dart';
 
 class _DjSession {
-  _DjSession(this.mood, this.catalogue, this.client);
-  final String mood;
+  _DjSession(this.mood, this.discovery, this.catalogue, this.client);
+  final String mood, discovery;
+  final reasons = <int, List<String>>{};
   final Catalogue catalogue;
   final YamClient client;
   bool pending = false, exhausted = false;
@@ -50,17 +51,40 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void Function(String message)? message;
   _DjSession? _dj;
   int _djRequest = 0;
+  String djDiscovery = 'balanced';
+
+  void selectDjDiscovery(String value) {
+    if (!const ['familiar', 'balanced', 'discover'].contains(value)) return;
+    djDiscovery = value;
+    notifyListeners();
+  }
+
+  List<String> djReason(int song) =>
+      List.unmodifiable(_dj?.reasons[song] ?? const <String>[]);
+
+  void _rememberDjReasons(_DjSession session, Json result, Iterable<Song> songs) {
+    final reasons = result['reasons'];
+    if (reasons is! Map) return;
+    for (final song in songs) {
+      final values = reasons[song.id.toString()];
+      if (values is List) session.reasons[song.id] = values.whereType<String>().toList();
+    }
+  }
 
   void _stopDj() {
     _dj = null;
     _djRequest++;
   }
 
-  Future<void> startDj(String mood, Catalogue catalogue) async {
+  Future<void> startDj(
+    String mood,
+    Catalogue catalogue, {
+    String discovery = 'balanced',
+  }) async {
     final client = _api;
     if (client == null) throw const Failure('Reconnect to your server first.');
     final request = ++_djRequest;
-    final result = await client.send('dj', data: {'mood': mood});
+    final result = await client.send('dj', data: {'mood': mood, 'discovery': discovery});
     if (request != _djRequest || _api != client) return;
     final picks = catalogue.resolve(ids(result['tracks']));
     if (picks.isEmpty) throw const Failure('No eligible songs for Yam DJ yet.');
@@ -70,7 +94,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     order.repeat = Repeat.off;
     order.replace(picks);
     _otherDevice = false;
-    _dj = _DjSession(mood, catalogue, client);
+    final session = _DjSession(mood, discovery, catalogue, client);
+    _rememberDjReasons(session, result, picks);
+    _dj = session;
     await _load();
   }
 
@@ -89,6 +115,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     try {
       final result = await session.client.send('dj', data: {
         'mood': session.mood,
+        'discovery': session.discovery,
         'seed': order.songs.last.id,
         'exclude': order.songs.map((s) => s.id).toList(),
       });
@@ -100,6 +127,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         session.exhausted = true;
         return;
       }
+      _rememberDjReasons(session, result, picks);
       for (final song in picks) {
         order.add(song);
       }
@@ -161,6 +189,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   Future<void> detach() async {
     _stopDj();
+    djDiscovery = 'balanced';
     ++_serial;
     _timer?.cancel();
     _timer = null;

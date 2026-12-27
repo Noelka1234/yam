@@ -1,0 +1,52 @@
+/* Replay uses the existing theme tokens rather than another theme or card stack. */
+.replay { max-width: 1150px; margin-inline: auto; line-height: 1.5; }
+.replay-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; position: static; }
+.replay-header h1 { margin: 0; font-size: clamp(42px, 7vw, 88px); letter-spacing: -.055em; line-height: 1.05; }
+.replay-header p { margin: 10px 0 0; color: var(--dim); }
+.replay-header .replay-kicker { font-size: 11px; font-weight: 650; letter-spacing: .16em; color: var(--accent); margin: 0 0 8px; }
+.replay-period { display: flex; gap: 6px; flex-wrap: wrap; }
+.replay-period [aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.replay article { margin: 14px 0; padding: clamp(16px, 2.4vw, 28px); }
+.replay article h2 { margin: 0 0 6px; }
+.replay article p, .replay small { margin: 4px 0 12px; color: var(--dim); }
+.replay-overview { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--side)) !important; }
+.replay-date, .replay-section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.replay-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; padding: 18px 0 22px; }
+.replay-metrics > div { min-width: 0; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; }
+.replay-metrics b { font-size: clamp(28px, 5vw, 54px); line-height: 1.15; font-weight: 550; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.replay-metrics span { color: var(--dim); font-size: 13px; }
+.replay-comparison strong { color: var(--text); }
+.replay-days { display: grid; grid-template-columns: repeat(var(--day-count), minmax(0,1fr)); gap: clamp(2px, .7vw, 10px); margin-top: 20px; }
+.replay-day { min-width: 0; position: relative; }
+.replay-column { display: flex; align-items: flex-end; height: 128px; border-bottom: 1px solid var(--line); }
+.replay-column i { width: 100%; height: var(--bar-height); max-width: 44px; margin-inline: auto; background: var(--accent); border-radius: 4px 4px 0 0; }
+.replay-day > span { display: inline-block; font-size: 10px; white-space: nowrap; color: var(--dim); margin-top: 7px; }
+.replay-day:last-child > span { position: absolute; right: 0; }
+.replay-rankings { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 14px; }
+.replay-list, .replay-artist-list, .replay-genre-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.replay-song, .replay-artist-list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 0; }
+.replay-song .cover { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 4px; object-fit: cover; }
+.replay-rank { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 16px; }
+.replay-song-name { min-width: 0; flex: 1; }
+.replay-song-name strong, .replay-song-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
+.replay-song-detail, .replay-artist-list li > span:last-child { white-space: nowrap; color: var(--dim); font-size: 12px; }
+.replay-play { display: grid; place-items: center; padding: 8px; min-width: 38px; min-height: 38px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); }
+.replay-artist-list li strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.replay-genre-list li { margin: 14px 0; }
+.replay-genre-info { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.replay-genre-info span { font-size: 12px; color: var(--dim); }
+.replay-genre-bars { display: grid; gap: 4px; margin-top: 6px; }
+.replay-genre-bars i { display: block; width: var(--bar-width); height: 7px; border-radius: 8px; background: var(--accent); }
+.replay-genre-bars .previous { background: color-mix(in srgb, var(--dim) 55%, transparent); }
+.replay-legend { display: flex; gap: 16px; color: var(--dim); font-size: 12px; }
+.replay-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--accent); }
+.replay-legend span:last-child::before { background: color-mix(in srgb, var(--dim) 55%, transparent); }
+.replay-footnote { color: var(--dim); font-size: 12px; margin: 26px 0 8px; max-width: 740px; }
+@media (max-width: 900px) { .replay-rankings { grid-template-columns: minmax(0,1fr); gap: 0; } }
+@media (max-width: 580px) {
+  .replay-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .replay-song { gap: 6px; flex-wrap: wrap; }
+  .replay-song-detail { font-size: 11px; }
+  .replay-day > span { font-size: 9px; }
+  .replay-days[style*="30"] .replay-day:nth-child(even):not(:last-child) > span { display: none; }
+}

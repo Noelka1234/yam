@@ -260,6 +260,7 @@ class _NowPlaying extends StatelessWidget {
         final order = player.order;
         final liked = library.user.likes.contains(song.id);
         final repeat = order.repeat;
+        final reasons = player.djReason(song.id);
         return ColoredBox(
           color: context.colors.surface,
           child: GlassBackdrop(
@@ -275,6 +276,26 @@ class _NowPlaying extends StatelessWidget {
                 ),
                 title: Text('NOW PLAYING', style: context.label),
                 actions: [
+                  if (reasons.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Why this song?',
+                      icon: const Icon(Icons.info_outline),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Why this song?'),
+                          content: SingleChildScrollView(
+                            child: Text(reasons.join('\n\n')),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   IconButton(
                     tooltip: 'Song options',
                     onPressed: () => _options(context, song),

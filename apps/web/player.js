@@ -53,14 +53,20 @@ export function createPlayer({
     session.pending = true
     try {
       const result = await api('dj', 'POST', {
-        mood: session.mood, seed: queue.at(-1), exclude: queue.slice(),
+        mood: session.mood, discovery: session.discovery,
+        seed: queue.at(-1), exclude: queue.slice(),
       })
       // A user could have replaced the queue or another device could have
       // taken over while the recommendation request was in flight.
       if (dj !== session || following) return
       const available = result.tracks.filter((id) => tracks.has(id) && !queue.includes(id))
       if (!available.length) { session.exhausted = true; return }
-      queue.push(...available.slice(0, 1000 - queue.length))
+      const appended = available.slice(0, 1000 - queue.length)
+      for (const id of appended) {
+        const reasons = result.reasons?.[id]
+        if (Array.isArray(reasons)) session.reasons[id] = reasons.filter(r => typeof r === 'string')
+      }
+      queue.push(...appended)
       queueChanged(true)
       replan()
       changed()
@@ -73,9 +79,9 @@ export function createPlayer({
       }
     } finally { session.pending = false }
   }
-  async function startDj(mood) {
+  async function startDj(mood, discovery = 'balanced') {
     const request = ++djRequest
-    const result = await api('dj', 'POST', { mood })
+    const result = await api('dj', 'POST', { mood, discovery })
     if (request !== djRequest) return
     const picks = result.tracks.filter((id) => tracks.has(id))
     if (!picks.length) return notify('No eligible songs for Yam DJ yet.')
@@ -90,7 +96,11 @@ export function createPlayer({
     queue = picks
     index = 0
     queueChanged()
-    dj = { mood, pending: false, exhausted: false }
+    dj = { mood, discovery, pending: false, exhausted: false, reasons: {} }
+    for (const id of picks) {
+      const reasons = result.reasons?.[id]
+      if (Array.isArray(reasons)) dj.reasons[id] = reasons.filter(r => typeof r === 'string')
+    }
     load()
     notify('Yam DJ started' + (result.mode === 'metadata' ? ' · learning from your library tags' : ''), true)
   }
@@ -600,6 +610,9 @@ export function createPlayer({
     },
     current,
     startDj,
+    djReason(id = current()?.id) {
+      return dj?.reasons?.[id]?.slice() || []
+    },
     position,
     equalizer,
     toggle,

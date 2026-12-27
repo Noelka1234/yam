@@ -19,7 +19,8 @@ from aiohttp import web
 
 from . import artists, audio, lyrics
 from .library import Library, connect
-from .mixes import DJ_EXCLUSIONS, DJ_MOODS, daily_mixes, dj_batch, song_radio
+from .mixes import DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES, daily_mixes, dj_batch, song_radio
+from .replay import PERIODS, listening_report
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 DB = web.AppKey("db", sqlite3.Connection)
@@ -573,16 +574,28 @@ async def mixes(request):
     )
 
 
+@routes.get("/api/replay")
+async def replay(request):
+    period = request.query.get("days", "7")
+    require(period in tuple(map(str, PERIODS)), "Choose 7 or 30 days")
+    return reply(await asyncio.to_thread(
+        listening_report, request.app[LIB].data, request[UID], int(period)
+    ))
+
+
 @routes.post("/api/dj")
 async def dj(request):
     body = request[BODY]
     mood, seed, exclude = body.get("mood", "auto"), body.get("seed"), body.get("exclude", [])
     require(isinstance(mood, str) and mood in DJ_MOODS, "Choose a DJ mood")
+    discovery = body.get("discovery", "balanced")
+    require(isinstance(discovery, str) and discovery in DJ_STYLES, "Choose a DJ listening style")
     require(seed is None or (type(seed) is int and 0 < seed < 2**63))
     require(isinstance(exclude, list) and len(exclude) <= DJ_EXCLUSIONS and
             all(type(tid) is int and 0 < tid < 2**63 for tid in exclude))
     return reply(await asyncio.to_thread(
-        dj_batch, request.app[LIB].data, request[UID], mood, seed, exclude
+        dj_batch, request.app[LIB].data, request[UID], mood, seed, exclude,
+        discovery=discovery
     ))
 
 

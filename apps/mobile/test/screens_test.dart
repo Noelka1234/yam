@@ -62,6 +62,7 @@ class _Client extends YamClient {
     ],
   });
   final collection = Catalogue(List.generate(6, tone));
+  final djRequests = <Json>[];
   final mixes = {
     'day': '2026-12-26',
     'daily': [
@@ -94,17 +95,55 @@ class _Client extends YamClient {
   @override
   Future<Catalogue> catalogue({int size = 1000}) async => collection;
   @override
-  Future<Json> get(String path) async => path == 'mixes'
-      ? mixes
-      : {
-          'tracks': [2, 1],
-        };
+  Future<Json> get(String path) async {
+    if (path == 'mixes') {
+      return mixes;
+    }
+    if (path.startsWith('replay?days=')) {
+      final period = path.endsWith('30') ? 30 : 7;
+      return {
+        'period': period, 'from': period == 30 ? '2026-11-28' : '2026-12-21',
+        'through': '2026-12-27', 'previousFrom': '2026-12-14',
+        'previousThrough': '2026-12-20', 'plays': period == 30 ? 3 : 2,
+        'previousPlays': 1, 'uniqueTracks': 1, 'uniqueArtists': 1,
+        'activeDays': 1, 'finished': 1, 'skipped': 0, 'unknown': 1,
+        'days': [
+          for (int i = 0; i < period; i++)
+            {'date': '2026-12-27', 'plays': i == period - 1 ? 2 : 0},
+        ],
+        'topTracks': [
+          {'id': 1, 'title': 'Echoes', 'artist': 'Marin', 'plays': 2, 'available': true},
+        ],
+        'topArtists': [
+          {'name': 'Marin', 'plays': 2},
+        ],
+        'genres': [
+          {'name': 'Jazz', 'plays': 2, 'previousPlays': 1},
+        ],
+        'rediscover': [
+          {'id': 2, 'title': 'Still Water', 'artist': 'The Relays', 'lastPlayed': '2026-10-28'},
+        ],
+      };
+    }
+    return {'tracks': [2, 1]};
+  }
   @override
   Future<Json> send(
     String path, {
     String method = 'POST',
     Json data = const {},
-  }) async => {'play': 1, 'revision': 'abcd', 'id': 2};
+  }) async {
+    if (path == 'dj') {
+      djRequests.add(data);
+      return {
+        'tracks': [0, 1, 2, 3, 4, 5],
+        'mode': 'audio',
+        'discovery': data['discovery'],
+        'reasons': {'0': ['Outside your recent listening rotation.']},
+      };
+    }
+    return {'play': 1, 'revision': 'abcd', 'id': 2};
+  }
 }
 
 class _AppFixture {
@@ -427,6 +466,51 @@ void main() {
     unawaited(f.player.stop());
     await tester.pumpAndSettle();
     expect(f.player.playing, isFalse);
+  });
+
+  testWidgets('Yam DJ listening style and recommendation evidence', (tester) async {
+    final f = await _start(tester, const Size(390, 844));
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discover more'));
+    await tester.pumpAndSettle();
+    expect(f.player.djDiscovery, 'discover');
+    await tester.tap(find.text('For me'));
+    await tester.pumpAndSettle();
+    expect(f.api.djRequests.single['discovery'], 'discover');
+    expect(f.player.current?.id, 0);
+    expect(f.player.djReason(0), ['Outside your recent listening rotation.']);
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('floating-mini-player')),
+      matching: find.text('First Light'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Why this song?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Outside your recent listening rotation.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await f.player.start([f.library.catalogue.songs[1]!]);
+    await tester.pumpAndSettle();
+    expect(f.player.djReason(0), isEmpty);
+    await f.player.stop();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Replay shows recorded listening and switches report periods', (
+    tester,
+  ) async {
+    await _start(tester, const Size(390, 844));
+    await tester.scrollUntilVisible(find.text('Yam Replay'), 180,
+      scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Yam Replay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recorded plays'), findsOneWidget);
+    expect(find.text('2026-12-21 – 2026-12-27 · UTC'), findsOneWidget);
+    await tester.tap(find.text('Last 30 days'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-11-28 – 2026-12-27 · UTC'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('A revoked session closes the entire previous profile', (

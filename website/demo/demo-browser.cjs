@@ -1,0 +1,49 @@
+'use strict';
+// Optional real browser check: npm install --no-save playwright && npx playwright install chromium.
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require('playwright');
+(async()=>{
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:1366,height:900}});
+    const requests=[],errors=[];
+    page.on('request',r=>{if(/^https?:\/\//.test(r.url())||r.resourceType()==='media')requests.push(r.url());});
+    page.on('pageerror',e=>errors.push(String(e)));
+    const url=pathToFileURL(path.join(__dirname,'index.html')).href;
+    await page.goto(url);
+    await page.getByRole('heading',{name:'Make it yours.'}).waitFor();
+    await page.getByRole('searchbox',{name:'Search demo music'}).fill('North Atlas');
+    await page.getByText('2 of 16 tracks',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Like Blue Hour',exact:true}).click();
+    await page.getByRole('button',{name:'Unlike Blue Hour',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Simulate Blue Hour',exact:true}).click();
+    await page.getByRole('button',{name:'Pause simulation'}).waitFor();
+    await page.getByRole('button',{name:'Open queue'}).click();
+    await page.locator('#queue-panel').waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await page.locator('#queue-panel').waitFor({state:'hidden'});
+    await page.locator('#desktop-nav').getByRole('button',{name:'Yam DJ'}).click();
+    await page.getByRole('button',{name:'Workout',exact:true}).click();
+    await page.getByRole('button',{name:'Discover more',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Discover more',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'Start DJ mix'}).click();
+    await page.getByRole('button',{name:'Pause simulation'}).waitFor();
+    await page.locator('#desktop-nav').getByRole('button',{name:'Replay',exact:true}).click();
+    await page.getByRole('button',{name:'Month',exact:true}).click();
+    await page.getByText('298',{exact:true}).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#mobile-nav').getByRole('button',{name:'Home',exact:true}).click();
+    await page.getByRole('heading',{name:'Make it yours.'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.YAM_DEMO_SCREENSHOTS){
+      const dir=process.env.YAM_DEMO_SCREENSHOTS;
+      await page.screenshot({path:path.join(dir,'yam-demo-mobile.png')});
+      await page.setViewportSize({width:1366,height:900});
+      await page.screenshot({path:path.join(dir,'yam-demo-desktop.png')});
+    }
+    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+    console.log('Yam demo browser smoke check passed');
+  }finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

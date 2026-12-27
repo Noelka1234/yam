@@ -18,6 +18,8 @@ async def test_dj_mood_feedback_and_profile_scope(library_dir, aiohttp_client):
     assert (await (await client.post("/api/dj", json={})).json())["tracks"] == []
     for invalid in (
         {"mood": "random"},
+        {"discovery": "random"},
+        {"discovery": ["familiar"]},
         {"seed": True},
         {"exclude": [True]},
         {"exclude": list(range(1, 1002))},
@@ -45,6 +47,9 @@ async def test_dj_mood_feedback_and_profile_scope(library_dir, aiohttp_client):
     assert set(chill["tracks"]) == set(range(1, 7))
     assert set(workout["tracks"]) == set(range(7, 13))
     assert len(chill["tracks"]) == DJ_BATCH
+    assert set(chill["reasons"]) == {str(tid) for tid in chill["tracks"]}
+    assert any("Chill mood" in reason for reasons in chill["reasons"].values() for reason in reasons)
+    assert any("Workout mood" in reason for reasons in workout["reasons"].values() for reason in reasons)
 
     now = datetime.now(timezone.utc)
     baseline_other = dj_batch(data, 2, "auto", now=now)
@@ -79,3 +84,41 @@ async def test_dj_mood_feedback_and_profile_scope(library_dir, aiohttp_client):
     fallback = await (await client.post("/api/dj", json={"mood": "focus"})).json()
     assert fallback["mode"] == "metadata"
     assert len(fallback["tracks"]) == DJ_BATCH and 2 not in fallback["tracks"]
+
+
+async def test_dj_listening_styles_and_honest_local_reasons(library_dir, aiohttp_client):
+    client = await aiohttp_client(create_app())
+    await analyzed(client, 0)
+    await client.post("/api/setup", json=ADMIN)
+    await client.post("/api/users", json=OTHER)
+    db, data = client.app[DB], client.app[LIB].data
+    with db:
+        for i in range(1, 19):
+            db.execute(
+                """INSERT INTO tracks(root,path,stamp,title,artist,genre,album,album_artist,duration,format)
+                        VALUES ('root',?,'0',?,?,?,'Record','Various',180,'mp3')""",
+                (str(i), f"Song {i}", f"Artist {i}", str(i)),
+            )
+        # Simulate known favorites with fresh history and untouched songs.
+        for i in range(1, 7):
+            db.execute("INSERT INTO likes VALUES(1,?)", (i,))
+            db.execute("INSERT INTO history(user,track,outcome) VALUES(1,?,'finish')", (i,))
+    familiar = await (await client.post("/api/dj", json={"discovery": "familiar"})).json()
+    discover = await (await client.post("/api/dj", json={"discovery": "discover"})).json()
+    default = await (await client.post("/api/dj", json={})).json()
+    balanced = await (await client.post("/api/dj", json={"discovery": "balanced"})).json()
+    assert familiar["discovery"] == "familiar"
+    assert discover["discovery"] == "discover"
+    assert default == balanced
+    assert set(familiar["tracks"]) == set(range(1, 7))
+    assert set(discover["tracks"]).isdisjoint(familiar["tracks"])
+    for reasons in familiar["reasons"].values():
+        assert "You liked this song." in reasons
+        assert any("Sound measurements are unavailable" in reason for reason in reasons)
+    for reasons in discover["reasons"].values():
+        assert "Outside your recent listening rotation." in reasons
+        assert not any("You liked" in reason or "measured sound fits" in reason for reason in reasons)
+    other = dj_batch(data, 2, "auto", discovery="familiar")
+    assert all("You liked this song." not in reasons for reasons in other["reasons"].values())
+    assert all(any("learns your listening taste" in reason for reason in reasons)
+               for reasons in other["reasons"].values())

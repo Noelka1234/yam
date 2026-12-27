@@ -4,11 +4,38 @@ Stream a music collection you control from a single self-hosted container. The P
 
 ## Quick start
 
-Install Docker with Compose. In the repository root, create a file named `.env` and set your music folder and a private setup key.
+On a Linux host with Git, Docker and Compose v2 already installed, clone the repository. Then run one setup command from the checkout:
+
+```sh
+./yam.sh setup
+```
+
+The helper asks for your existing music folder, creates a private `.env` with a random one-time administrator setup key, builds the container locally, and starts it. You do not need a registry account, a prebuilt Yam image, or another container. The initial local build still needs internet access to obtain its dependencies.
+
+For unattended use or a preview:
+
+```sh
+./yam.sh setup --music '/absolute/path/to/your/music' --port 8081 --dry-run
+./yam.sh setup --music '/absolute/path/to/your/music' --port 8081
+```
+
+Open the printed address (default `http://127.0.0.1:8080/`) **on the Docker host**. For headless servers, use an SSH local port forward, or explicitly select your private LAN address at initial setup with `--bind 192.168.1.20`. Do not forward the Yam port directly to the internet; use a trusted HTTPS reverse proxy for remote access. The bootstrap binds to localhost by default to avoid exposing your unconfigured server.
+
+Run `grep '^SETUP_KEY=' .env` on the host's terminal to find the key; paste only its value into the first-run browser form. Keep this key and your `.env` private. Create your administrator username and password. Yam automatically scans your mounted library.
+
+**Rerun:** `./yam.sh setup` reuses its unchanged private `.env` and project data. It refuses to overwrite a manually configured project, existing container volume, or custom Compose configuration. If needed, use `docker compose logs -f music` to troubleshoot. Existing manual installations can continue using their usual Compose commands.
+
+**OpenMediaVault:** keep the Yam checkout/configuration and Docker data on a Linux filesystem (e.g. ext4), rather than a mixed NTFS/mergerfs storage pool. The bootstrap requires `.env` mode `600`; it won't write a setup key to an insecure filesystem. Music can remain on the media pool as a read-only mount. Give container UID 10001 read/traverse permission; the helper will not change file ownership or permissions.
+
+<details>
+<summary>Manual Compose setup (advanced)</summary>
+
+Create a private `.env` (mode 600) in the repository root with your existing music directory and a strong random setup key. Set the bind address explicitly:
 
 ```dotenv
-MUSIC_PATH=/absolute/path/to/your/music
+MUSIC_PATH='/absolute/path/to/your/music'
 SETUP_KEY=replace-this-with-a-long-random-value
+BIND_ADDRESS=127.0.0.1
 ```
 
 ```sh
@@ -16,7 +43,9 @@ docker compose up --build -d
 docker compose logs -f music
 ```
 
-Open [localhost on port 8080](http://localhost:8080) or enter the host's address, for example `http://192.168.1.20:8080`. Create the first profile with the setup key. This account can rescan and create other listeners under **Profiles & settings**. Without a setup key, the first person who reaches an unconfigured server can claim it. Finish setup on a trusted network.
+Without a setup key, the first person who reaches an unconfigured server can claim it. Finish setup on a trusted network. Preserve your existing `.env` on upgrades.
+
+</details>
 
 The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Shuffle all** to shuffle everything. The song menu adds items to playlists and the queue. Songs, search results and liked songs can be sorted and filtered by genre. Press `/` to focus search, Space to play/pause from the page, or Shift with the left/right arrows to change tracks.
 
@@ -36,7 +65,15 @@ Open **Equalizer** in the player or under **Profiles & settings**. Try a preset 
 ### Yam DJ
 
 Choose **Yam DJ** on Home or Mixes and select **For me**, **Chill**, **Focus**, or
-**Workout**. DJ starts a short queue using your saved likes, recent finishes,
+**Workout**. Before launching a session, select **More familiar** for a stronger
+preference toward songs you already enjoy, **Balanced** for the original
+blend, or **Discover more** to prioritize songs outside your recent rotation.
+Choose a style and start any mood. It changes the ranking for that session's
+future batches without changing ordinary mixes or your saved music library.
+Open Now Playing and select **Why this song?** to see the actual local
+recommendation evidence, such as a saved like, sound similarity, or a match to
+the selected mood. Reasons belong to the DJ session and are not invented by a
+cloud model. DJ starts a short queue using your saved likes, recent finishes,
 skips and repeated listens, considers the measured sound and keeps the selected
 mood in mind. It adds fresh songs as the session progresses, re-reading the
 profile’s local listening history for every batch. Songs already in the session
@@ -49,6 +86,25 @@ music. DJ needs access to your Yam server (LAN is enough); offline downloads are
 unchanged. You can play ordinary mixes or edit, clear, shuffle or repeat the
 queue to leave DJ mode; the already selected songs remain unless replaced or
 cleared. Closing the app saves the queue as usual but ends the adaptive session.
+
+### Yam Replay
+
+Open **Yam Replay** in web navigation or the native Home screen for a private
+weekly or monthly listening report. Last 7 or 30 days includes today and the
+preceding UTC calendar dates, compared with the equally sized preceding date
+window. Today is partial. Replay shows actual recorded play events, distinct
+tracks and credited artists, activity by day, top tracks and artists, and
+current versus previous tagged genres. Collaborators receive individual artist
+credits; missing tags are shown as Untagged. Known completed plays and early
+skips are separate from events without a recorded outcome.
+
+Replay counts timestamped history, not minutes or listening duration. Recorded
+Navidrome history imported with an actual timestamp is included; undated
+lifetime counts and offline listening that has not been recorded by the server
+are excluded. Rediscovery offers earlier played, available songs outside the
+selected dates, preferring known completed plays over ambiguous history. It
+does not invent songs when a profile lacks listening history. All calculations
+stay on your own server and results are restricted to your signed-in profile.
 
 ### Full-screen display
 
@@ -80,7 +136,7 @@ CSS applies to the signed-in player. Use `:scope` to change theme variables. Scr
 
 ### Moving from Navidrome
 
-Import one account’s favorites, playlists and available listening history from a private local backup, with a read-only preview before applying. See [the migration guide](docs/navidrome-import.md).
+Import one account’s favorites, playlists and available listening history from a private local backup. Start Yam, create the destination profile and scan your music first. Then run `./yam.sh migrate` to preview an import; the helper prompts for the backup and account names. See [the migration guide](docs/navidrome-import.md) for reviewing and applying the migration safely.
 
 ### Upgrading an existing installation
 
@@ -99,7 +155,7 @@ The first start migrates the database automatically and analyzes previously inde
 | --- | --- | --- |
 | MUSIC_PATH | ./music | Host folder mapped to /music |
 | MUSIC_PORT | 8080 | Published HTTP port |
-| BIND_ADDRESS | 0.0.0.0 | Bind to 127.0.0.1 for host-only access |
+| BIND_ADDRESS | 0.0.0.0 (legacy Compose), 127.0.0.1 (bootstrap) | Use 127.0.0.1 for host-only access |
 | SCAN_INTERVAL | 60 | Seconds between directory walks, minimum 2 |
 | SETUP_KEY | empty | Optional one-time administrator setup secret |
 | SECURE_COOKIE | 0 | Set to 1 when serving over HTTPS |

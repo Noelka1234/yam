@@ -5,6 +5,8 @@ const shell = [
   '/app.js',
   '/glass.js',
   '/glass.css',
+  '/replay.js',
+  '/replay.css',
   '/player.js',
   '/equalizer.js',
   '/timeline.js',

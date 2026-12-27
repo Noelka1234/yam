@@ -46,6 +46,9 @@ Daily mixes start with the highest-ranked track and choose up to two further see
 
 On Rotation prioritizes favorites and fills spare places with related tracks. Discover excludes current likes and plays from the last 14 days in the history window. Mood lists filter by sound before ranking. Chill favors softer, slower tracks, Workout favors energetic beats and Focus favors steady levels and moderate tempos. These are estimates, and Focus can include vocals. Song Radio ranks the selected track’s closest neighbors and falls back to matching tags if the seed or all candidates lack usable audio. Silence and tracks below −65 dBFS are excluded from sound-based selection.
 
+DJ uses a separate six-song batch ranking that blends measured similarity, listener history, artist/genre affinity, novelty and a small daily variation. The familiar/discover styles redistribute the existing weights toward history/novelty respectively; balanced retains the original weights. Mood, flow and diversity still affect all modes. Per-track reasons reflect positive scoring evidence, or openly state the absence of a strong signal or usable sound measurements. Batches and explanations are computed on the server for the authenticated profile, with no external service.
+
+
 The equalizer stores settings per user. The browser applies a gain stage for headroom and ten peaking filters to the audio element. The original files stay untouched.
 
 ## HTTP contract
@@ -75,6 +78,7 @@ All paths below start with `/api`. Send JSON for POST, PUT and PATCH, including 
 | POST /history/{id} | Record a start for this track and return its play ID |
 | PUT /history/{play} | Supply track ID in track and either finish or skip in outcome |
 | GET /mixes | UTC day and three arrays of titled, ordered track ID lists. `daily` holds sound clusters, `mixes` holds personal selections and artist radio, and `moods` holds sound-based lists |
+| POST /dj | Accepts `mood` (auto/chill/focus/workout), optional `discovery` (familiar/balanced/discover, default balanced), optional `seed` and up to 1,000 previously queued IDs in `exclude`. Returns up to six ordered tracks, `mood`, `discovery`, `mode` and `reasons` keyed by track ID (arrays of readable evidence strings). Empty eligible sets return empty tracks and reasons. |
 | GET /radio/{id} | Selected track ID in `seed`, matching `mode` (audio or metadata), and ordered `tracks` excluding the seed. Returns 404 for an unknown ID |
 | POST /playlists | name. Returns a playlist ID |
 | PUT or DELETE /playlists/{id} | Rename with name or delete |

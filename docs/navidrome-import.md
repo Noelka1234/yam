@@ -6,19 +6,24 @@ You can try Yam against the same music folder without moving your music or chang
 
 1. Start Yam, create the destination profile, and let its music scan finish. Verify your albums and tracks are available.
 2. Make a Navidrome backup using its [official backup instructions](https://www.navidrome.org/docs/usage/admin/cli/backup/), or select a finished automatic backup. For a Compose service named `navidrome`, the command is `docker compose run --rm navidrome backup create` from that service's Compose project. Do not copy the live `navidrome.db` by itself: it could be incomplete. Never upload the backup or expose it via the web server; it can contain credentials and other users' private data.
-3. Keep the backup in a private local directory. Ensure Yam's container user (UID 10001) has permission to read this one file without making it world-readable. Run the following from the **Yam** Compose project, using the actual backup path and account names. Yam's Compose service is named `music`.
+3. Keep the backup in a private local directory. From the **Yam** checkout run:
 
 ```sh
-docker compose run --rm --no-deps \
-  -v '/absolute/private/path/navidrome_backup.db:/tmp/navidrome-backup.db:ro' \
-  music python -m apps.server.navidrome_import \
-  --backup /tmp/navidrome-backup.db \
+./yam.sh migrate
+```
+
+The helper asks for the backup file, its Navidrome username and the existing Yam profile name. Alternatively, supply them directly:
+
+```sh
+./yam.sh migrate --backup '/absolute/private/path/navidrome_backup.db' \
   --source-user 'navidrome-user' --target-user 'Yam profile'
 ```
 
+The backup is streamed into a private, temporary file on the same host's local Docker engine; it is not uploaded to a website, placed in the music library, or made world-readable. The temporary file is stored in the container's `/tmp` tmpfs and removed with the container. Make sure the host has enough temporary memory for your backup file. Remote Docker contexts are refused. The preview does not edit your source backup or Yam's library data.
+
 The report lists planned playlist/favorite/history additions, ambiguous or missing matches, and up to 20 unmatched track examples. Review it before applying. Track matches require a unique relative or exact path, compatible duration and nonconflicting tags, or unique exact normalized title/artist/album with compatible duration and disc/track number. Unavailable Yam tracks, duplicate candidates, and unmatched tracks are skipped rather than guessed. Optionally add `--source-root /old/music` for older Navidrome backups that use an absolute file path. Music files are not accessed by the importer.
 
-4. Shut down the **Yam** service and back up its existing named `library` volume before applying changes. Use the same command with `--apply` added. This performs an atomic, additive import. Then start Yam again with `docker compose up -d` and sign in to the destination profile. Your favorites, imported lists, and timestamped history should appear; the recommendation engine will see imported actual play dates. If desired, repeat for another explicitly chosen profile.
+4. Stop (do not remove) the **Yam** service using `docker compose stop music` and back up its existing named `library` volume before applying the changes. Repeat the migration command with `--apply` added. This performs an atomic, additive import; the helper refuses to apply while Yam's service is not stopped. Then start Yam again with `docker compose up -d` and sign in to the destination profile. Your favorites, imported lists, and timestamped history should appear; the recommendation engine will see imported actual play dates. If desired, repeat for another explicitly chosen profile.
 
 For an ordinary installation run `python -m apps.server.navidrome_import --backup /path/to/backup.db --yam-db /path/to/Yam/data/library.db --source-user Alice --target-user Alice` from the Yam checkout. Use `--apply` only after review. All data stays local to the administrator's machine.
 

@@ -12,6 +12,7 @@ part 'browse.dart';
 part 'tracks.dart';
 part 'playing.dart';
 part 'settings.dart';
+part 'replay.dart';
 
 // Actual app screens, exposed to the separate debug-only simulator entry point.
 Widget yamSimulatorScreen(String page) => switch (page) {

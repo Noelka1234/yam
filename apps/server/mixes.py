@@ -18,6 +18,13 @@ MAX_ANCHORS = 12
 DJ_MOODS = ("auto", "chill", "focus", "workout")
 DJ_BATCH = 6
 DJ_EXCLUSIONS = 1000
+# Keep the original ranking exactly for balanced. Familiar users get more
+# weight on positive history; discovery users get more weight on novelty.
+DJ_STYLES = {
+    "familiar": (0.32, 0.40, 0.20, 0.04, 0.04),
+    "balanced": (0.32, 0.24, 0.12, 0.24, 0.08),
+    "discover": (0.24, 0.10, 0.08, 0.50, 0.08),
+}
 
 
 def hybrid_score(audio, behavior, preference, discovery):
@@ -327,7 +334,7 @@ class Recommendations:
             )
         return result
 
-    def dj(self, mood, seed=None, exclude=()):
+    def dj(self, mood, seed=None, exclude=(), discovery="balanced"):
         """A small, fresh session queue using the latest profile history.
 
         Keep both a taste and a local musical-flow signal: repeatedly choosing
@@ -336,7 +343,8 @@ class Recommendations:
         """
         remaining = self.eligible & (self.ids != seed) & ~np.isin(self.ids, list(exclude))
         if not remaining.any():
-            return {"mood": mood, "mode": "metadata", "tracks": []}
+            return {"mood": mood, "mode": "metadata", "tracks": [],
+                    "discovery": discovery, "reasons": {}}
         sound = self.sound
         mood_match = np.full(len(self.ids), 0.5)
         if mood != "auto":
@@ -350,17 +358,21 @@ class Recommendations:
             aversion = np.maximum(aversion, np.nan_to_num(sound.similar(index)) *
                                   min(1.0, -self.taste.signal[index] / 5))
         taste = np.nan_to_num(self.match, nan=0.5)
-        base = (0.32 * taste + 0.24 * self.taste.behavior
-                + 0.12 * self.taste.preference + 0.24 * self.taste.novelty
-                + 0.08 * self.discovery - 0.18 * aversion)
+        sound_weight, history_weight, preference_weight, novelty_weight, random_weight = DJ_STYLES[discovery]
+        base = (sound_weight * taste + history_weight * self.taste.behavior
+                + preference_weight * self.taste.preference + novelty_weight * self.taste.novelty
+                + random_weight * self.discovery - 0.18 * aversion)
         if mood != "auto":
             base = 0.48 * base + 0.52 * mood_match
         # Start from the requested continuation seed, if it is still known.
         previous = np.flatnonzero(self.ids == seed)
         previous = int(previous[0]) if len(previous) else None
         artists, albums = Counter(), Counter()
-        selected = []
+        selected, reasons = [], {}
         analyzed = False
+        has_positive_anchor = bool(np.any(sound.valid & (self.taste.signal >= 0.1)))
+        has_history = bool(np.any(np.isfinite(self.taste.last) | self.taste.liked))
+        personal_scale = 1.0 if mood == "auto" else 0.48
         for _ in range(min(DJ_BATCH, int(remaining.sum()))):
             flow = np.full(len(self.ids), 0.5)
             if previous is not None and sound.valid[previous]:
@@ -371,14 +383,47 @@ class Recommendations:
                                 for a, b in zip(self.artists, self.albums)])
             score = 0.84 * base + 0.16 * flow - penalty
             picked = int(np.argmax(np.where(remaining, score, -np.inf)))
-            selected.append(int(self.ids[picked]))
+            tid = int(self.ids[picked])
+            selected.append(tid)
+            # Explain only evidence available to this ranking, using actual
+            # positive contributions above neutral (not generated claims).
+            evidence = []
+            if self.taste.liked[picked]:
+                evidence.append((personal_scale * history_weight * self.taste.behavior[picked],
+                                 "You liked this song."))
+            elif self.taste.signal[picked] >= 0.6:
+                evidence.append((personal_scale * history_weight * (self.taste.behavior[picked] - 0.5),
+                                 "Your listening history favors this track."))
+            if has_positive_anchor and sound.valid[picked] and taste[picked] > 0.6:
+                evidence.append((personal_scale * sound_weight * (taste[picked] - 0.5),
+                                 "Its sound matches music you have enjoyed."))
+            if self.taste.preference[picked] > 0.6:
+                evidence.append((personal_scale * preference_weight * (self.taste.preference[picked] - 0.5),
+                                 "Its artist or genre fits your listening habits."))
+            if has_history and self.taste.novelty[picked] >= 0.35:
+                evidence.append((personal_scale * novelty_weight * self.taste.novelty[picked],
+                                 "Outside your recent listening rotation."))
+            if mood != "auto" and sound.valid[picked] and mood_match[picked] > 0.6:
+                evidence.append((0.52 * (mood_match[picked] - 0.5),
+                                 f"Its measured sound fits the {mood.title()} mood."))
+            if previous is not None and sound.valid[previous] and sound.valid[picked] and flow[picked] > 0.7:
+                evidence.append(((0.16 / 0.84) * (flow[picked] - 0.5),
+                                 "Its sound fits the preceding track."))
+            explanation = [reason for _, reason in sorted(evidence, reverse=True)[:2]]
+            if not explanation:
+                explanation.append("A library pick while Yam learns your listening taste."
+                                   if not has_history else
+                                   "A library pick with no strong individual signal in this ranking.")
+            if not sound.valid[picked]:
+                explanation.append("Sound measurements are unavailable or unsuitable for ranking; selected using local library and listening data.")
+            reasons[str(tid)] = explanation
             remaining[picked] = False
             analyzed |= bool(sound.valid[picked])
             artists[self.artists[picked]] += 1
             albums[self.albums[picked]] += 1
             previous = picked
         return {"mood": mood, "mode": "audio" if analyzed else "metadata",
-                "tracks": selected}
+                "tracks": selected, "discovery": discovery, "reasons": reasons}
 
     def radio(self, tid):
         indices = np.flatnonzero(self.ids == tid)
@@ -427,7 +472,7 @@ def song_radio(data, uid, tid):
     return Recommendations(data, uid, datetime.now(timezone.utc)).radio(tid)
 
 
-def dj_batch(data, uid, mood, seed=None, exclude=(), now=None):
+def dj_batch(data, uid, mood, seed=None, exclude=(), now=None, discovery="balanced"):
     return Recommendations(data, uid, now or datetime.now(timezone.utc)).dj(
-        mood, seed, exclude
+        mood, seed, exclude, discovery
     )

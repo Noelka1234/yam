@@ -10,7 +10,12 @@ services:
       SETUP_KEY: "${SETUP_KEY:-}"
       SECURE_COOKIE: "${SECURE_COOKIE:-0}"
     volumes:
-      - "${MUSIC_PATH:-./music}:/music:ro"
+      - type: bind
+        source: "${MUSIC_PATH:-./music}"
+        target: /music
+        read_only: true
+        bind:
+          create_host_path: false
       - library:/data
     read_only: true
     tmpfs:

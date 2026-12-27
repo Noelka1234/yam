@@ -40,7 +40,7 @@ let event = 0
 const api = async (path, method, data) => {
   calls.push({ path, method, data })
   if (path === 'dj') {
-    if (!data.exclude) return { tracks: [1, 2, 3, 4, 5, 6], mode: 'audio' }
+    if (!data.exclude) return { tracks: [1, 2, 3, 4, 5, 6], mode: 'audio', reasons: { 1: ['You liked this song.'] } }
     return await new Promise(resolve => { refill = resolve })
   }
   if (path === 'me') return { revision: 'abc' }
@@ -53,7 +53,9 @@ const player = createPlayer({
 })
 const flush = () => new Promise(resolve => setImmediate(resolve))
 player.init()
-await player.startDj('auto')
+await player.startDj('auto', 'discover')
+assert.deepEqual(calls.find(c => c.path === 'dj').data, { mood: 'auto', discovery: 'discover' })
+assert.deepEqual(player.djReason(), ['You liked this song.'])
 assert.deepEqual(player.queue, [1, 2, 3, 4, 5, 6])
 assert.equal(player.current().id, 1)
 for (let i = 0; i < 3; i++) {
@@ -64,8 +66,8 @@ assert.equal(player.current().id, 4)
 assert.ok(calls.some(c => c.path === 'history/3' && c.data?.outcome === 'skip'))
 assert.ok(refill)
 const continuation = calls.find(c => c.path === 'dj' && c.data.exclude)
-assert.deepEqual(continuation.data, { mood: 'auto', seed: 6, exclude: [1, 2, 3, 4, 5, 6] })
-refill({ tracks: [7, 8, 9, 10, 11, 12] })
+assert.deepEqual(continuation.data, { mood: 'auto', discovery: 'discover', seed: 6, exclude: [1, 2, 3, 4, 5, 6] })
+refill({ tracks: [7, 8, 9, 10, 11, 12], reasons: { 10: ['Outside your recent listening rotation.'] } })
 await flush()
 assert.deepEqual(player.queue, Array.from({ length: 12 }, (_, i) => i + 1))
 assert.equal(player.current().id, 4)
@@ -75,6 +77,7 @@ for (let i = 0; i < 6; i++) {
   await flush()
 }
 assert.equal(player.current().id, 10)
+assert.deepEqual(player.djReason(), ['Outside your recent listening rotation.'])
 // Supersede an outstanding DJ refill with an ordinary queue: the stale
 // result cannot mutate it even after the promise resolves.
 const requestCount = calls.filter(c => c.path === 'dj').length
@@ -82,6 +85,7 @@ player.start([16, 17, 18])
 refill({ tracks: [13, 14, 15] })
 await flush()
 assert.deepEqual(player.queue, [16, 17, 18])
+assert.deepEqual(player.djReason(10), [])
 await element('next').onclick()
 await flush()
 assert.equal(calls.filter(c => c.path === 'dj').length, requestCount)

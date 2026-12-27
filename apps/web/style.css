@@ -206,6 +206,11 @@ form p {
   margin: 0 0 34px;
   font-size: 15px;
 }
+#auth .setup-help {
+  margin: 8px 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
 form label {
   display: block;
   margin: 20px 0 8px;
@@ -1612,6 +1617,31 @@ dialog,
   gap: 5%;
   padding: 38px 0;
   border-top: 1px solid var(--line);
+}
+.dj-preferences {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+}
+.dj-preferences select {
+  max-width: 100%;
+  width: fit-content;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.dj-reason {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.dj-reason summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.dj-reason ul {
+  padding-inline-start: 20px;
 }
 .mix-section p {
   margin: 10px 0 0;

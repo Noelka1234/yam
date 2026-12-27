@@ -3,6 +3,7 @@ import { createCustomizations } from './customize.js'
 import { icon } from './icons.js'
 import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
+import { replayReport } from './replay.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -50,6 +51,7 @@ let me,
   player,
   custom,
   preview,
+  replayPeriod = 7, replayData, replayError, replayRequest = 0,
   savingTheme = false,
   drawerStart = 0,
   unavailable = 0,
@@ -153,6 +155,7 @@ const icons = {
   artists: 'user',
   likes: 'heart',
   history: 'time',
+  replay: 'radio',
   queue: 'queue',
   settings: 'user',
 }
@@ -164,6 +167,7 @@ const labels = {
   artists: 'Artists',
   likes: 'Liked songs',
   history: 'Recently played',
+  replay: 'Yam Replay',
   queue: 'Play queue',
   settings: 'Profiles & settings',
 }
@@ -237,9 +241,9 @@ function signIn({ setup, keyRequired }) {
     <section class="entry"><form id="auth">
       ${setup ? '<small><i class="dot"></i> SERVER SETUP</small>' : ''}
       <h1>${setup ? 'Create your profile' : 'Welcome back'}</h1>
-      <p>${setup ? 'Your first profile manages this server and its listeners.' : 'Sign in to your music library.'}</p>
+      <p>${setup ? 'Your first profile is the administrator. It manages listeners and the music library.' : 'Sign in to your music library.'}</p>
       ${credentials(setup)}
-      ${keyRequired ? '<label>Setup key<input name="key" type="password" required></label>' : ''}
+      ${keyRequired ? '<label>Setup key<input name="key" type="password" autocomplete="off" required aria-describedby="setup-help"></label><p class="setup-help" id="setup-help">Find SETUP_KEY in the server’s private .env file. Enter only its value.</p>' : setup ? '<p class="setup-help">No setup key is configured. Create your administrator on a trusted network before opening your server to others.</p>' : ''}
       <div class="error" role="alert"></div>
       <button class="primary">${setup ? 'Create profile' : 'Sign in'} ${icon('arrow')}</button>
       <button type="button" class="address" data-act="server">${icon('server', 17)} ${esc(location.host)} ${icon('down', 15)}</button>
@@ -306,7 +310,7 @@ function avatars() {
 }
 function navigation() {
   $('#nav').innerHTML =
-    ['home', 'mixes', 'songs', 'albums', 'artists', 'likes', 'history']
+    ['home', 'mixes', 'songs', 'albums', 'artists', 'likes', 'history', 'replay']
       .map((key) => `<button data-act="${key}">${icon(icons[key])}${labels[key]}</button>`)
       .join('') +
     `<div class="heading"><small>PLAYLISTS</small>${btn('create', 'plus', 'New playlist')}</div>` +
@@ -405,6 +409,7 @@ function go(next, id = null, clear = true, fromHistory = false) {
   }
   if (next === 'home' || next === 'mixes') refreshMixes()
   page = next
+  if (page === 'replay') void refreshReplay()
   document.body.classList.toggle('tv-display', page === 'display')
   if (page !== 'display') {
     clearTimeout(displayTimer)
@@ -487,11 +492,14 @@ function analysisText() {
   const retry = failed && me.admin ? ' Scan the library to retry.' : ''
   return `${done - failed} of ${total} songs analyzed.${failed ? ' Failed to analyze ' + failed + '.' + retry : ''}`
 }
+let djDiscovery = 'balanced'
 function djControls() {
   const moods = [['auto', 'For me'], ['chill', 'Chill'], ['focus', 'Focus'], ['workout', 'Workout']]
-  return `<section class="mix-section dj-section"><div><h2>Yam DJ</h2><p>A session that learns as you listen. Choose a mood or let Yam decide.</p></div><div class="actions">${moods.map(([mood, title]) =>
+  return `<section class="mix-section dj-section"><div><h2>Yam DJ</h2><p>A session that learns as you listen. Choose a mood or let Yam decide.</p></div><div class="dj-preferences"><label for="dj-discovery">Listening style for the next session</label>
+    <select id="dj-discovery">${[['familiar', 'More familiar'], ['balanced', 'Balanced'], ['discover', 'Discover more']].map(([value, title]) => `<option value="${value}" ${djDiscovery === value ? 'selected' : ''}>${title}</option>`).join('')}</select>
+    <div class="actions">${moods.map(([mood, title]) =>
     `<button class="${mood === 'auto' ? 'primary' : 'secondary'}" data-act="startDj" data-mood="${mood}" aria-label="Play Yam DJ: ${title}">${icon('play', 16)} ${title}</button>`
-  ).join('')}</div></section>`
+  ).join('')}</div></div></section>`
 }
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
@@ -585,12 +593,14 @@ function listening() {
     song.musical_key,
   ].filter(Boolean)
   const next = player.nextTrack()
+  const reasons = player.djReason()
   return `<section class="listening"><button class="listening-cover" data-act="display" aria-label="Open full-screen display" title="Open full-screen display">${cover(song)}</button><div>
     <small>NOW PLAYING / ${player.index + 1} OF ${player.queue.length}</small>
     <h1>${esc(song.title)}</h1>
     <button class="artist-link" data-act="artist" data-id="${song.id}">${esc(song.artist)}</button>
     <button class="record-link" data-act="album" data-id="${song.id}">${esc(song.album)}</button>
     <p>${esc(details.join(' · '))}</p>
+    ${reasons.length ? `<details class="dj-reason"><summary>Why this song?</summary><ul>${reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul></details>` : ''}
     <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
     <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
     ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}
@@ -747,6 +757,19 @@ function settings() {
     ${me.sessions > 1 ? '<button data-act="signoutOthers" class="subtle">Sign out other devices</button>' : ''}
     </div></article>`
 }
+async function refreshReplay() {
+  const request = ++replayRequest
+  replayData = replayError = undefined
+  if (page === 'replay') render()
+  try {
+    const report = await api('replay?days=' + replayPeriod)
+    if (request === replayRequest) replayData = report
+  } catch (error) {
+    if (request === replayRequest) replayError = error.message
+  } finally {
+    if (request === replayRequest && page === 'replay') render()
+  }
+}
 function render() {
   root.append($('#conversion'))
   $('#conversion').hidden = true
@@ -759,6 +782,7 @@ function render() {
   rows = library
   if (page === 'settings') html = settings()
   else if (page === 'mixes') html = mixLibrary()
+  else if (page === 'replay') html = replayReport({report: replayData, error: replayError, period: replayPeriod, esc, cover, tracks, icon})
   else if (page === 'now') html = listening()
   else if (page === 'display') html = display()
   else if (page === 'home') {
@@ -972,6 +996,23 @@ async function action(b) {
   if (act === 'artist') return go('artist', b.dataset.artist || trackArtists(tracks.get(id))[0])
   if (Object.hasOwn(labels, act) || ['playlist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'replayPeriod':
+      if (id === 7 || id === 30) {
+        replayPeriod = id
+        await refreshReplay()
+      }
+      break
+    case 'replayRefresh':
+      await refreshReplay()
+      break
+    case 'replayTrack':
+      if (tracks.has(id)) player.start([id])
+      break
+    case 'replayRediscover': {
+      const ids = (replayData?.rediscover || []).map(item => item.id).filter(id => tracks.has(id))
+      if (ids.length) player.start(ids)
+      break
+    }
     case 'dismissQueue':
       closeQueue(true)
       break
@@ -1047,7 +1088,7 @@ async function action(b) {
       go('daily', daily[b.dataset.group][id])
       break
     case 'startDj':
-      await player.startDj(b.dataset.mood)
+      await player.startDj(b.dataset.mood, djDiscovery)
       break
     case 'playStation':
     case 'playMix': {
@@ -1240,6 +1281,10 @@ document.addEventListener('click', (e) => {
   else if (!e.target.closest('.quick')) quick(false)
 })
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'dj-discovery') {
+    djDiscovery = e.target.value
+    return
+  }
   if (!sortablePage() || !['library-sort', 'library-genre'].includes(e.target.id)) return
   const id = e.target.id
   libraryView()[id === 'library-sort' ? 'sort' : 'genre'] = e.target.value

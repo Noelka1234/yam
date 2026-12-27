@@ -35,12 +35,18 @@ def exercise(url):
             const {analysis} = await response.json();
             return analysis.done === 18 && !analysis.failed
         }""", timeout=60000, polling=500)
+        p.get_by_label("Listening style for the next session").select_option("discover")
         with p.expect_response(lambda r: r.url.endswith("/api/dj") and r.ok) as initial:
             p.get_by_role("button", name="Play Yam DJ: For me").click()
         first = initial.value.json()["tracks"]
+        assert initial.value.json()["discovery"] == "discover"
+        assert requests[0]["discovery"] == "discover"
         assert len(first) == 6
         p.wait_for_selector("body.playing")
         p.wait_for_function("""async () => (await (await fetch('/api/me')).json()).history.length >= 1""")
+        p.locator("#now-info b").click()
+        p.get_by_text("Why this song?", exact=True).click()
+        assert p.locator(".dj-reason li").first.inner_text() in initial.value.json()["reasons"][str(first[0])]
         for i in range(3):
             with p.expect_response(lambda r: "/api/history/" in r.url and r.request.method == "POST" and r.ok):
                 p.click("#next")
@@ -51,6 +57,7 @@ def exercise(url):
             return playback.queue.length > 6 && playback.index >= 3;
         }""")
         assert requests[-1]["seed"] == first[-1]
+        assert requests[-1]["discovery"] == "discover"
         assert set(requests[-1]["exclude"]) == set(first)
         state = p.request.get(url + "api/me").json()["playback"]
         assert state["queue"][:6] == first

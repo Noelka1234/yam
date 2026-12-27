@@ -232,10 +232,15 @@ def exercise(url, music):
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
         def animation(selector, name):
-            actual = p.eval_on_selector(
-                selector, "el=>getComputedStyle(el).animationName"
+            # Resolve and inspect the live node atomically: playback status
+            # replaces .swap during asynchronous media event updates.
+            p.wait_for_function(
+                """([selector, name]) => {
+                    const el = document.querySelector(selector);
+                    return el && getComputedStyle(el).animationName.includes(name);
+                }""",
+                arg=[selector, name],
             )
-            assert name in actual, (name, actual)
 
         p.goto(url)
         p.wait_for_selector("#auth")

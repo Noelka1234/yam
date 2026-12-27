@@ -641,7 +641,7 @@ class GlassNavSurface extends StatelessWidget {
             offset: const Offset(0, 2),
           )] : null,
         ),
-        child: child,
+        child: Material(type: MaterialType.transparency, child: child),
       ),
     );
   }

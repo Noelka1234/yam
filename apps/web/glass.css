@@ -553,7 +553,7 @@ button[data-act='resetTheme'] {
 }
 
 /* Stable, restrained motion: do not deform text or replay entrance effects on rerenders. */
-[data-glass] :is(.grid, .text-reveal, .hero-text, .swap, .glow, .pop),
+[data-glass] :is(.grid, .text-reveal:not(.now-copy), .hero-text, .swap, .glow, .pop),
 [data-glass] :is(#toggle, #mute, [data-act='like']) svg {
   animation: none;
 }

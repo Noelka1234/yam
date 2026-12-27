@@ -63,6 +63,7 @@ jobs:
           python -m tests.setup_browser
           python -m tests.handoff_browser
           python -m tests.replay_browser
+          python -m tests.track_animation_browser
           mkdir -p "$RUNNER_TEMP/yam-web-screenshots"
           SCREENSHOTS="$RUNNER_TEMP/yam-web-screenshots" python -m tests.browser
       - uses: actions/upload-artifact@v4

@@ -478,12 +478,18 @@ document.addEventListener('fullscreenchange', () => {
 for (const event of ['pointermove', 'pointerdown', 'focusin', 'keydown']) {
   document.addEventListener(event, wakeDisplay, {passive:true})
 }
+document.addEventListener('yam:player', () => {
+  if (page !== 'display') return
+  const status = $('#tv-status')
+  if (status) status.textContent = player.playing ? 'NOW PLAYING' : 'PAUSED'
+  wakeDisplay()
+})
 function display() {
   const song = player.current()
   return `<section class="tv-stage" aria-label="Full-screen Now Playing">
     <div class="tv-backdrop" aria-hidden="true">${song ? cover(song) : ''}</div>
     <div class="tv-top">${brand}<button id="tv-exit" data-act="closeDisplay" aria-label="Exit full-screen display">${icon('shrink', 24)}<span>Exit display</span></button></div>
-    ${song ? `<div class="tv-content"><div class="tv-art">${cover(song)}</div><div class="tv-copy"><small>NOW PLAYING</small><h1>${esc(song.title)}</h1><p>${esc(song.artist)}</p><p class="tv-album">${esc(song.album)}</p></div></div>` : '<div class="tv-empty"><h1>Nothing playing</h1></div>'}
+    ${song ? `<div class="tv-content"><div class="tv-art">${cover(song)}</div><div class="tv-copy"><small id="tv-status" role="status">${player.playing ? 'NOW PLAYING' : 'PAUSED'}</small><h1>${esc(song.title)}</h1><p>${esc(song.artist)}</p><p class="tv-album">${esc(song.album)}</p></div></div>` : '<div class="tv-empty"><h1>Nothing playing</h1></div>'}
     </section>`
 }
 function listening() {

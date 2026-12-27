@@ -141,6 +141,12 @@ def exercise(url):
         assert p.locator('.tv-copy h1').inner_text() == original
         assert not p.locator('header').is_visible()
         assert p.locator('#toggle').is_visible()
+        p.wait_for_function("document.querySelector('#tv-status')?.textContent === 'PAUSED'")
+        p.click('#toggle')
+        p.wait_for_function("document.querySelector('#tv-status')?.textContent === 'NOW PLAYING'")
+        p.click('#toggle')
+        p.wait_for_function("document.querySelector('#tv-status')?.textContent === 'PAUSED'")
+        assert p.locator("body.tv-display").count() == 1
         p.click('#next')
         p.wait_for_function("""name => document.querySelector('.tv-copy h1').textContent !== name""", arg=original)
         p.click('#prev')

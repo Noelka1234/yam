@@ -4,6 +4,20 @@ Stream a music collection you control from a single self-hosted container. The P
 
 **Public beta:** see [beta notes and limitations](docs/public-beta.md) and [report bugs or share feedback](https://github.com/Noelka1234/yam/issues/new/choose).
 
+## Web player preview
+
+Actual browser screenshots from the public beta, captured with an isolated fictional library and demonstration listening history. [Quick start](#quick-start) to run Yam with your own music.
+
+[![Yam Home with personalized daily mixes and Yam DJ](docs/screenshots/home.webp)](docs/screenshots/home.webp)
+
+| Adaptive DJ and mixes | Now Playing and recommendation explanations |
+| --- | --- |
+| [![Yam DJ mood choices and daily mixes](docs/screenshots/mixes.webp)](docs/screenshots/mixes.webp) | [![Now Playing with album art and Why this song explanation](docs/screenshots/now-playing.webp)](docs/screenshots/now-playing.webp) |
+| **Album library** | **Private listening recap** |
+| [![Yam album library with demo covers](docs/screenshots/albums.webp)](docs/screenshots/albums.webp) | [![Yam Replay showing weekly recorded listening activity](docs/screenshots/replay.webp)](docs/screenshots/replay.webp) |
+
+[See the full-screen player for TVs and monitors](docs/screenshots/fullscreen.webp).
+
 ## Quick start
 
 On a Linux host, install Docker Engine and the Docker Compose v2 plugin first. Then get the Yam source and run the local setup helper:

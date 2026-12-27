@@ -76,8 +76,13 @@ def exercise(url):
         assert (
             p.request.put(url + "api/me", data={"theme": "glass-invalid"}).status == 400
         )
+        assert profile()["theme"] == "glass"
         p.goto(url)
+        p.wait_for_selector("body[data-glass=dark]")
         settings()
+        assert p.locator('.theme').first.get_attribute('data-theme') == 'glass'
+        p.click('[data-theme=paper].theme')
+        p.wait_for_selector("body[data-theme=paper]")
         assert profile()["theme"] == "paper"
         p.click("[data-act=previewGlass]")
         p.wait_for_selector("body[data-glass=dark]")
@@ -96,6 +101,19 @@ def exercise(url):
         p.click("#now-info")
         p.wait_for_selector(".listening")
         assert profile()["theme"] == "glass-dark"
+        # Full-screen display reuses the active queue and transport.
+        original = p.locator('#now b').inner_text()
+        p.click('.listening-cover')
+        p.wait_for_selector('body.tv-display .tv-content')
+        assert p.locator('.tv-copy h1').inner_text() == original
+        assert not p.locator('header').is_visible()
+        assert p.locator('#toggle').is_visible()
+        p.click('#next')
+        p.wait_for_function("""name => document.querySelector('.tv-copy h1').textContent !== name""", arg=original)
+        p.click('#prev')
+        p.wait_for_function("""name => document.querySelector('.tv-copy h1').textContent === name""", arg=original)
+        p.click('#tv-exit')
+        p.wait_for_selector('body:not(.tv-display) .listening')
         for theme in ("dark", "light"):
             if theme == "light":
                 settings()
@@ -171,6 +189,12 @@ def exercise(url):
             )
             p.keyboard.press("Escape")
             p.wait_for_selector("#up-next", state="hidden")
+        p.click('.listening-cover')
+        p.wait_for_selector('body.tv-display .tv-content')
+        fit()
+        assert p.locator('#tv-exit').is_visible()
+        p.click('#tv-exit')
+        p.wait_for_selector('body:not(.tv-display) .listening')
         p.emulate_media(reduced_motion="reduce", contrast="more")
         p.wait_for_selector("#art-light", state="detached")
         assert (
@@ -186,8 +210,8 @@ def exercise(url):
         p.wait_for_selector("#art-light", state="detached")
         settings()
         p.click("[data-act=resetTheme]")
-        p.wait_for_selector("body[data-theme=paper]")
-        assert profile()["theme"] == "paper"
+        p.wait_for_selector("body[data-theme=glass]")
+        assert profile()["theme"] == "glass"
         assert not errors, errors
         browser.close()
 

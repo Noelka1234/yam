@@ -33,6 +33,10 @@ Yam uses FFmpeg and NumPy on your server to measure each track in the background
 
 Open **Equalizer** in the player or under **Profiles & settings**. Try a preset or adjust ten bands between 32 Hz and 16 kHz. Changes preview live. Toggle Off to compare and select **Save EQ** to keep the curve on your profile. The filters run in your browser and apply to both original and converted streams.
 
+### Full-screen display
+
+Click the current album cover in the transport bar, or open Now Playing and select its artwork or full-screen button. The display is designed for TVs and monitors, with large artwork, readable track details, a soft artwork backdrop and the same playback controls. It uses browser fullscreen where available, with a viewport-filling fallback. Exit with the button or Escape. No new player or queue is created.
+
 ### Gapless playback and crossfade
 
 Open **Profiles & settings → Playback → Between songs** in the web player. Yam remembers this choice for your profile in this browser.
@@ -47,7 +51,7 @@ Yam retries interrupted downloads while buffered audio plays. If you lose the ne
 
 ### Liquid Glass
 
-In **Profiles & settings → Appearance**, choose **Liquid Glass**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Paper** restores the original default and leaves custom CSS and JavaScript intact.
+In **Profiles & settings → Appearance**, choose **Liquid Glass**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Liquid Glass** restores the default system appearance and leaves custom CSS and JavaScript intact.
 
 The web player samples a tiny copy of the active cover locally. Untagged albums use Yam’s printed sleeve colors. In this theme the queue opens beside the player. Use Escape or its close button to dismiss it. The system’s reduced transparency, higher contrast and reduced motion preferences simplify the effects. The underlying player uses the same CSS variables, including `--text`, `--accent`, `--panel` and `--line`.
 
@@ -66,7 +70,7 @@ git pull --ff-only
 docker compose up --build -d
 ```
 
-The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. Select **Paper** for the warm light palette. New profiles start with Paper.
+The first start migrates the database automatically and analyzes previously indexed files one at a time. This can take a while for large libraries. SQLite keeps completed results between restarts. A manual scan retries decoder failures and reuses successful results for unchanged files. Existing themes are preserved. New profiles start with **Liquid Glass** in System mode. Select **Paper** for the warm light palette, or choose Ember or Lagoon. Existing profiles keep their saved appearance.
 
 ### Configuration
 

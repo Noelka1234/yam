@@ -80,7 +80,7 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
             title: 'Yam',
             scaffoldMessengerKey: messenger,
             theme: yamTheme(
-              library.previewTheme ?? library.profile?.theme ?? 'paper',
+              library.previewTheme ?? library.profile?.theme ?? 'glass',
               system: MediaQuery.platformBrightnessOf(context),
             ),
             debugShowCheckedModeBanner: false,

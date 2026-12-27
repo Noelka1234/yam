@@ -103,7 +103,7 @@ class Profile {
     : key = json['profileKey'],
       name = json['name'],
       admin = json['admin'] == 1,
-      theme = json['theme'] ?? 'paper',
+      theme = json['theme'] ?? 'glass',
       likes = ids(json['likes']).toSet(),
       history = [
         for (final entry in (json['history'] ?? [])) entry['track'] as int,

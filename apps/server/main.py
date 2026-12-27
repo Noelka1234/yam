@@ -220,7 +220,7 @@ async def account(request):
                     409,
                 )
             uid = db.execute(
-                "INSERT INTO users(name,salt,password,admin,theme) VALUES(?,?,?,?,'paper')",
+                "INSERT INTO users(name,salt,password,admin,theme) VALUES(?,?,?,?,'glass')",
                 (name, salt, hashed, setup),
             ).lastrowid
             if not setup:

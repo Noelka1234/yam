@@ -2036,3 +2036,8 @@ kbd { font: inherit; border: 1px solid var(--line); padding: 1px 5px; border-rad
     gap: 8px;
   }
 }
+
+/* The artwork itself is an accessible entry point to the display. */
+.listening-cover { padding: 0; width: 100%; display: block; border-radius: 5.2%; }
+.listening-cover:active { transform: none; }
+.listening-cover .cover { display: block; }

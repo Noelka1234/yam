@@ -9,6 +9,8 @@ const paths = {
   time: 'M3 12a9 9 0 1 1 9 9 9 9 0 0 1-9-9M12 6v6l4 2',
   plus: 'M5 12h14M12 5v14',
   close: 'M5 5l14 14M19 5 5 19',
+  expand: 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
+  shrink: 'M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6',
   arrow: 'M3 12h17m-6-6 6 6-6 6',
   back: 'M20 12H3m6-6-6 6 6 6',
   queue: 'M3 6h18M3 12h11M3 18h8m5-4 5 3-5 3z',

@@ -171,7 +171,7 @@ def exercise(url):
         p.click("#repeat")
         p.click("#shuffle")
         p.click("#now-info")
-        next_title = p.inner_text("#content > p").split(" · ")[1]
+        next_title = p.inner_text(".glass-next b")
         p.wait_for_selector(f'#now b:has-text("{next_title}")')
         p.click("#shuffle")
         p.click("#toggle")
@@ -199,7 +199,7 @@ def exercise(url):
         p.wait_for_selector('#now b:has-text("C signal")')
         p.click("#toggle")
         p.click('.tools [data-act="queue"]')
-        assert p.locator(".row .song b").all_text_contents() == [
+        assert p.locator("#up-next .row .song b").all_text_contents() == [
             "A signal",
             "C signal",
             "B signal",

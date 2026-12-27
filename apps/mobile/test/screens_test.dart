@@ -205,8 +205,8 @@ void main() {
       await tap(find.text('Save appearance'));
       expect(f.library.user.theme, 'glass-light');
       expect(f.library.previewTheme, isNull);
-      await tap(find.text('Reset to Paper'));
-      expect(f.library.user.theme, 'paper');
+      await tap(find.text('Reset to Liquid Glass'));
+      expect(f.library.user.theme, 'glass');
     },
   );
 

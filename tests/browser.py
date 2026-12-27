@@ -245,7 +245,11 @@ def exercise(url, music):
         with p.expect_response("**/api/tracks?*") as result:
             p.click("#auth .primary")
         assert result.value.ok
-        p.wait_for_selector(".stack")
+        p.wait_for_selector("body[data-theme=glass] .stack")
+        # The legacy interactions below deliberately exercise the original theme.
+        assert p.request.put(url + "api/me", data={"theme": "paper"}).ok
+        p.reload()
+        p.wait_for_selector("body[data-theme=paper] .stack")
         p.wait_for_function(
             """async () => {
                 const {analysis} = await (await fetch('/api/scan')).json()

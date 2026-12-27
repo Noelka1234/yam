@@ -35,6 +35,13 @@ class _Settings extends StatelessWidget {
               child: Wrap(
                 spacing: 8,
                 children: [
+                  ChoiceChip(
+                    label: const Text('Liquid Glass'),
+                    selected: glassModes.containsKey(theme),
+                    onSelected: (_) => library.preview(
+                      glassModes.containsKey(user.theme) ? user.theme : 'glass',
+                    ),
+                  ),
                   for (final name in ['paper', 'ember', 'lagoon'])
                     ChoiceChip(
                       label: Text(name[0].toUpperCase() + name.substring(1)),
@@ -42,11 +49,6 @@ class _Settings extends StatelessWidget {
                       onSelected: (_) =>
                           library.guard(() => library.setTheme(name)),
                     ),
-                  ChoiceChip(
-                    label: const Text('Liquid Glass'),
-                    selected: glassModes.containsKey(theme),
-                    onSelected: (_) => library.preview('glass'),
-                  ),
                 ],
               ),
             ),
@@ -85,16 +87,21 @@ class _Settings extends StatelessWidget {
                             child: const Text('Save appearance'),
                           ),
                         ],
-                        TextButton(
-                          onPressed: () =>
-                              library.guard(() => library.setTheme('paper')),
-                          child: const Text('Reset to Paper'),
-                        ),
                       ],
                     ),
                   ],
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => library.guard(() => library.setTheme('glass')),
+                  child: const Text('Reset to Liquid Glass'),
+                ),
+              ),
+            ),
             const Heading('Playback'),
             _line(
               context,

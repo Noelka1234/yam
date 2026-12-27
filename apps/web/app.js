@@ -59,6 +59,7 @@ let me,
   albums = [],
   artistNames = [],
   limit = 80
+let displayOwned = false, displayTimer
 let daily = { mixes: [] },
   activeMix = 0,
   toastTimer,
@@ -313,7 +314,7 @@ function playerChanged() {
   const queue = $('.tools [data-act="queue"]')
   if (!$("#up-next").hidden) drawQueue()
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
-  if (page === 'queue' || page === 'now') render()
+  if (['queue', 'now', 'display'].includes(page)) render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
 }
 function go(next, id = null, clear = true, fromHistory = false) {
@@ -330,6 +331,15 @@ function go(next, id = null, clear = true, fromHistory = false) {
   }
   if (next === 'home' || next === 'mixes') refreshMixes()
   page = next
+  document.body.classList.toggle('tv-display', page === 'display')
+  if (page !== 'display') {
+    clearTimeout(displayTimer)
+    document.body.classList.remove('tv-idle')
+    if (displayOwned) {
+      displayOwned = false
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    }
+  } else wakeDisplay()
   selected = id
   limit = 80
   document.body.classList.remove('open-nav')
@@ -428,6 +438,51 @@ function mixLibrary() {
     '<p>Open a song’s options and choose Song Radio for similar tracks.</p>'
   )
 }
+function wakeDisplay() {
+  if (page !== 'display') return
+  document.body.classList.remove('tv-idle')
+  clearTimeout(displayTimer)
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    displayTimer = setTimeout(() => {
+      if (page === 'display' && player?.playing && !document.activeElement?.closest('footer'))
+        document.body.classList.add('tv-idle')
+    }, 3500)
+  }
+}
+function showDisplay() {
+  if (!player.current() || page === 'display') return
+  go('display')
+  $('#tv-exit')?.focus({preventScroll:true})
+  if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen().then(() => {
+      displayOwned = true
+      if (page !== 'display') {
+        displayOwned = false
+        document.exitFullscreen?.().catch(() => {})
+      }
+    }).catch(() => {}) // The display also fills the viewport without native fullscreen.
+  }
+}
+function closeDisplay() {
+  if (page === 'display') history.back()
+}
+document.addEventListener('fullscreenchange', () => {
+  if (displayOwned && !document.fullscreenElement) {
+    displayOwned = false
+    closeDisplay()
+  }
+})
+for (const event of ['pointermove', 'pointerdown', 'focusin', 'keydown']) {
+  document.addEventListener(event, wakeDisplay, {passive:true})
+}
+function display() {
+  const song = player.current()
+  return `<section class="tv-stage" aria-label="Full-screen Now Playing">
+    <div class="tv-backdrop" aria-hidden="true">${song ? cover(song) : ''}</div>
+    <div class="tv-top">${brand}<button id="tv-exit" data-act="closeDisplay" aria-label="Exit full-screen display">${icon('shrink', 24)}<span>Exit display</span></button></div>
+    ${song ? `<div class="tv-content"><div class="tv-art">${cover(song)}</div><div class="tv-copy"><small>NOW PLAYING</small><h1>${esc(song.title)}</h1><p>${esc(song.artist)}</p><p class="tv-album">${esc(song.album)}</p></div></div>` : '<div class="tv-empty"><h1>Nothing playing</h1></div>'}
+    </section>`
+}
 function listening() {
   const song = player.current()
   if (!song) return '<h1>Nothing playing</h1>' + learn('songs', 'Browse songs')
@@ -439,7 +494,7 @@ function listening() {
     song.musical_key,
   ].filter(Boolean)
   const next = player.nextTrack()
-  return `<section class="listening">${cover(song)}<div>
+  return `<section class="listening"><button class="listening-cover" data-act="display" aria-label="Open full-screen display" title="Open full-screen display">${cover(song)}</button><div>
     <small>NOW PLAYING / ${player.index + 1} OF ${player.queue.length}</small>
     <h1>${esc(song.title)}</h1>
     <button class="artist-link" data-act="artist" data-id="${song.id}">${esc(song.artist)}</button>
@@ -447,7 +502,8 @@ function listening() {
     <p>${esc(details.join(' · '))}</p>
     <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
     <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
-    ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}</div></div></section>
+    ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}
+    ${btn('display', 'expand', 'Full-screen display')}</div></div></section>
     ${document.body.dataset.glass ? `<div class="glass-next">
       ${next ? cover(next) : ''}
       <div><small>${next ? 'UP NEXT' : 'END OF QUEUE'}</small>
@@ -556,17 +612,18 @@ function settings() {
     <article>${heading(me.name, avatars())}<p>${me.admin ? 'Administrator' : 'Listener'} · ${esc(location.host)}</p>
     <div class="actions">${me.admin ? '<button class="primary" data-act="user">Add profile</button>' : ''}
     <button class="secondary" data-act="logout">Sign out</button>${learn('server', 'Change server')}</div></article>
-    <article>${heading('Appearance', learn('customize', 'Custom CSS &amp; JavaScript'))}<div class="actions">${[
+    <article>${heading('Appearance', learn('customize', 'Custom CSS &amp; JavaScript'))}<div class="actions">
+      <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Liquid Glass</button>
+      ${[
+      'paper',
       'ember',
       'lagoon',
-      'paper',
     ]
       .map(
         (theme) =>
           `<button class="theme" data-theme="${theme}" data-act="theme" aria-pressed="${me.theme === theme}"><i></i>${theme}</button>`,
       )
       .join('')}
-      <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Liquid Glass</button>
       </div>
       <div id="glass-options" hidden>
       <div class="glass-modes" role="group" aria-label="Liquid Glass appearance">
@@ -579,7 +636,7 @@ function settings() {
         <button data-act="cancelTheme">Cancel</button>
         <button class="primary" data-act="saveTheme">Save appearance</button>
       </div></div>
-      <button class="subtle" data-act="resetTheme">Reset to Paper</button></article>
+      <button class="subtle" data-act="resetTheme">Reset to Liquid Glass</button></article>
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
     <div class="transitions">
       <label for="transition">Between songs</label>
@@ -609,6 +666,7 @@ function render() {
   if (page === 'settings') html = settings()
   else if (page === 'mixes') html = mixLibrary()
   else if (page === 'now') html = listening()
+  else if (page === 'display') html = display()
   else if (page === 'home') {
     const recent = fromIds([...new Set(me.history.map((h) => h.track))])
     const full = library.length > 0
@@ -838,6 +896,12 @@ async function action(b) {
     case 'jump':
       player.jump(at)
       break
+    case 'display':
+      showDisplay()
+      break
+    case 'closeDisplay':
+      closeDisplay()
+      break
     case 'now':
       if (page === 'now') history.back()
       else go('now')
@@ -1037,7 +1101,7 @@ async function action(b) {
       await saveTheme(preview)
       break
     case 'resetTheme':
-      await saveTheme('paper')
+      await saveTheme('glass')
       break
     case 'theme':
       await saveTheme(theme)
@@ -1057,6 +1121,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#up-next, #menu, dialog, footer, [data-act="queue"]')) closeQueue()
   const button = e.target.closest('button[data-act]')
   menu.hidden = true
+  if (button && e.target.closest('#now-info .cover')) { showDisplay(); return }
   if (button) action(button).catch((err) => notify(err.message))
   else if (!e.target.closest('.quick')) quick(false)
 })
@@ -1070,6 +1135,7 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (page === 'display' && menu.hidden && !dialog.open && $('#up-next')?.hidden) { e.preventDefault(); closeDisplay(); return }
     if (menu.hidden && !dialog.open) closeQueue(true)
     menu.hidden = true
     quick(false)
@@ -1079,7 +1145,9 @@ document.addEventListener('keydown', (e) => {
     e.defaultPrevented || !player || dialog.open || e.altKey || e.ctrlKey || e.metaKey ||
     e.target.closest?.('input, textarea, select, [contenteditable]')
   ) return
-  if (e.key === '/') {
+  if (page === 'display' && e.key === 'f') { e.preventDefault(); closeDisplay() }
+  else if (page === 'display' && e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); player.toggle() }
+  else if (e.key === '/' && page !== 'display') {
     e.preventDefault()
     $('#query').focus()
   } else if (e.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {

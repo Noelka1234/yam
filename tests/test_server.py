@@ -78,6 +78,7 @@ async def test_auth(server):
 async def test_profiles(server):
     c = server
     await c.post("/api/setup", json=ADMIN)
+    assert (await (await c.get("/api/me")).json())["theme"] == "glass"
     assert (await c.post("/api/users", json=OTHER)).status == 201
     assert (await c.post("/api/playlists", json={"name": "Work"})).status == 201
     assert (await c.put("/api/playlists/1/tracks/1", json={})).status == 200
@@ -89,6 +90,7 @@ async def test_profiles(server):
     ).status == 200
     await c.post("/api/login", json=OTHER)
     profile = await (await c.get("/api/me")).json()
+    assert profile["theme"] == "glass"
     assert all(
         not profile[k] for k in ("admin", "likes", "history", "playlists", "playback")
     )

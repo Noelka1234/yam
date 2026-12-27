@@ -28,6 +28,33 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  final searchField = TextEditingController();
+  final searchFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    searchFocus.addListener(() {
+      if (searchFocus.hasFocus && tab != 2) setState(() => tab = 2);
+    });
+  }
+
+  @override
+  void dispose() {
+    searchFocus.dispose();
+    searchField.dispose();
+    super.dispose();
+  }
+
+  void selectTab(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => tab = index);
+    final library = context.library;
+    if (index == 1 || index == 0 && !library.offline) {
+      unawaited(library.guard(() => library.refresh(all: false)));
+    }
+  }
+
   static const destinations = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.album_outlined, Icons.album, 'Mixes'),
@@ -37,11 +64,12 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final library = context.library;
+    final iphone = Theme.of(context).platform == TargetPlatform.iOS;
     if (!library.connected) return const SizedBox.shrink();
     return PopScope(
       canPop: tab == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && tab != 0) setState(() => tab = 0);
+        if (!didPop && tab != 0) selectTab(0);
       },
       child: Scaffold(
         extendBody: context.glassEnabled,
@@ -97,6 +125,45 @@ class _ShellState extends State<Shell> {
                         ],
                       ),
                     ),
+                    if (iphone)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
+                        child: TextField(
+                          key: const ValueKey('ios-search-field'),
+                          controller: searchField,
+                          focusNode: searchFocus,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: 'Search songs, artists, albums',
+                            prefixIcon: const Icon(Icons.search),
+                            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(26),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(26),
+                              borderSide: BorderSide(color: context.colors.outlineVariant),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(26),
+                              borderSide: BorderSide(color: context.colors.primary),
+                            ),
+                            suffixIcon: searchField.text.isEmpty ? null : IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                searchField.clear();
+                                setState(() => tab = 2);
+                              },
+                              icon: const Icon(Icons.close),
+                            ),
+                          ),
+                          onTap: () {
+                            if (tab != 2) setState(() => tab = 2);
+                          },
+                          onChanged: (_) => setState(() => tab = 2),
+                        ),
+                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: gutter),
                       child: Divider(),
@@ -116,7 +183,7 @@ class _ShellState extends State<Shell> {
                               key: ValueKey(tab),
                               child: switch (tab) {
                                 1 => const _Mixes(),
-                                2 => const _Search(),
+                                2 => _Search(externalTerm: iphone ? searchField.text.trim() : null),
                                 3 => const _LibraryPage(),
                                 _ => const _Home(),
                               },
@@ -146,41 +213,33 @@ class _ShellState extends State<Shell> {
                   Row(
                     children: [
                       for (final (index, item) in destinations.indexed)
+                        if (!iphone || index != 2)
                         Expanded(
                           child: Semantics(
+                            key: ValueKey('nav-$index'),
                             selected: tab == index,
                             button: true,
                             label: item.$3,
+                            onTap: () => selectTab(index),
                             child: ExcludeSemantics(
                               child: InkWell(
-                                onTap: () {
-                                  FocusManager.instance.primaryFocus?.unfocus();
-                                  setState(() => tab = index);
-                                  if (index == 1 ||
-                                      index == 0 && !library.offline) {
-                                    unawaited(
-                                      library.guard(
-                                        () => library.refresh(all: false),
-                                      ),
-                                    );
-                                  }
-                                },
+                                onTap: () => selectTab(index),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: iphone ? 14 : 10,
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
                                         tab == index ? item.$2 : item.$1,
-                                        size: 24,
+                                        size: iphone ? 27 : 24,
                                         color: tab == index
                                             ? context.colors.primary
                                             : context.muted,
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
+                                      if (!iphone) const SizedBox(height: 4),
+                                      if (!iphone) Text(
                                         item.$3,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

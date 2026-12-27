@@ -321,7 +321,9 @@ class _Mixes extends StatelessWidget {
 }
 
 class _Search extends StatefulWidget {
-  const _Search();
+  const _Search({this.externalTerm});
+  // On iPhone the persistent search field is in the top navigation area.
+  final String? externalTerm;
   @override
   State<_Search> createState() => _SearchState();
 }
@@ -338,34 +340,36 @@ class _SearchState extends State<_Search> {
   @override
   Widget build(BuildContext context) {
     final library = context.library;
-    final result = term.isEmpty
+    final activeTerm = widget.externalTerm ?? term;
+    final result = activeTerm.isEmpty
         ? library.catalogue.resolve(library.user.history.toSet())
-        : library.catalogue.find(term);
+        : library.catalogue.find(activeTerm);
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 12),
-          child: TextField(
-            autofocus: true,
-            controller: field,
-            autocorrect: false,
-            decoration: InputDecoration(
-              hintText: 'Songs, albums, artists, genres',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: term.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: () {
-                        field.clear();
-                        setState(() => term = '');
-                      },
-                      icon: const Icon(Icons.close),
-                    ),
+        if (widget.externalTerm == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 12),
+            child: TextField(
+              autofocus: true,
+              controller: field,
+              autocorrect: false,
+              decoration: InputDecoration(
+                hintText: 'Songs, albums, artists, genres',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: term.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          field.clear();
+                          setState(() => term = '');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
+              onChanged: (text) => setState(() => term = text.trim()),
             ),
-            onChanged: (text) => setState(() => term = text.trim()),
           ),
-        ),
         Expanded(
           child: ListView.builder(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -373,12 +377,12 @@ class _SearchState extends State<_Search> {
             itemBuilder: (context, i) => i == 0
                 ? result.isEmpty
                       ? Notice(
-                          term.isEmpty ? 'Search your library' : 'No results',
+                          activeTerm.isEmpty ? 'Search your library' : 'No results',
                           'Try a song, artist or album name.',
                           icon: Icons.search,
                         )
                       : Heading(
-                          term.isEmpty
+                          activeTerm.isEmpty
                               ? 'Recently played'
                               : '${result.length} result${result.length == 1 ? '' : 's'}',
                         )

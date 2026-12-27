@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yam/data/client.dart';
@@ -296,6 +297,33 @@ void main() {
     await _shot(tester, 'glass-library');
     unawaited(f.player.stop());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('iPhone keeps search at the top and three icon-only tabs', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final f = await _start(tester, const Size(402, 874), artwork: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('ios-search-field'));
+    expect(search, findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-2')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-3')), findsOneWidget);
+    expect(find.text('Home'), findsNothing);
+    await _shot(tester, 'ios-layout-home');
+    await tester.tap(search);
+    await tester.enterText(search, 'First');
+    await tester.pumpAndSettle();
+    expect(find.text('First Light'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await _shot(tester, 'ios-layout-search');
+    await tester.tap(find.byKey(const ValueKey('nav-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Liked songs'), findsOneWidget);
   });
 
   testWidgets('First launch asks for a server before showing credentials', (

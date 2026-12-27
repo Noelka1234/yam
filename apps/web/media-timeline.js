@@ -136,6 +136,7 @@ export function createMediaTimeline({ tracks, serverEq, next, advance, ended, st
       convert = mp3 || serverEq
       fade = seconds
       active = make(id, at)
+      level(active, 1)
       paused = true
       resume()
     },

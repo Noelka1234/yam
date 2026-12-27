@@ -28,6 +28,8 @@ export function createPlayer({
     repeat = 0,
     started = false,
     converting = false
+  let volumeLevel = 1, muted = false
+  const outputVolume = () => muted ? 0 : volumeLevel ** 2
   let lastSave = 0,
     loaded = false,
     order = null,
@@ -243,7 +245,7 @@ export function createPlayer({
         } else step(1, true)
       },
     })
-    timeline.volume(audio.muted ? 0 : audio.volume)
+    timeline.volume(outputVolume())
     if (!timeline.resume()) timeline.start(current().id, offset, converting, overlap())
     controls()
   }
@@ -350,11 +352,14 @@ export function createPlayer({
     else play()
   }
   function volume() {
-    timeline?.volume(audio.muted ? 0 : audio.volume)
-    const muted = audio.muted || audio.volume === 0
-    el('mute').innerHTML = icon(muted ? 'mute' : 'volume')
-    el('mute').setAttribute('aria-label', muted ? 'Unmute' : 'Mute')
-    el('volume').value = audio.muted ? 0 : audio.volume
+    const value = outputVolume()
+    audio.muted = value === 0
+    equalizer.setDirectVolume(value)
+    timeline?.volume(value)
+    const silent = value === 0
+    el('mute').innerHTML = icon(silent ? 'mute' : 'volume')
+    el('mute').setAttribute('aria-label', silent ? 'Unmute' : 'Mute')
+    el('volume').value = muted ? 0 : volumeLevel
     el('volume').style.setProperty('--progress', el('volume').value * 100 + '%')
   }
   el('toggle').onclick = toggle
@@ -362,14 +367,16 @@ export function createPlayer({
   el('next').onclick = () => step(1)
   el('seek').onchange = (e) => seek(Number(e.target.value))
   el('volume').oninput = (e) => {
-    audio.muted = false
-    audio.volume = Number(e.target.value)
+    muted = false
+    volumeLevel = Number(e.target.value)
+    volume()
   }
   el('mute').onclick = () => {
-    if (!audio.volume) {
-      audio.volume = 0.6
-      audio.muted = false
-    } else audio.muted = !audio.muted
+    if (!volumeLevel) {
+      volumeLevel = 0.6
+      muted = false
+    } else muted = !muted
+    volume()
   }
   el('shuffle').onclick = (e) => {
     if (order) order = null
@@ -393,7 +400,6 @@ export function createPlayer({
     localStorage.mp3 = e.target.checked
     if (current()) source(position(), isPlaying(), e.target.checked)
   }
-  audio.onvolumechange = volume
   audio.onplay = () => {
     if (!timed) controls()
   }

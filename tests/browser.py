@@ -287,6 +287,15 @@ def exercise(url, music):
         p.locator(".mix-index button").nth(1).click()
         click("playMix")
         p.wait_for_selector("body.playing")
+        # A low slider position must attenuate the media, not just its UI.
+        p.eval_on_selector("#volume", "el=>{el.value=.1;el.dispatchEvent(new Event('input'))}")
+        assert abs(p.evaluate("document.querySelector('audio').volume") - .01) < .000001
+        assert p.locator("#volume").input_value() == "0.1"
+        p.click("#mute")
+        assert p.evaluate("document.querySelector('audio').muted")
+        p.click("#mute")
+        assert p.locator("#volume").input_value() == "0.1"
+        p.eval_on_selector("#volume", "el=>{el.value=1;el.dispatchEvent(new Event('input'))}")
         click("daily")
         assert p.locator(".row").count() == 6
         with p.expect_response(
@@ -447,6 +456,25 @@ def exercise(url, music):
         assert p.locator("#now b").inner_text() != "Nothing playing"
         assert p.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)")
         exercise_editor(p, url, shot)
+        # Simulate browsers whose native media volume property ignores writes.
+        fallback = p.context.new_page()
+        fallback.add_init_script("""
+          Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+            get() { return 1 }, set(_) {}, configurable: true
+          })
+          const connect = MediaElementAudioSourceNode.prototype.connect
+          MediaElementAudioSourceNode.prototype.connect = function(node) {
+            window.mediaVolumeGain = node
+            return connect.apply(this, arguments)
+          }
+        """)
+        fallback.goto(url)
+        fallback.wait_for_selector("#volume", state="attached")
+        fallback.eval_on_selector("#volume", "el=>{el.value=.1;el.dispatchEvent(new Event('input'))}")
+        assert fallback.evaluate("document.querySelector('audio').volume") == 1
+        fallback.wait_for_function("() => Math.abs(mediaVolumeGain.gain.value - .01) < .000001")
+        assert fallback.locator("#volume").input_value() == "0.1"
+        fallback.close()
         for f in music.rglob("*.wav"):
             f.unlink()
         p.wait_for_selector("text=Your library is empty", timeout=7000)

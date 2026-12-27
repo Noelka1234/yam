@@ -12,6 +12,7 @@ const presets = {
 export function createEqualizer(audio, initial, api, notify) {
   let context,
     volume,
+    directGain,
     filters,
     settings = initial
   const AudioEngine = window.AudioContext || window.webkitAudioContext
@@ -27,6 +28,7 @@ export function createEqualizer(audio, initial, api, notify) {
     if (!context && (eq.enabled || scheduled)) {
       context = new AudioEngine()
       volume = context.createGain()
+      directGain = context.createGain()
       filters = hz.map((freq) => {
         const f = context.createBiquadFilter()
         f.type = 'peaking'
@@ -35,12 +37,31 @@ export function createEqualizer(audio, initial, api, notify) {
         return f
       })
       const input = context.createMediaElementSource(audio)
-      filters.reduce((previous, f) => previous.connect(f), input.connect(volume)).connect(context.destination)
+      filters.reduce((previous, f) => previous.connect(f), input.connect(directGain).connect(volume)).connect(context.destination)
       apply(eq)
     }
     if (resume && context && context.state !== 'running')
       context.resume().catch(() => notify('Tap Play to resume audio'))
     return { context, input: volume }
+  }
+  function setDirectVolume(value) {
+    // Prefer native media volume; iOS browsers can ignore this setter.
+    try {
+      audio.volume = value
+    } catch { /* Use the Web Audio fallback if available. */ }
+    if (Math.abs(audio.volume - value) < 0.00001) {
+      if (directGain) directGain.gain.setTargetAtTime(1, context.currentTime, .008)
+      return
+    }
+    if (!AudioEngine) return
+    const newGraph = !context
+    wake(settings, true, false)
+    // Keep scheduled decks on the shared EQ input, not this media-only gain.
+    // Avoid applying the attenuation twice if native volume was quantized.
+    try { audio.volume = 1 } catch { /* Native volume is unavailable. */ }
+    if (newGraph) directGain.gain.value = value
+    else directGain.gain.setTargetAtTime(value, context.currentTime, .008)
+    if (!audio.paused) wake(settings)
   }
   function open() {
     if (!AudioEngine) return notify('This browser does not support the equalizer.')
@@ -126,5 +147,5 @@ export function createEqualizer(audio, initial, api, notify) {
     dialog.showModal()
   }
   document.querySelector('#equalizer').setAttribute('aria-pressed', settings.enabled)
-  return { wake, open }
+  return { wake, open, setDirectVolume }
 }

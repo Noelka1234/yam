@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   retire-public-package:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.head_commit.message == 'Stop public Yam container publishing and retire public package'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect Yam registry visibility and retire approved public package'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,11 +36,17 @@ jobs:
         run: |
           set -euo pipefail
           endpoint=/users/Noelka1234/packages/container/yam
-          gh api "$endpoint" | jq -e '(.owner.login | ascii_downcase) == "noelka1234" and .name == "yam" and .package_type == "container" and .visibility == "public" and .version_count == 1'
+          metadata=$(gh api "$endpoint")
+          printf '%s\n' "$metadata" | jq '{name, package_type, visibility, version_count, owner: .owner.login, id}'
+          versions=$(gh api "$endpoint/versions?per_page=100")
+          printf '%s\n' "$versions" | jq 'map({name, id, tags: .metadata.container.tags})'
+          printf '%s\n' "$metadata" | jq -e '(.owner.login | ascii_downcase) == "noelka1234" and .name == "yam" and .package_type == "container" and .visibility == "public"'
+          printf '%s\n' "$versions" | jq -e 'any(.[]; .name == "sha256:241ea9353c67e761533868b70f56aeb0ab313626adb2cd4565fc2059ce8db2ca" and (.metadata.container.tags | index("beta")))'
+
           gh api --method DELETE "$endpoint"
           echo "Public package deletion accepted by GitHub."
   package:
-    if: github.ref == 'refs/heads/main' && github.event.head_commit.message != 'Stop public Yam container publishing and retire public package'
+    if: github.ref == 'refs/heads/main' && github.event.head_commit.message != 'Inspect Yam registry visibility and retire approved public package'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

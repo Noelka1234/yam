@@ -106,25 +106,38 @@ class _PlayButton extends StatelessWidget {
     final glassEffects = context.glassEffects;
     Widget button = IconButton(
       tooltip: player.playing ? 'Pause' : 'Play',
-      iconSize: large ? 38 : 30,
+      iconSize: large ? 40 : 30,
       onPressed: () =>
           context.library.guard(player.playing ? player.pause : player.play),
       style: glass
           ? IconButton.styleFrom(
               backgroundColor: glassEffects ? Colors.transparent : context.colors.surface,
               foregroundColor: context.colors.onSurface,
-              fixedSize: Size.square(large ? 68 : 44),
+              fixedSize: Size.square(large ? 74 : 44),
             )
           : large ? IconButton.styleFrom(
               backgroundColor: context.colors.onSurface,
               foregroundColor: context.colors.surface,
-              fixedSize: const Size(68, 68),
+              fixedSize: const Size(74, 74),
             ) : null,
       icon: Icon(
         player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
       ),
     );
-    if (glass) {
+    if (glass && large) {
+      // Only the main action is a lens. The title, slider and secondary
+      // controls sit directly on the artwork background.
+      button = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: glassEffects
+              ? [BoxShadow(color: Colors.black.withValues(alpha: .24),
+                  blurRadius: 16, offset: const Offset(0, 5))]
+              : null,
+        ),
+        child: GlassPanel(radius: 99, control: true, child: button),
+      );
+    } else if (glass) {
       final dark = context.colors.brightness == Brightness.dark;
       button = DecoratedBox(
         decoration: BoxDecoration(
@@ -145,7 +158,7 @@ class _PlayButton extends StatelessWidget {
         button,
         IgnorePointer(
           child: SizedBox.square(
-            dimension: large ? 68 : 40,
+            dimension: large ? 74 : 40,
             child: const CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
@@ -247,229 +260,225 @@ class _NowPlaying extends StatelessWidget {
         final order = player.order;
         final liked = library.user.likes.contains(song.id);
         final repeat = order.repeat;
-        return Scaffold(
-          appBar: AppBar(
-            centerTitle: true,
-            leading: IconButton(
-              tooltip: 'Minimize',
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.keyboard_arrow_down, size: 30),
-            ),
-            title: Text('NOW PLAYING', style: context.label),
-            actions: [
-              IconButton(
-                tooltip: 'Song options',
-                onPressed: () => _options(context, song),
-                icon: const Icon(Icons.more_horiz),
+        return ColoredBox(
+          color: context.colors.surface,
+          child: GlassBackdrop(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                centerTitle: true,
+                leading: IconButton(
+                  tooltip: 'Minimize',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.keyboard_arrow_down, size: 30),
+                ),
+                title: Text('NOW PLAYING', style: context.label),
+                actions: [
+                  IconButton(
+                    tooltip: 'Song options',
+                    onPressed: () => _options(context, song),
+                    icon: const Icon(Icons.more_horiz),
+                  ),
+                ],
               ),
-            ],
-          ),
-          body: GlassBackdrop(
-            child: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final wide =
-                      bounds.maxWidth > 680 &&
-                      bounds.maxWidth > bounds.maxHeight;
-                  final size = wide
-                      ? math.min(bounds.maxWidth * .4, bounds.maxHeight - 36)
-                      : math.min(
-                          458.0,
-                          math.min(
-                            bounds.maxWidth - (context.glassEnabled ? 32 : 48),
-                            math.max(
-                              142.0,
+              body: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, bounds) {
+                      final wide =
+                          bounds.maxWidth > 680 &&
+                          bounds.maxWidth > bounds.maxHeight;
+                      final size = wide
+                          ? math.min(bounds.maxWidth * .4, bounds.maxHeight - 36)
+                          : math.min(
+                              458.0,
                               math.min(
-                                bounds.maxHeight - 347,
-                                bounds.maxHeight * .49,
-                              ),
-                            ),
-                          ),
-                        );
-                  final artwork = Cover(
-                    song,
-                    key: const ValueKey('now-playing-artwork'),
-                    size: math.max(100, size),
-                  );
-                  final controls = Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  song.title,
-                                  style: context.display(34),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                bounds.maxWidth - 40,
+                                math.max(
+                                  142.0,
+                                  math.min(
+                                    bounds.maxHeight - 312,
+                                    bounds.maxHeight * .55,
+                                  ),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  song.artist,
-                                  style: context.note.copyWith(fontSize: 17),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!library.offline)
-                            IconButton(
-                              tooltip: liked ? 'Unlike' : 'Like song',
-                              iconSize: 28,
-                              onPressed: () =>
-                                  library.guard(() => library.like(song)),
-                              color: liked ? context.colors.primary : null,
-                              icon: Icon(
-                                liked ? Icons.favorite : Icons.favorite_outline,
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      if (player.problem != null)
-                        Text(
-                          player.problem!,
-                          style: TextStyle(color: context.colors.error),
-                        ),
-                      _Progress(player, key: ValueKey(song.id)),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            );
+                      final artwork = Cover(
+                        song,
+                        key: const ValueKey('now-playing-artwork'),
+                        size: math.max(100, size),
+                      );
+                      final controls = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          IconButton(
-                            tooltip: 'Shuffle',
-                            isSelected: order.shuffled,
-                            onPressed: player.shuffle,
-                            icon: Icon(
-                              Icons.shuffle,
-                              color: order.shuffled
-                                  ? context.colors.primary
-                                  : context.muted,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Previous',
-                            iconSize: 34,
-                            onPressed: player.skipToPrevious,
-                            icon: const Icon(Icons.skip_previous_rounded),
-                          ),
-                          _PlayButton(player, large: true),
-                          IconButton(
-                            tooltip: 'Next',
-                            iconSize: 34,
-                            onPressed: player.skipToNext,
-                            icon: const Icon(Icons.skip_next_rounded),
-                          ),
-                          IconButton(
-                            tooltip: 'Repeat ${repeat.name}',
-                            onPressed: player.repeat,
-                            isSelected: repeat != Repeat.off,
-                            icon: Icon(
-                              repeat == Repeat.one
-                                  ? Icons.repeat_one
-                                  : Icons.repeat,
-                              color: repeat != Repeat.off
-                                  ? context.colors.primary
-                                  : context.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      const Divider(),
-                      Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Equalizer',
-                            onPressed: library.offline
-                                ? null
-                                : () => context.open(const _Equalizer()),
-                            icon: Icon(
-                              Icons.tune,
-                              color: library.user.eq.enabled
-                                  ? context.colors.primary
-                                  : null,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              player.converted
-                                  ? 'MP3 · 192 kbps'
-                                  : library.has(song)
-                                  ? 'Downloaded'
-                                  : song.format.toUpperCase(),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              style: context.note,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Play queue',
-                            onPressed: () => context.open(const _QueuePage()),
-                            icon: const Icon(Icons.queue_music),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                  final transport = context.glassEnabled
-                      ? GlassPanel(
-                          key: const ValueKey('now-playing-transport'),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 12,
-                            ),
-                            child: controls,
-                          ),
-                        )
-                      : controls;
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.glassEnabled ? 16 : 24,
-                      vertical: 12,
-                    ),
-                    child: Center(
-                      child: wide
-                          ? Row(
-                              children: [
-                                Expanded(child: Center(child: artwork)),
-                                const SizedBox(width: 32),
-                                Expanded(child: transport),
-                              ],
-                            )
-                          : ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: 520,
-                                minHeight: math.max(0.0, bounds.maxHeight - 24),
-                              ),
-                              // Let the cover occupy the remaining space above
-                              // the controls. Bias it down gently, instead of
-                              // creating a large empty gap between the two.
-                              child: IntrinsicHeight(
+                          Row(
+                            children: [
+                              Expanded(
                                 child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Align(
-                                        alignment: const Alignment(0, .60),
-                                        child: artwork,
-                                      ),
+                                    Text(
+                                      song.title,
+                                      style: context.display(28),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(height: 20),
-                                    transport,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      song.artist,
+                                      style: context.note.copyWith(fontSize: 16),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ],
                                 ),
                               ),
+                              if (!library.offline)
+                                IconButton(
+                                  tooltip: liked ? 'Unlike' : 'Like song',
+                                  iconSize: 28,
+                                  onPressed: () =>
+                                      library.guard(() => library.like(song)),
+                                  color: liked ? context.colors.primary : null,
+                                  icon: Icon(
+                                    liked ? Icons.favorite : Icons.favorite_outline,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 15),
+                          if (player.problem != null)
+                            Text(
+                              player.problem!,
+                              style: TextStyle(color: context.colors.error),
                             ),
-                    ),
-                  );
-                },
-              ),
+                          _Progress(player, key: ValueKey(song.id)),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              IconButton(
+                                tooltip: 'Shuffle',
+                                isSelected: order.shuffled,
+                                onPressed: player.shuffle,
+                                icon: Icon(
+                                  Icons.shuffle,
+                                  color: order.shuffled
+                                      ? context.colors.primary
+                                      : context.muted,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Previous',
+                                iconSize: 34,
+                                onPressed: player.skipToPrevious,
+                                icon: const Icon(Icons.skip_previous_rounded),
+                              ),
+                              _PlayButton(player, large: true),
+                              IconButton(
+                                tooltip: 'Next',
+                                iconSize: 34,
+                                onPressed: player.skipToNext,
+                                icon: const Icon(Icons.skip_next_rounded),
+                              ),
+                              IconButton(
+                                tooltip: 'Repeat ${repeat.name}',
+                                onPressed: player.repeat,
+                                isSelected: repeat != Repeat.off,
+                                icon: Icon(
+                                  repeat == Repeat.one
+                                      ? Icons.repeat_one
+                                      : Icons.repeat,
+                                  color: repeat != Repeat.off
+                                      ? context.colors.primary
+                                      : context.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 22),
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Equalizer',
+                                onPressed: library.offline
+                                    ? null
+                                    : () => context.open(const _Equalizer()),
+                                icon: Icon(
+                                  Icons.tune,
+                                  color: library.user.eq.enabled
+                                      ? context.colors.primary
+                                      : null,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  player.converted
+                                      ? 'MP3 · 192 kbps'
+                                      : library.has(song)
+                                      ? 'Downloaded'
+                                      : song.format.toUpperCase(),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  style: context.note,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Play queue',
+                                onPressed: () => context.open(const _QueuePage()),
+                                icon: const Icon(Icons.queue_music),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                      final transport = KeyedSubtree(
+                        key: const ValueKey('now-playing-transport'),
+                        child: controls,
+                      );
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: Center(
+                          child: wide
+                              ? Row(
+                                  children: [
+                                    Expanded(child: Center(child: artwork)),
+                                    const SizedBox(width: 32),
+                                    Expanded(child: transport),
+                                  ],
+                                )
+                              : ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: 520,
+                                    minHeight: math.max(0.0, bounds.maxHeight - 24),
+                                  ),
+                                  // Let the cover occupy the remaining space above
+                                  // the controls. Bias it down gently, instead of
+                                  // creating a large empty gap between the two.
+                                  child: IntrinsicHeight(
+                                    child: Column(
+                                      children: [
+                                        Expanded(
+                                          child: Align(
+                                            alignment: const Alignment(0, .55),
+                                            child: artwork,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 24),
+                                        transport,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ),
           ),
         );

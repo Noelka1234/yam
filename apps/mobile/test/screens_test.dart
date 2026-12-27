@@ -275,7 +275,13 @@ void main() {
     final transport = tester.getRect(find.byKey(const ValueKey('now-playing-transport')));
     expect(transport.bottom, inInclusiveRange(810.0, 844.0));
     final cover = tester.getRect(find.byKey(const ValueKey('now-playing-artwork')));
-    expect(transport.top - cover.bottom, inInclusiveRange(18.0, 55.0));
+    expect(transport.top - cover.bottom, inInclusiveRange(20.0, 85.0));
+    // The full transport must not be boxed in; only Play/Pause is glass.
+    final transportFinder = find.byKey(const ValueKey('now-playing-transport'));
+    expect(find.ancestor(of: transportFinder, matching: find.byType(GlassPanel)), findsNothing);
+    expect(find.descendant(of: transportFinder, matching: find.byType(GlassPanel)), findsOneWidget);
+    expect(find.descendant(of: transportFinder, matching: find.byType(Divider)), findsNothing);
+    expect(cover.width, greaterThan(300));
     await _awaitArtwork(tester);
     await _shot(tester, 'glass-playing');
     await tester.tap(find.byTooltip('Play queue'));

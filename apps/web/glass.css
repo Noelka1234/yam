@@ -6,12 +6,12 @@ body[data-glass] {
   --line: #18212b32;
   --text: #12171d;
   --dim: #343c45;
-  --accent: #832510;
+  --accent: #70200e;
   --ink: #fff;
   --display: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --surface: var(--panel);
-  --film: rgba(253, 254, 255, 0.32);
-  --plate: rgba(249, 250, 251, 0.85);
+  --film: rgba(253, 254, 255, 0.14);
+  --plate: rgba(249, 250, 251, 0.64);
   --rim: rgba(255, 255, 255, 0.78);
   --edge: rgba(24, 33, 45, 0.22);
   --shine: rgba(255, 255, 255, 0.46);
@@ -25,11 +25,11 @@ body[data-glass='dark'] {
   --side: #191d23;
   --line: #edf2ff36;
   --text: #ffffff;
-  --dim: #e0e5ed;
-  --accent: #ffb79f;
+  --dim: #f0f3f8;
+  --accent: #ffd3c4;
   --ink: #191211;
-  --film: rgba(25, 27, 34, 0.34);
-  --plate: rgba(23, 26, 32, 0.87);
+  --film: rgba(25, 27, 34, 0.16);
+  --plate: rgba(23, 26, 32, 0.66);
   --rim: rgba(255, 255, 255, 0.48);
   --edge: rgba(235, 240, 255, 0.14);
   --shine: rgba(255, 255, 255, 0.11);
@@ -43,11 +43,11 @@ body[data-glass='dark'] {
   height: 118%;
   pointer-events: none;
   z-index: -1;
-  opacity: 0.21;
-  filter: saturate(1.35);
+  opacity: 0.30;
+  filter: saturate(1.6);
 }
 [data-glass='dark'] #art-light {
-  opacity: 0.23;
+  opacity: 0.27;
 }
 [data-glass] .listening {
   border: none;
@@ -406,9 +406,8 @@ button[data-act='resetTheme'] {
     --surface: var(--film);
   }
   [data-glass] :is(aside, footer, #menu, dialog, #preview-tools, #up-next) {
-    -webkit-backdrop-filter: saturate(145%) blur(16px);
-    backdrop-filter: saturate(145%) blur(16px);
-    --surface: var(--plate);
+    -webkit-backdrop-filter: saturate(160%) blur(9px);
+    backdrop-filter: saturate(160%) blur(9px);
     background:
       linear-gradient(138deg, var(--shine), transparent 30%, transparent 77%, var(--shine)), var(--surface);
     box-shadow:
@@ -417,11 +416,8 @@ button[data-act='resetTheme'] {
       var(--depth);
     border-color: var(--edge);
   }
-  [data-glass] :is(aside, footer) {
-    --surface: var(--film);
-  }
-  [data-glass] footer {
-    --surface: color-mix(in srgb, var(--film) 65%, var(--bg));
+  [data-glass] :is(#menu, dialog, #preview-tools, #up-next) {
+    --surface: var(--plate);
   }
   [data-glass] :is(.controls button:not(#toggle):hover, .tools button:hover, .secondary:hover, .theme:hover) {
     background: var(--shine);
@@ -441,13 +437,8 @@ button[data-act='resetTheme'] {
       inset 0 -1px 1px var(--edge);
     background: linear-gradient(152deg, var(--shine), transparent 60%);
   }
-  @supports (backdrop-filter: url(#rim) blur(1px)) {
-    [data-glass] footer {
-      backdrop-filter: url(#rim) saturate(145%) blur(12px);
-    }
-  }
   @supports (mask-composite: exclude) {
-    /* Only the two-pixel perimeter refracts the underlying colors. */
+    /* Limit the specular and dispersion effect to the perimeter. */
     [data-glass] :is(footer, aside, #up-next, dialog:not(.customize))::before {
       content: '';
       pointer-events: none;
@@ -472,6 +463,40 @@ button[data-act='resetTheme'] {
         linear-gradient(#000 0 0);
       mask-composite: exclude;
     }
+    @supports (backdrop-filter: url(#rim)) {
+      [data-glass] footer::before {
+        backdrop-filter: url(#rim) saturate(155%);
+      }
+    }
+  }
+}
+
+/* Stable, restrained motion: do not deform text or replay entrance effects on rerenders. */
+[data-glass] :is(.grid, .text-reveal, .hero-text, .swap, .glow, .pop),
+[data-glass] :is(#toggle, #mute, [data-act='like']) svg {
+  animation: none;
+}
+[data-glass] .card:hover .stack::before,
+[data-glass] .card:hover .stack::after,
+[data-glass] .primary:hover,
+[data-glass] .avatars:hover span {
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-glass] #menu,
+  [data-glass] dialog[open] {
+    animation: glass-enter 150ms cubic-bezier(.2,.8,.2,1) both;
+  }
+  [data-glass] #menu { transform-origin: top left; }
+  [data-glass] :is(.controls button, .tools button, .listening .actions button) {
+    transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+  }
+  [data-glass] :is(.controls button, .tools button, .listening .actions button):active {
+    transform: scale(.96);
+  }
+  @keyframes glass-enter {
+    from { opacity: 0; transform: translateY(3px) scale(.99); }
+    to { opacity: 1; transform: none; }
   }
 }
 @media (max-width: 920px) {

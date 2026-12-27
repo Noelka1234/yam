@@ -103,6 +103,17 @@ def exercise(url):
                 save()
                 p.click("#now-info")
             p.wait_for_selector(f"body[data-glass={theme}]")
+            # On browsers with backdrop compositing, the transport and sidebar
+            # must actually reveal the artwork/content behind them.
+            assert p.evaluate("""() => {
+                if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+                return ['footer', 'aside'].every(selector => {
+                    const style = getComputedStyle(document.querySelector(selector))
+                    const alpha = parseFloat(style.backgroundColor.split(',').pop())
+                    return style.backdropFilter.includes('blur(') && alpha > 0 && alpha < .25
+                })
+            }""")
+            assert p.eval_on_selector('#toggle svg', 'el=>getComputedStyle(el).animationName') == 'none'
             for pixel in (255, 0):
                 p.wait_for_function(
                     """v=>Math.abs(document.querySelector('#art-light')

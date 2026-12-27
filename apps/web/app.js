@@ -124,7 +124,7 @@ function notify(text, ok = false) {
   toastTimer = setTimeout(() => el.classList.remove('open'), 2900)
 }
 function burst(target, heart = false) {
-  if (reduced.matches || !target) return
+  if (reduced.matches || document.body.dataset.glass || !target) return
   const { left, top, width, height } = target.getBoundingClientRect()
   for (let i = 0; i < (heart ? 10 : 48); i++) {
     const p = document.createElement('i'),

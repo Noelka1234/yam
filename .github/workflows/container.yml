@@ -22,36 +22,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  retire-public-package:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect Yam registry visibility and retire approved public package'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Retire explicitly approved public Yam package
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          endpoint=/users/Noelka1234/packages/container/yam
-          metadata=$(gh api "$endpoint")
-          printf '%s\n' "$metadata" | jq '{name, package_type, visibility, version_count, owner: .owner.login, id}'
-          versions=$(gh api "$endpoint/versions?per_page=100")
-          printf '%s\n' "$versions" | jq 'map({name, id, tags: .metadata.container.tags})'
-          printf '%s\n' "$metadata" | jq -e '(.owner.login | ascii_downcase) == "noelka1234" and .name == "yam" and .package_type == "container" and .visibility == "public"'
-          printf '%s\n' "$versions" | jq -e 'any(.[]; .name == "sha256:241ea9353c67e761533868b70f56aeb0ab313626adb2cd4565fc2059ce8db2ca" and (.metadata.container.tags | index("beta")))'
-
-          gh api --method DELETE "$endpoint"
-          echo "Public package deletion accepted by GitHub."
   package:
-    if: github.ref == 'refs/heads/main' && github.event.head_commit.message != 'Inspect Yam registry visibility and retire approved public package'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write
     env:
       IMAGE: ghcr.io/noelka1234/yam
     steps:

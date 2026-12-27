@@ -555,10 +555,12 @@ def catalogue(data, before, limit):
     with closing(connect(data)) as db:
         rows = db.execute(
             """
-        SELECT id,title,artist,album,album_artist,genre,year,track_number,disc_number,
+        SELECT t.id,title,artist,album,t.album_artist,genre,year,track_number,disc_number,
                duration,format,art, bpm,energy,loudness_db,musical_key,centroid_hz,
-               flatness,bass,dynamics_db,pulse,failed AS analysis_failed
-        FROM available_tracks t LEFT JOIN audio_features ON track=t.id
+               flatness,bass,dynamics_db,pulse,failed AS analysis_failed,
+               m.album_id,m.album_title,m.album_artist AS album_display_artist
+        FROM available_tracks t LEFT JOIN audio_features f ON f.track=t.id
+        LEFT JOIN album_members m ON m.track=t.id
         WHERE t.id<? ORDER BY t.id DESC LIMIT ?""",
             (before, limit),
         )
@@ -925,6 +927,14 @@ def create_app():
         r["name"] for r in app[DB].execute("PRAGMA table_info(history)")
     }:
         app[DB].execute("ALTER TABLE history ADD COLUMN outcome TEXT")
+    track_columns = {r['name'] for r in app[DB].execute('PRAGMA table_info(tracks)')}
+    for column, definition in (
+        ('album_artist_tag', 'TEXT'), ('release_id', 'TEXT'),
+        ('compilation', 'INTEGER NOT NULL DEFAULT 0'),
+        ('album_tag_version', 'INTEGER NOT NULL DEFAULT 0'),
+    ):
+        if column not in track_columns:
+            app[DB].execute(f'ALTER TABLE tracks ADD COLUMN {column} {definition}')
     app[LIB] = Library(data, roots, max(2, int(os.getenv("SCAN_INTERVAL", "60"))))
     app[ATTEMPTS] = {}
     app[HASH_SLOTS] = asyncio.Semaphore(2)

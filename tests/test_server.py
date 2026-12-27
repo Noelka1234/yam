@@ -6,7 +6,7 @@ import wave
 from pathlib import Path
 
 import pytest
-from mutagen.id3 import APIC, TALB, TCON, TDRC, TIT2, TPE1, TRCK
+from mutagen.id3 import APIC, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, TXXX
 from mutagen.wave import WAVE
 
 from apps.server.main import LIB, create_app
@@ -493,3 +493,53 @@ async def test_transition_windows(server):
             assert b"".join(pieces) == signal.tobytes()
     assert (await c.get(url + "3")).status == 416
     assert (await c.get("/api/stream/1", headers={"Range": "bytes=0-3"})).status == 206
+
+
+async def test_album_grouping_with_real_metadata_and_pagination(server):
+    c = server
+    await c.post('/api/setup', json=ADMIN)
+    lib = c.app[LIB]
+    root = lib.roots[0]
+    album = root / 'Example' / 'Midnight'
+    a = '41acb018-a569-4b69-88b6-4d72e77e1111'
+    b = '41acb018-a569-4b69-88b6-4d72e77e2222'
+    def tagged(path, title, artist, name, number, album_artist=None, release=None):
+        sample(path)
+        audio = WAVE(path)
+        audio.add_tags()
+        for frame, value in [(TIT2,title),(TPE1,artist),(TALB,name),(TDRC,'2021'),(TRCK,str(number))]:
+            audio.tags.add(frame(text=value))
+        if album_artist:
+            audio.tags.add(TPE2(text=album_artist))
+        if release:
+            audio.tags.add(TXXX(desc='MusicBrainz Album Id',text=release))
+        audio.save()
+    paths = [album/'01 - One.wav',album/'Disc 2'/'02 - Two.wav',root/'Example'/'Other edition'/'01 - Other.wav']
+    tagged(paths[0],'One','Example','Midnight',1,'Example',a)
+    tagged(paths[1],'Two','EXAMPLE feat. Guest','midnight',2)
+    tagged(paths[2],'Other','Example','Midnight',1,'Example',b)
+    before = [p.read_bytes() for p in paths]
+    assert lib.reconcile(False) == (3,0)
+    tracks = (await (await c.get('/api/tracks')).json())
+    by_title = {t['title']:t for t in tracks}
+    assert by_title['One']['album_id'] == by_title['Two']['album_id']
+    assert by_title['One']['album_id'] != by_title['Other']['album_id']
+    assert by_title['Two']['album_display_artist'] == 'Example'
+    assert by_title['Two']['disc_number'] == 2
+    assert 'path' not in by_title['One'] and 'release_id' not in by_title['One']
+    seen = []
+    while True:
+        query = '?limit=1' + (f"&before={seen[-1]['id']}" if seen else '')
+        page = await (await c.get('/api/tracks'+query)).json()
+        if not page: break
+        seen.extend(page)
+    assert [t['album_id'] for t in seen] == [t['album_id'] for t in tracks]
+    assert [p.read_bytes() for p in paths] == before
+    # Force the new-tag migration path without changing music or track IDs.
+    from apps.server.library import connect
+    from contextlib import closing
+    with closing(connect(lib.data)) as db, db:
+        db.execute('UPDATE tracks SET album_tag_version=0')
+    lib.reconcile(False)
+    again = await (await c.get('/api/tracks')).json()
+    assert [(t['id'],t['album_id']) for t in again] == [(t['id'],t['album_id']) for t in tracks]

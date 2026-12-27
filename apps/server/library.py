@@ -12,7 +12,7 @@ from pathlib import Path
 from packages.library_scanner.normalizer import normalize_record
 from packages.library_scanner.scanner import SUPPORTED_FORMATS, scan_file
 
-from . import audio
+from . import audio, albums
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,8 @@ def metadata(root, path, art):
     if "error" in raw:
         raise ValueError(raw["error"])
     row = normalize_record(raw)
-    folders = path.relative_to(root).parts[:-1]
+    folder, inferred_disc = albums.directory(path)
+    folders = folder.relative_to(root).parts if folder.is_relative_to(root) else ()
     artist = row["artist"] or row["album_artist"]
     title = row["title"] or path.stem
     if not artist and raw["title_source"] == "filename" and " - " in title:
@@ -50,23 +51,30 @@ def metadata(root, path, art):
         row["genre"],
         row["date"],
         row["track_number"],
-        row["disc_number"],
+        row["disc_number"] or inferred_disc,
         row["duration_seconds"],
         row["format"][1:],
         cover,
+        row['album_artist'],
+        albums.release_id(raw.get('release_id')),
+        int(albums.key(raw.get('compilation')) in ('1', 'true', 'yes')),
+        1,
     )
 
 
 UPSERT = """
 INSERT INTO tracks(root,path,stamp,title,artist,album,album_artist,genre,year,
-                   track_number,disc_number,duration,format,art)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   track_number,disc_number,duration,format,art,album_artist_tag,
+                   release_id,compilation,album_tag_version)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(path) DO UPDATE SET
     root=excluded.root, stamp=excluded.stamp, title=excluded.title,
     artist=excluded.artist, album=excluded.album, album_artist=excluded.album_artist,
     genre=excluded.genre, year=excluded.year, track_number=excluded.track_number,
     disc_number=excluded.disc_number, duration=excluded.duration,
-    format=excluded.format, art=excluded.art
+    format=excluded.format, art=excluded.art,
+    album_artist_tag=excluded.album_artist_tag, release_id=excluded.release_id,
+    compilation=excluded.compilation, album_tag_version=excluded.album_tag_version
 """
 
 
@@ -90,12 +98,13 @@ class Library:
         changed = errors = 0
         with closing(connect(self.data)) as db:
             for root in self.roots:
-                known = dict(
-                    db.execute(
-                        "SELECT path,stamp FROM available_tracks WHERE root=?",
+                known = {
+                    row['path']: (row['stamp'], row['album_tag_version'])
+                    for row in db.execute(
+                        "SELECT path,stamp,album_tag_version FROM available_tracks WHERE root=?",
                         (str(root),),
                     )
-                )
+                }
                 failures = []
                 for folder, dirs, names in os.walk(root, onerror=failures.append):
                     for name in sorted(names):
@@ -112,7 +121,7 @@ class Library:
                             if not path.is_file():
                                 continue
                             stamp = file_stamp(path)
-                            if not force and old == stamp:
+                            if not force and old == (stamp, 1):
                                 continue
                             values = metadata(root, path, self.data / "art")
                             if path.resolve() != path or file_stamp(path) != stamp:
@@ -151,6 +160,8 @@ class Library:
                 self.status["unavailable"] = db.execute(
                     "SELECT COUNT(*) FROM unavailable"
                 ).fetchone()[0]
+            if changed or force or self.status['revision'] == 0:
+                albums.rebuild(db)
         return changed, errors
 
     def pending(self):

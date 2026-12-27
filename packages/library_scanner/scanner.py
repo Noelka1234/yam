@@ -190,6 +190,8 @@ def scan_file(path, artwork_dir, *, hash_audio=True):
                     "date": "TDRC",
                     "tracknumber": "TRCK",
                     "discnumber": "TPOS",
+                    "musicbrainz_albumid": "TXXX:MusicBrainz Album Id",
+                    "compilation": "TCMP",
                 }.items()
                 if frame in tags
             }
@@ -211,6 +213,8 @@ def scan_file(path, artwork_dir, *, hash_audio=True):
             "artist": get_tag(tags, "artist"),
             "album": get_tag(tags, "album"),
             "album_artist": get_tag(tags, "albumartist"),
+            "release_id": get_tag(tags, "musicbrainz_albumid", "musicbrainz album id"),
+            "compilation": get_tag(tags, "compilation"),
             "genre": get_tag(tags, "genre"),
             "date": get_tag(tags, "date", "year"),
             "track_number": track_number,

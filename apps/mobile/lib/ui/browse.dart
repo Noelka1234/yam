@@ -5,10 +5,10 @@ void _album(BuildContext context, Song song) {
   final songs = library.catalogue.albums[song.albumKey] ?? [song];
   context.open(
     _Collection(
-      song.album,
+      song.albumTitle,
       songs,
-      subtitle: [song.albumArtist, song.year].nonNulls.join(' · '),
-      art: song,
+      subtitle: [song.albumDisplayArtist, song.year].nonNulls.join(' · '),
+      art: songs.firstWhere((s) => s.art != null, orElse: () => song),
     ),
   );
 }
@@ -211,7 +211,7 @@ class _HomeState extends State<_Home> {
               padding: const EdgeInsets.symmetric(horizontal: gutter),
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, index) =>
-                  _AlbumTile(albums[index].first, 146),
+                  _AlbumTile(albums[index].firstWhere((s) => s.art != null, orElse: () => albums[index].first), 146),
             ),
           ),
           Heading(
@@ -502,13 +502,13 @@ class _AlbumTile extends StatelessWidget {
           Cover(song, size: size),
           const SizedBox(height: 8),
           Text(
-            song.album,
+            song.albumTitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Text(
-            song.albumArtist,
+            song.albumDisplayArtist,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.note,
@@ -525,10 +525,10 @@ class _Albums extends StatelessWidget {
   Widget build(BuildContext context) {
     final albums =
         context.library.catalogue.albums.values
-            .map((list) => list.first)
+            .map((list) => list.firstWhere((s) => s.art != null, orElse: () => list.first))
             .toList()
           ..sort(
-            (a, b) => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
+            (a, b) => a.albumTitle.toLowerCase().compareTo(b.albumTitle.toLowerCase()),
           );
     return _Screen(
       'Albums',

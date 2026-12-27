@@ -356,15 +356,18 @@ window.addEventListener('popstate', ({ state }) => {
   $('[data-act="clear"]').hidden = !$('#query').value
   go(destination?.page || 'home', destination?.id, false, true)
 })
+const albumTitle = (t) => t.album_title || t.album
+const albumArtist = (t) => t.album_display_artist || t.album_artist
 function albumKey(t) {
-  return JSON.stringify([t.album_artist, t.album])
+  return t.album_id || JSON.stringify([t.album_artist, t.album].map(value =>
+    String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()))
 }
 function cards(items) {
   return `<div class="grid">${items
     .map(
       (t) => `<div class="card">
-    <button class="open-album" data-act="album" data-id="${t.id}"><div class="stack">${cover(t)}</div><b>${esc(t.album)}</b><span>${esc(t.album_artist)}</span></button>
-    ${btn('playAlbum', 'play', 'Play ' + t.album, `class="float-play" data-id="${t.id}"`)}</div>`,
+    <button class="open-album" data-act="album" data-id="${t.id}"><div class="stack">${cover(t)}</div><b>${esc(albumTitle(t))}</b><span>${esc(albumArtist(t))}</span></button>
+    ${btn('playAlbum', 'play', 'Play ' + albumTitle(t), `class="float-play" data-id="${t.id}"`)}</div>`,
     )
     .join('')}</div>`
 }
@@ -753,8 +756,8 @@ function render() {
       const t = tracks.get(selected)
       if (!t) return go('home')
       if (page === 'album') {
-        title = t.album
-        sub = [t.album_artist, t.year, t.genre].filter(Boolean).join(' · ')
+        title = albumTitle(t)
+        sub = [albumArtist(t), t.year, t.genre].filter(Boolean).join(' · ')
         rows = albumSongs(t)
       } else {
         title = t.artist
@@ -773,7 +776,7 @@ function render() {
       toolbar = view.toolbar
     }
     html =
-      `<div class="collection">${page === 'album' ? cover(rows[0]) : ''}<div><h1>${esc(title)}</h1>
+      `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
@@ -1188,9 +1191,10 @@ async function catalogue() {
   const records = new Map(),
     artists = new Map()
   for (const t of data) {
-    t.searchText = fold([t.title, t.artist, t.album, t.album_artist, t.genre, t.year].join(' '))
+    t.searchText = fold([t.title, t.artist, t.album, t.album_artist, albumTitle(t), albumArtist(t), t.genre, t.year].join(' '))
     tracks.set(t.id, t)
-    if (!records.has(albumKey(t))) records.set(albumKey(t), t)
+    const key = albumKey(t)
+    if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
     artists.set(t.artist, t)
   }
   albums = [...records.values()]

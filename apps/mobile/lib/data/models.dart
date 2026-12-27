@@ -17,6 +17,9 @@ class Song {
       artist = json['artist'],
       album = json['album'],
       albumArtist = json['album_artist'] ?? json['artist'],
+      albumId = json['album_id'],
+      albumTitle = json['album_title'] ?? json['album'],
+      albumDisplayArtist = json['album_display_artist'] ?? json['album_artist'] ?? json['artist'],
       format = json['format'],
       duration = seconds(json['duration']),
       disc = json['disc_number'] ?? 0,
@@ -31,16 +34,21 @@ class Song {
   final int id, disc, number;
   final Duration duration;
   final String title, artist, album, albumArtist, format;
-  final String? genre, year, art, key;
+  final String? genre, year, art, key, albumId;
+  final String albumTitle, albumDisplayArtist;
   final int? bpm;
   final double? energy;
 
-  (String, String) get albumKey => (albumArtist, album);
+  (String, String) get albumKey => albumId != null
+      ? ('id', albumId!)
+      : (albumArtist.trim().toLowerCase(), album.trim().toLowerCase());
   late final String search = [
     title,
     artist,
     album,
     albumArtist,
+    albumTitle,
+    albumDisplayArtist,
     genre,
     year,
   ].nonNulls.join(' ').toLowerCase();
@@ -59,6 +67,9 @@ class Song {
     'artist': artist,
     'album': album,
     'album_artist': albumArtist,
+    'album_id': albumId,
+    'album_title': albumTitle,
+    'album_display_artist': albumDisplayArtist,
     'genre': genre,
     'year': year,
     'art': art,

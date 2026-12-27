@@ -95,6 +95,10 @@ For installations and service workers, serve over HTTPS or use localhost. Plain 
 
 The current mobile client is the responsive PWA. A native wrapper can start with an origin picker, open the selected server in a same-origin WebView and later replace the audio element with platform playback and download services. No native packages are required or included.
 
+### Smart album grouping
+
+Yam groups tracks on the server and shares the same album identity with web and mobile clients. It uses normalized release titles and album artists, embedded MusicBrainz release IDs, year, disc and track positions, and matching local folders or cover art when tags are incomplete. Missing album-artist tags and featured artists can be reconciled; known different releases and conflicting editions stay separate. Yam never rewrites audio files or tags. Existing libraries refresh their album metadata automatically on the first scan after upgrading; track IDs, likes and playlists stay intact.
+
 ### Audio and metadata
 
 MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.

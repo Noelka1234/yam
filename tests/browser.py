@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestServer
 from playwright.sync_api import sync_playwright
 
 from apps.server.main import create_app
-from tests import glass, transitions
+from tests import glass, transitions, albums_browser
 
 
 def fixture(music):
@@ -466,6 +466,7 @@ async def main():
             await asyncio.to_thread(exercise, str(server.make_url("/")), music)
     await transitions.main()
     await glass.main()
+    await albums_browser.main()
 
 
 if __name__ == "__main__":

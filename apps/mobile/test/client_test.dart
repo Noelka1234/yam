@@ -12,6 +12,33 @@ import 'package:yam/playback/queue.dart';
 import 'helpers.dart';
 
 void main() {
+  test('catalogue uses server album identity and preserves it offline', () {
+    final first = Song.fromJson({
+      ...tone(1).toJson(),
+      'album': 'Midnight',
+      'album_artist': 'Example',
+      'album_id': 'same-release',
+      'album_title': 'Midnight',
+      'album_display_artist': 'Example',
+    });
+    final second = Song.fromJson({
+      ...tone(2).toJson(),
+      'album': 'MIDNIGHT',
+      'album_artist': 'Example feat. Guest',
+      'album_id': 'same-release',
+      'album_title': 'Midnight',
+      'album_display_artist': 'Example',
+    });
+    final other = Song.fromJson({
+      ...first.toJson(), 'id': 3, 'album_id': 'another-release',
+    });
+    final cached = Song.fromJson(second.toJson());
+    final catalogue = Catalogue([first, cached, other]);
+    expect(catalogue.albums.length, 2);
+    expect(catalogue.albums[first.albumKey]!.map((t) => t.id).toSet(), {1, 2});
+    expect(cached.albumDisplayArtist, 'Example');
+  });
+
   test('private IPv4 and IPv6, hostnames, malformed addresses', () {
     expect(
       serverOrigin('192.168.0.202:8040').origin,

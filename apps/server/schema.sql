@@ -5,7 +5,13 @@ CREATE TABLE IF NOT EXISTS tracks (
     title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL,
     album_artist TEXT NOT NULL, genre TEXT, year TEXT,
     track_number INTEGER, disc_number INTEGER, duration REAL NOT NULL,
-    format TEXT NOT NULL, art TEXT
+    format TEXT NOT NULL, art TEXT,
+    album_artist_tag TEXT, release_id TEXT, compilation INTEGER NOT NULL DEFAULT 0,
+    album_tag_version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS album_members (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    album_id TEXT NOT NULL, album_title TEXT NOT NULL, album_artist TEXT NOT NULL
 );
 -- A mounted directory can briefly look empty after a NAS restart. Removing
 -- rows here would cascade through listening history, likes and playlists.

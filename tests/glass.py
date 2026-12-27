@@ -94,6 +94,13 @@ def exercise(url):
             return alpha > 0 && alpha < .25 && button.backgroundImage !== 'none'
         }""")
         shot("home")
+        p.locator('#query').focus()
+        assert p.eval_on_selector('#query', 'el=>getComputedStyle(el).outlineStyle') == 'none'
+        assert p.evaluate("""() => {
+            const style = getComputedStyle(document.querySelector('header .search'))
+            return style.outlineStyle === 'none' && style.boxShadow !== 'none'
+        }""")
+        shot("search-focus")
         p.click('#nav [data-act="mixes"]')
         p.wait_for_selector(".mix-section")
         shot("mixes")

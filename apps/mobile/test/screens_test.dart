@@ -321,6 +321,14 @@ void main() {
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('ios-search-field'));
     expect(search, findsOneWidget);
+    final logo = tester.getRect(find.byKey(const ValueKey('ios-header-mark')));
+    final field = tester.getRect(search);
+    final profile = tester.getRect(find.byTooltip('Settings'));
+    expect(field.left, greaterThan(logo.right));
+    expect(field.right, lessThanOrEqualTo(profile.left));
+    expect(field.center.dy, closeTo(logo.center.dy, 1));
+    expect(field.center.dy, closeTo(profile.center.dy, 1));
+    expect(field.width, greaterThan(150));
     expect(find.byKey(const ValueKey('nav-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-2')), findsNothing);

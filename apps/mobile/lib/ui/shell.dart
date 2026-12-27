@@ -86,9 +86,55 @@ class _ShellState extends State<Shell> {
                       padding: const EdgeInsets.fromLTRB(gutter, 10, 8, 10),
                       child: Row(
                         children: [
-                          const Mark(),
-                          const Spacer(),
-                          if (library.offline)
+                          if (iphone) ...[
+                            const Mark(key: ValueKey('ios-header-mark'), size: 26),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('ios-search-field'),
+                                controller: searchField,
+                                focusNode: searchFocus,
+                                autocorrect: false,
+                                textInputAction: TextInputAction.search,
+                                decoration: InputDecoration(
+                                  hintText: 'Search',
+                                  isDense: true,
+                                  prefixIcon: const Icon(Icons.search, size: 20),
+                                  prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+                                  suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                    borderSide: BorderSide(color: context.colors.outlineVariant),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                    borderSide: BorderSide(color: context.colors.primary),
+                                  ),
+                                  suffixIcon: searchField.text.isEmpty ? null : IconButton(
+                                    tooltip: 'Clear search',
+                                    onPressed: () {
+                                      searchField.clear();
+                                      setState(() => tab = 2);
+                                    },
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                ),
+                                onTap: () {
+                                  if (tab != 2) setState(() => tab = 2);
+                                },
+                                onChanged: (_) => setState(() => tab = 2),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ] else ...[
+                            const Mark(),
+                            const Spacer(),
+                          ],
+                          if (!iphone && library.offline)
                             TextButton.icon(
                               icon: const Icon(
                                 Icons.cloud_off_outlined,
@@ -99,7 +145,7 @@ class _ShellState extends State<Shell> {
                                   ? null
                                   : () => library.guard(library.refresh),
                             ),
-                          if (library.downloads.isNotEmpty)
+                          if (!iphone && library.downloads.isNotEmpty)
                             IconButton(
                               tooltip: 'Downloads',
                               onPressed: () => context.open(const _Downloads()),
@@ -125,45 +171,6 @@ class _ShellState extends State<Shell> {
                         ],
                       ),
                     ),
-                    if (iphone)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
-                        child: TextField(
-                          key: const ValueKey('ios-search-field'),
-                          controller: searchField,
-                          focusNode: searchFocus,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText: 'Search songs, artists, albums',
-                            prefixIcon: const Icon(Icons.search),
-                            contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(26),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(26),
-                              borderSide: BorderSide(color: context.colors.outlineVariant),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(26),
-                              borderSide: BorderSide(color: context.colors.primary),
-                            ),
-                            suffixIcon: searchField.text.isEmpty ? null : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                searchField.clear();
-                                setState(() => tab = 2);
-                              },
-                              icon: const Icon(Icons.close),
-                            ),
-                          ),
-                          onTap: () {
-                            if (tab != 2) setState(() => tab = 2);
-                          },
-                          onChanged: (_) => setState(() => tab = 2),
-                        ),
-                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: gutter),
                       child: Divider(),

@@ -2172,6 +2172,7 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 .dj-track div { min-width:0; display:grid; gap:2px; }
 .dj-track b, .dj-track span, .dj-track small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dj-track span, .dj-track small, .dj-track i { color:var(--dim); font-size:12px; }
+.dj-track small { letter-spacing:normal; font-weight:400; line-height:1.35; }
 .dj-track b { font-size:14px; }
 .dj-track i { font-style:normal; }
 .dj-current b { color: var(--text); }

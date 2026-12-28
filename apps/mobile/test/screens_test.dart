@@ -481,6 +481,7 @@ void main() {
     await tap(find.byTooltip('Minimize'));
     await tap(find.text('Mixes'));
     await _shot(tester, 'mixes');
+    await tester.scrollUntilVisible(find.text('Daily mix 02'), 220, scrollable: find.byType(Scrollable).first);
     await tap(find.text('Daily mix 02'));
     await tap(find.byTooltip('Song options').first);
     await _shot(tester, 'options');
@@ -535,10 +536,12 @@ void main() {
     expect(find.text('Your first tracks'), findsOneWidget);
     expect(find.text('First Light'), findsOneWidget);
     await tester.ensureVisible(find.text('Play DJ'));
+    await _shot(tester, 'dj-preview');
     await tester.tap(find.text('Play DJ'));
     await tester.pumpAndSettle();
     expect(f.api.djRequests.length, previewRequests);
     expect(find.text('In this session'), findsOneWidget);
+    await _shot(tester, 'dj-active');
     expect(f.player.order.songs.map((s) => s.id), [0, 1, 2, 3, 4, 5]);
     expect(f.player.current?.id, 0);
     expect(f.player.djReason(0), ['Outside your recent listening rotation.']);

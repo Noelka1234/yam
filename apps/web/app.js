@@ -400,8 +400,7 @@ function playerChanged() {
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
   if (['queue', 'now', 'display'].includes(page)) render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
-  if (djLive && !player.djStatus()) { djLive = false; djPlan = null; queueMicrotask(() => requestDjPreview()) }
-  updateDjCard()
+  syncDjCard()
   if (trackChanged && !reduced.matches) {
     for (const art of all('#now-info > .cover, .listening-cover > .cover, .tv-art > .cover'))
       art.classList.add('track-incoming-art')
@@ -551,6 +550,14 @@ function updateDjCard() {
   card.outerHTML = djControls()
   if (selector) $('.dj-section')?.querySelector(selector)?.focus({ preventScroll: true })
 }
+function syncDjCard() {
+  if (djLive && !player?.djStatus()) {
+    djLive = false; djPlan = null
+    queueMicrotask(() => requestDjPreview())
+  }
+  updateDjCard()
+}
+document.addEventListener('yam:player', () => { if (djLive) syncDjCard() })
 async function requestDjPreview(force = false) {
   if (!player || !$('.dj-section')) return
   if (force) {
@@ -563,7 +570,14 @@ async function requestDjPreview(force = false) {
   try {
     const plan = await api('dj', 'POST', { mood: djMood, discovery: djDiscovery })
     if (request !== djRequest) return
-    djPlan = { ...plan, tracks: plan.tracks.filter(id => tracks.has(id)) }
+    // A scan may finish before the browser receives its catalogue event.
+    // Refresh once rather than silently dropping songs from the preview.
+    if (plan.tracks.some(id => !tracks.has(id))) {
+      await catalogue()
+      if (request !== djRequest) return
+    }
+    if (plan.tracks.some(id => !tracks.has(id))) throw Error('Your library changed. Refresh picks.')
+    djPlan = plan
   } catch (error) {
     if (request === djRequest) djError = error.message
   } finally {

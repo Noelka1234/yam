@@ -49,6 +49,8 @@ def exercise(url):
         assert len(first) == 6
         p.get_by_text("See all 6 tracks", exact=True).click()
         assert p.locator(".dj-tracks li").count() == 6
+        if os.getenv("DJ_SCREENSHOTS"):
+            p.locator(".dj-section").screenshot(path=str(Path(os.environ["DJ_SCREENSHOTS"]) / "dj-preview.png"))
         assert p.request.get(url + "api/me").json()["playback"] == original["playback"]
         assert p.request.get(url + "api/me").json()["history"] == original["history"]
         calls = len(requests)
@@ -79,6 +81,12 @@ def exercise(url):
         p.get_by_text("In this session", exact=True).wait_for()
         assert p.locator(".dj-tracks li").count() >= 2
         assert p.locator(".dj-current i").inner_text() == "Current"
+        p.click("#toggle")
+        p.get_by_text("DJ session paused", exact=True).wait_for()
+        p.click("#toggle")
+        p.get_by_text("DJ session playing", exact=True).wait_for()
+        if os.getenv("DJ_SCREENSHOTS"):
+            p.locator(".dj-section").screenshot(path=str(Path(os.environ["DJ_SCREENSHOTS"]) / "dj-active.png"))
         assert len(state["queue"]) == len(set(state["queue"]))
 
         # Leaving DJ for ordinary browsing resets the adaptive session.
@@ -88,6 +96,7 @@ def exercise(url):
         calls = len(requests)
         with p.expect_response(lambda r: "/api/history/" in r.url and r.request.method == "POST" and r.ok):
             p.click("#next")
+        # No adaptive continuation for an ordinary queue.
         assert len(requests) == calls
         p.set_viewport_size({"width": 375, "height": 812})
         # The narrow navigation is an offscreen drawer; :visible alone

@@ -547,6 +547,7 @@ export function createPlayer({
     e.currentTarget.setAttribute('aria-pressed', !!order)
     replan()
     notify(order ? 'Shuffle on' : 'Shuffle off')
+    document.dispatchEvent(new Event('yam:player'))
   }
   el('repeat').onclick = (e) => {
     stopDj()
@@ -558,6 +559,7 @@ export function createPlayer({
     e.currentTarget.innerHTML = icon('repeat') + (repeat === 2 ? '<sup>1</sup>' : '')
     replan()
     notify(label)
+    document.dispatchEvent(new Event('yam:player'))
   }
   el('convert').checked = localStorage.mp3 === 'true'
   el('convert').onchange = (e) => {

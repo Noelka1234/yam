@@ -2,6 +2,7 @@ import { createEqualizer } from './equalizer.js'
 import { createMediaTimeline } from './media-timeline.js'
 import { createTimeline } from './timeline.js'
 import { icon } from './icons.js'
+import { SMART_TRANSITION } from './smart-transition.js'
 
 export const clock = (seconds) => {
   const t = Math.max(0, Math.floor(seconds || 0))
@@ -39,8 +40,13 @@ export function createPlayer({
     following = false,
     interacted = false
   let dj = null, djRequest = 0
-  const stopDj = () => { dj = null; djRequest++ }
+  let autoplayRequest = 0, autoplayEnabled = true, soughtToEnd = false
+  const autoplayPreference = 'yam.autoplay.' + profile
+  try { autoplayEnabled = localStorage.getItem(autoplayPreference) !== 'false' } catch {}
+  const cancelAutoplay = () => { autoplayRequest++ }
+  const stopDj = () => { dj = null; djRequest++; cancelAutoplay() }
   const queueChanged = (keepDj = false) => {
+    cancelAutoplay()
     if (!keepDj) stopDj()
     generation++
     following = false
@@ -80,6 +86,7 @@ export function createPlayer({
     } finally { session.pending = false }
   }
   async function startDj(mood, discovery = 'balanced') {
+    cancelAutoplay()
     const request = ++djRequest
     const result = await api('dj', 'POST', { mood, discovery })
     if (request !== djRequest) return
@@ -121,21 +128,66 @@ export function createPlayer({
   const supported = !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
-    if (['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
+    if (['gapless', 'crossfade', SMART_TRANSITION].includes(saved?.mode)) mode = saved.mode
     if (Number.isInteger(saved?.fade) && saved.fade >= 1 && saved.fade <= 10) fade = saved.fade
   } catch {
     /* Start in direct mode if storage is unavailable. */
   }
-  const overlap = () => (mode === 'crossfade' ? fade : 0)
+  const overlap = () => (mode === SMART_TRANSITION ? SMART_TRANSITION : mode === 'crossfade' ? fade : 0)
+  // Device-local profile preference. Pair overrides are independent of
+  // queue ordering and are consulted only when that pair is adjacent.
+  const pairPreference = 'yam.transition-pairs.' + profile
+  const pairs = new Map()
+  try {
+    const savedPairs = JSON.parse(localStorage.getItem(pairPreference))
+    for (const [key, value] of Object.entries(savedPairs || {}).slice(-100)) {
+      if (/^\d+:\d+$/.test(key) && (value === SMART_TRANSITION ||
+          Number.isFinite(value) && value >= 0.25 && value <= 10)) pairs.set(key, value)
+    }
+  } catch {}
+  const pairKey = (from, to) => String(from) + ':' + String(to)
+  const pairOverride = (from, to) => from === to ? undefined : pairs.get(pairKey(from, to))
+  const pairOverlap = (from, to, setting) => pairOverride(from, to) ?? setting
+  const useTimed = () => mode !== 'direct' ||
+    pairOverride(current()?.id, nextChoice()?.id) !== undefined
+  // In Direct mode, an edited pair borrows timed playback only for that
+  // join. Finish the incoming track in the same graph so its audible
+  // overlap is preserved; its next unedited join returns to direct mode.
+  const scheduledNext = () => useTimed() ? nextChoice() : null
+  function savePair(from, to, setting) {
+    if (from !== current()?.id || to !== nextChoice()?.id || from === to)
+      throw Error('The next song changed. Reopen the editor for the current queue.')
+    if (setting !== null && setting !== SMART_TRANSITION &&
+        !(Number.isFinite(setting) && setting >= 0.25 && setting <= 10))
+      throw Error('Choose an overlap between 0.25 and 10 seconds.')
+    const key = pairKey(from, to)
+    pairs.delete(key)
+    if (setting !== null) pairs.set(key, setting)
+    if (pairs.size > 100) pairs.delete(pairs.keys().next().value)
+    try { localStorage.setItem(pairPreference, JSON.stringify(Object.fromEntries(pairs))) }
+    catch { notify('This transition applies until this tab closes.') }
+    replan()
+  }
+
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
-    timeline?.replan(overlap())
+    if (!timed && current() && useTimed() && mode === 'direct') {
+      source(position(), isPlaying(), converting)
+    } else timeline?.replan(overlap())
     if (el('content')?.querySelector('.listening')) changed()
   }
   function bindTransitions() {
     const select = el('transition'),
       slider = el('fade'),
       label = el('fade-setting')
+    const autoplay = el('autoplay')
+    autoplay.checked = autoplayEnabled
+    autoplay.onchange = () => {
+      autoplayEnabled = autoplay.checked
+      cancelAutoplay()
+      try { localStorage.setItem(autoplayPreference, String(autoplayEnabled)) }
+      catch { notify('Playback settings apply until this tab closes.') }
+    }
     select.value = mode
     slider.value = fade
     function draw() {
@@ -145,14 +197,17 @@ export function createPlayer({
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
       slider.style.setProperty('--progress', ((slider.value - 1) / 9) * 100 + '%')
       el('transition-note').textContent =
-        !supported && mode !== 'direct'
-          ? 'This browser preloads songs. Precise timing and fades depend on media support.'
-          : mode === 'direct'
-            ? 'Play each file as a separate stream. Saved for this profile on this device.'
-            : (mode === 'gapless'
-                ? 'Join songs without adding a pause.'
-                : 'Blend consecutive songs. Short songs use a shorter fade.') +
-              ' Yam buffers suitable originals and converts other tracks locally on your server.'
+        mode === SMART_TRANSITION
+          ? 'Adapt end-of-song fades to your local library’s tempo, rhythm, key and energy. Stable rhythms can align near the join; otherwise Yam uses a conservative fade. No speed changes or cuts. No internet service is needed.' +
+            (!supported ? ' This browser may only support preloading and a direct join.' : '')
+          : !supported && mode !== 'direct'
+            ? 'This browser preloads songs. Precise timing and fades depend on media support.'
+            : mode === 'direct'
+              ? 'Play each file as a separate stream. Saved for this profile on this device.'
+              : (mode === 'gapless'
+                  ? 'Join songs without adding a pause.'
+                  : 'Blend consecutive songs. Short songs use a shorter fade.') +
+                ' Yam buffers suitable originals and converts other tracks locally on your server.'
     }
     function update() {
       const wasDirect = mode === 'direct'
@@ -164,7 +219,7 @@ export function createPlayer({
       } catch {
         notify('Playback settings apply until this tab closes.')
       }
-      if (current() && (wasDirect !== (mode === 'direct') || timed !== (mode !== 'direct')))
+      if (current() && (wasDirect !== (mode === 'direct') || timed !== useTimed()))
         source(position(), isPlaying(), converting)
       else replan()
     }
@@ -287,7 +342,9 @@ export function createPlayer({
       serverEq: !graph && eq.enabled,
       ...graph,
       profile,
-      next: nextChoice,
+      next: scheduledNext,
+      queueNext: nextChoice,
+      pairOverlap,
       tick,
       fallback,
       started: beginHistory,
@@ -304,8 +361,9 @@ export function createPlayer({
       },
       ended(failed) {
         report('finish')
-        if (failed) {
-          index = nextChoice().index
+        const choice = nextChoice()
+        if (failed && choice) {
+          index = choice.index
           load(true, 0, true)
           notify('Could not prepare the next track. Using direct streaming.')
         } else step(1, true)
@@ -316,6 +374,7 @@ export function createPlayer({
     controls()
   }
   function play() {
+    cancelAutoplay()
     if (!current()) return
     interacted = true
     if (following) queueChanged()
@@ -335,6 +394,7 @@ export function createPlayer({
     })
   }
   function pause() {
+    cancelAutoplay()
     requestedPlay = false
     if (!timed) return audio.pause()
     offset = position()
@@ -343,8 +403,10 @@ export function createPlayer({
     save()
   }
   function source(seconds, resume, mp3, direct = false) {
+    cancelAutoplay()
+    soughtToEnd = false
     timeline?.stop()
-    timed = mode !== 'direct' && !direct
+    timed = useTimed() && !direct
     requestedPlay = resume
     converting = mp3
     offset = timed || mp3 ? seconds : 0
@@ -386,22 +448,55 @@ export function createPlayer({
     if (!current()) return
     interacted = true
     const at = Math.max(0, Math.min(seconds, current().duration))
-    if (timed && at === current().duration && isPlaying()) {
+    cancelAutoplay()
+    soughtToEnd = at === current().duration
+    if (timed && soughtToEnd && isPlaying()) {
       report('finish')
-      return step(1, true)
+      return step(1, true, false)
     }
-    if (timed || converting) source(at, isPlaying(), converting)
-    else audio.currentTime = at
+    if (timed || converting) {
+      source(at, isPlaying(), converting)
+      soughtToEnd = at === current().duration
+    } else audio.currentTime = at
     progress()
     save()
   }
-  function step(direction, auto = false) {
+  async function continueListening(seed) {
+    // Only natural ordinary-queue completion is allowed to start this
+    // request. Stop/restart, handoff, queue edits and settings changes fence it.
+    if (!autoplayEnabled || dj || repeat || following || !seed || queue.length >= 100000) return
+    const request = ++autoplayRequest
+    try {
+      const result = await api('autoplay/' + seed, 'POST', { exclude: [...new Set(queue)] })
+      if (request !== autoplayRequest || following || repeat || !autoplayEnabled || isPlaying()) return
+      const seen = new Set(queue)
+      const additions = []
+      for (const id of result.tracks || []) {
+        if (tracks.has(id) && !seen.has(id)) { seen.add(id); additions.push(id) }
+      }
+      const appended = additions.slice(0, 100000 - queue.length)
+      if (!appended.length) return
+      const at = queue.length
+      queue.push(...appended)
+      if (order) order.push(...appended.map((_, i) => at + i))
+      index = at
+      queueChanged()
+      load()
+      notify('Continuing with similar songs from your library.', true)
+    } catch {
+      // Old servers, disconnections and unavailable tracks must stop cleanly.
+      if (request === autoplayRequest) notify('Could not continue with similar songs.')
+    }
+  }
+  function step(direction, auto = false, natural = auto && !soughtToEnd) {
     if (!queue.length) return
     if (auto) {
       const choice = nextChoice()
       if (!choice) {
+        const seed = current()?.id
         load(false)
         save()
+        if (natural) return continueListening(seed)
         return
       }
       index = choice.index
@@ -582,6 +677,7 @@ export function createPlayer({
     if (current()) play()
   }
   function restore() {
+    cancelAutoplay()
     const selected = queue[index]
     const before = queue.slice(0, index).filter((id) => tracks.has(id)).length
     const oldLength = queue.length
@@ -609,6 +705,9 @@ export function createPlayer({
       return tracks.get(nextChoice()?.id)
     },
     current,
+    pairOverride,
+    savePair,
+    transitionSetting: overlap,
     startDj,
     djReason(id = current()?.id) {
       return dj?.reasons?.[id]?.slice() || []

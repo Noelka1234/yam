@@ -81,7 +81,7 @@ The music mount is read-only. Give container UID 10001 read and directory traver
 
 ## Daily mixes and EQ
 
-On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. They refresh at midnight UTC, when you revisit Home or Mixes, and shortly after a saved like or listening event while either overview is open. An open track list and the play queue keep their order.
+On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. Yam aims to keep each mix useful (up to 25 tracks, with a 10-track balancing target where the analyzed library supports it). Small clusters can borrow closely related tracks from larger clusters without duplicating them across mixes. A genuinely small or distinctive group may stay shorter rather than be padded with unrelated songs. They refresh at midnight UTC, when you revisit Home or Mixes, and shortly after a saved like or listening event while either overview is open. An open track list and the play queue keep their order.
 
 - **On Rotation** starts with recent favorites and likes. A fresh profile gets **Library picks** until it has listening history or likes.
 - **Discover** finds unsaved songs you haven't played in the last two weeks.
@@ -147,10 +147,53 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 - **Direct streaming** is the default. Use it for original file playback and low server load.
 - **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
 - **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
+- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser.
 
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 
 Yam retries interrupted downloads while buffered audio plays. If you lose the network for longer than the buffer lasts or the browser suspends audio, playback may pause. Without Web Audio, Yam preloads a second media element. Timing then depends on the browser, and crossfade requires volume control on each element.
+
+### Visual transition editor
+
+Open **Now Playing → Edit transition** (also available from the Transparent
+queue drawer) when there are two different consecutive songs. Yam requests
+only small local audio peak envelopes on demand, not full waveforms during
+ordinary playback. Compare the outgoing tail and incoming beginning, with
+cached BPM and key labels. Choose **Auto** for the existing adaptive Smart
+planner, **Fade** for a fixed overlap, or **Custom** for a fixed overlap
+expressed as seconds, estimated beats or four-beat bars. The ten-second
+ceiling and short-song limit keep both recordings intact. The visual
+shading estimates the plan; actual timing can be shortened by buffering,
+browser support and adaptive phase alignment.
+
+Pause playback before opening the editor if you want to audition the
+join. The preview decodes at most three bounded local PCM windows and
+uses its own conservative-volume audio graph; it never replaces the
+queue, records listening history or changes the source files. Auto
+audition uses the estimated overlap before optional phase refinement.
+Closing the editor, changing the controls or resuming normal playback
+stops it. **Apply to next transition** saves the override for that
+adjacent pair and profile in this browser (up to 100 pairs). Other
+pairs retain the normal playback mode; **Use playback default** removes
+the override. Applying in Direct mode may briefly restart timed
+streaming at the current position. This is a browser feature, not yet
+a native mobile editor.
+
+### Autoplay similar songs
+
+When an album or ordinary playback queue ends naturally, Yam can continue
+with up to ten related tracks from your own library at a time. This uses
+local sound analysis and listening history, with artist/genre tags as a
+fallback; it excludes songs already queued, the last song's known album,
+and tracks with negative listening signals. If no suitable song remains,
+playback stops rather than filling the queue with random music. Repeat
+modes and Yam DJ take priority, and manually skipping or clearing a queue
+does not start a new autoplay session.
+
+Browser autoplay is enabled by default. Change it in **Profiles & settings
+→ Playback → Autoplay similar songs**. The preference is saved for your
+profile in that browser. Offline or older servers stop normally. Autoplay requires access to your own Yam server,
+not the internet or an external music service.
 
 ### Transparent
 
@@ -232,13 +275,13 @@ Yam groups tracks on the server and shares the same album identity with web and 
 
 ### Audio and metadata
 
-MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed using Mutagen. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
+MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
 
 Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Gapless playback and crossfade](#gapless-playback-and-crossfade).
 
 ## Development
 
-Use Python 3.12 and FFmpeg with libmp3lame on PATH. The frontend is served directly from `apps/web` and requires no JavaScript build step.
+Use Python 3.12, FFprobe, and FFmpeg with libmp3lame on PATH. The frontend is served directly from `apps/web` and requires no JavaScript build step.
 
 ```sh
 python3 -m venv .venv

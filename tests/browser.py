@@ -341,7 +341,10 @@ def exercise(url, music):
         p.wait_for_selector("body.playing")
         animation("#play-status", "sweep")
         animation(".swap", "rise")
-        animation("#now .text-reveal", "rise")
+        # Track text now animates only on a real track identity change.
+        # The dedicated track_animation_browser test checks skips, natural
+        # endings, and absence of animation on same-track redraws.
+        assert p.locator("#now .now-copy b").inner_text()
         p.click("#mute")
         p.wait_for_selector("#mute[aria-label=Unmute]")
         animation("#mute svg", "flip")

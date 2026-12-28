@@ -9,6 +9,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 # Source and notice updates do not invalidate the expensive dependency layer.
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY docs/container-distribution.md ./docs/
 COPY packages/library_scanner/ packages/library_scanner/
 COPY apps/server/ apps/server/
 COPY apps/web/ apps/web/

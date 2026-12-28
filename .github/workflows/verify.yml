@@ -58,6 +58,7 @@ jobs:
           python -m playwright install --with-deps chromium --only-shell
           python -m pytest -q
           node tests/dj_player.mjs
+          node tests/autoplay_player.mjs
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
@@ -65,6 +66,7 @@ jobs:
           python -m tests.albums_browser
           python -m tests.smart_transition_browser
           python -m tests.dj_browser
+          python -m tests.autoplay_browser
           python -m tests.setup_browser
           python -m tests.handoff_browser
           python -m tests.replay_browser

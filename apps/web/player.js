@@ -40,8 +40,13 @@ export function createPlayer({
     following = false,
     interacted = false
   let dj = null, djRequest = 0
-  const stopDj = () => { dj = null; djRequest++ }
+  let autoplayRequest = 0, autoplayEnabled = true, soughtToEnd = false
+  const autoplayPreference = 'yam.autoplay.' + profile
+  try { autoplayEnabled = localStorage.getItem(autoplayPreference) !== 'false' } catch {}
+  const cancelAutoplay = () => { autoplayRequest++ }
+  const stopDj = () => { dj = null; djRequest++; cancelAutoplay() }
   const queueChanged = (keepDj = false) => {
+    cancelAutoplay()
     if (!keepDj) stopDj()
     generation++
     following = false
@@ -81,6 +86,7 @@ export function createPlayer({
     } finally { session.pending = false }
   }
   async function startDj(mood, discovery = 'balanced') {
+    cancelAutoplay()
     const request = ++djRequest
     const result = await api('dj', 'POST', { mood, discovery })
     if (request !== djRequest) return
@@ -137,6 +143,14 @@ export function createPlayer({
     const select = el('transition'),
       slider = el('fade'),
       label = el('fade-setting')
+    const autoplay = el('autoplay')
+    autoplay.checked = autoplayEnabled
+    autoplay.onchange = () => {
+      autoplayEnabled = autoplay.checked
+      cancelAutoplay()
+      try { localStorage.setItem(autoplayPreference, String(autoplayEnabled)) }
+      catch { notify('Playback settings apply until this tab closes.') }
+    }
     select.value = mode
     slider.value = fade
     function draw() {
@@ -320,6 +334,7 @@ export function createPlayer({
     controls()
   }
   function play() {
+    cancelAutoplay()
     if (!current()) return
     interacted = true
     if (following) queueChanged()
@@ -339,6 +354,7 @@ export function createPlayer({
     })
   }
   function pause() {
+    cancelAutoplay()
     requestedPlay = false
     if (!timed) return audio.pause()
     offset = position()
@@ -347,6 +363,8 @@ export function createPlayer({
     save()
   }
   function source(seconds, resume, mp3, direct = false) {
+    cancelAutoplay()
+    soughtToEnd = false
     timeline?.stop()
     timed = mode !== 'direct' && !direct
     requestedPlay = resume
@@ -390,22 +408,55 @@ export function createPlayer({
     if (!current()) return
     interacted = true
     const at = Math.max(0, Math.min(seconds, current().duration))
-    if (timed && at === current().duration && isPlaying()) {
+    cancelAutoplay()
+    soughtToEnd = at === current().duration
+    if (timed && soughtToEnd && isPlaying()) {
       report('finish')
-      return step(1, true)
+      return step(1, true, false)
     }
-    if (timed || converting) source(at, isPlaying(), converting)
-    else audio.currentTime = at
+    if (timed || converting) {
+      source(at, isPlaying(), converting)
+      soughtToEnd = at === current().duration
+    } else audio.currentTime = at
     progress()
     save()
   }
-  function step(direction, auto = false) {
+  async function continueListening(seed) {
+    // Only natural ordinary-queue completion is allowed to start this
+    // request. Stop/restart, handoff, queue edits and settings changes fence it.
+    if (!autoplayEnabled || dj || repeat || following || !seed || queue.length >= 100000) return
+    const request = ++autoplayRequest
+    try {
+      const result = await api('autoplay/' + seed, 'POST', { exclude: [...new Set(queue)] })
+      if (request !== autoplayRequest || following || repeat || !autoplayEnabled || isPlaying()) return
+      const seen = new Set(queue)
+      const additions = []
+      for (const id of result.tracks || []) {
+        if (tracks.has(id) && !seen.has(id)) { seen.add(id); additions.push(id) }
+      }
+      const appended = additions.slice(0, 100000 - queue.length)
+      if (!appended.length) return
+      const at = queue.length
+      queue.push(...appended)
+      if (order) order.push(...appended.map((_, i) => at + i))
+      index = at
+      queueChanged()
+      load()
+      notify('Continuing with similar songs from your library.', true)
+    } catch {
+      // Old servers, disconnections and unavailable tracks must stop cleanly.
+      if (request === autoplayRequest) notify('Could not continue with similar songs.')
+    }
+  }
+  function step(direction, auto = false, natural = auto && !soughtToEnd) {
     if (!queue.length) return
     if (auto) {
       const choice = nextChoice()
       if (!choice) {
+        const seed = current()?.id
         load(false)
         save()
+        if (natural) return continueListening(seed)
         return
       }
       index = choice.index
@@ -586,6 +637,7 @@ export function createPlayer({
     if (current()) play()
   }
   function restore() {
+    cancelAutoplay()
     const selected = queue[index]
     const before = queue.slice(0, index).filter((id) => tracks.has(id)).length
     const oldLength = queue.length

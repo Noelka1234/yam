@@ -153,6 +153,22 @@ With Web Audio, Yam schedules both songs on the same clock through the same EQ. 
 
 Yam retries interrupted downloads while buffered audio plays. If you lose the network for longer than the buffer lasts or the browser suspends audio, playback may pause. Without Web Audio, Yam preloads a second media element. Timing then depends on the browser, and crossfade requires volume control on each element.
 
+### Autoplay similar songs
+
+When an album or ordinary playback queue ends naturally, Yam can continue
+with up to ten related tracks from your own library at a time. This uses
+local sound analysis and listening history, with artist/genre tags as a
+fallback; it excludes songs already queued, the last song's known album,
+and tracks with negative listening signals. If no suitable song remains,
+playback stops rather than filling the queue with random music. Repeat
+modes and Yam DJ take priority, and manually skipping or clearing a queue
+does not start a new autoplay session.
+
+Browser autoplay is enabled by default. Change it in **Profiles & settings
+→ Playback → Autoplay similar songs**. The preference is saved for your
+profile in that browser. Autoplay requires access to your own Yam server,
+not the internet or an external music service.
+
 ### Transparent
 
 In **Profiles & settings → Appearance**, choose **Transparent**. Preview **System**, **Light** or **Dark** anywhere in the player. **Save appearance** stores the selection on your profile. **Cancel** returns to the saved theme. **Reset to Transparent** restores the default system appearance and leaves custom CSS and JavaScript intact.

@@ -21,6 +21,9 @@ MAX_ANCHORS = 12
 DJ_MOODS = ("auto", "chill", "focus", "workout")
 DJ_BATCH = 6
 DJ_EXCLUSIONS = 1000
+AUTOPLAY_EXCLUSIONS = 100000
+AUTOPLAY_BATCH = 10
+MIN_AUTOPLAY_AFFINITY = 0.35
 # Keep the original ranking exactly for balanced. Familiar users get more
 # weight on positive history; discovery users get more weight on novelty.
 DJ_STYLES = {
@@ -476,19 +479,29 @@ class Recommendations:
         return {"mood": mood, "mode": "audio" if analyzed else "metadata",
                 "tracks": selected, "discovery": discovery, "reasons": reasons}
 
-    def radio(self, tid):
+    def radio(self, tid, exclude=(), continuation=False):
         indices = np.flatnonzero(self.ids == tid)
         if not len(indices):
             return None
         index = indices[0]
         others = (self.ids != tid) & self.eligible
+        if continuation:
+            # Exclude existing queue AND the seed's album, even when the
+            # user finished only some tracks from the album. Never pad with
+            # irrelevant candidates when the available library is exhausted.
+            others &= ~np.isin(self.ids, exclude)
+            if self.rows[index]["album"].casefold() not in ("unknown album", ""):
+                others &= self.albums != self.albums[index]
         analyzed = others & self.sound.valid
         if self.sound.valid[index] and analyzed.any():
             match = self.sound.similar(index)
             # Do not let a popular but sonically unrelated song displace a neighbor.
-            mask = analyzed & (match >= 0.75 * match[analyzed].max())
+            floor = 0.75 * match[analyzed].max()
+            if continuation:
+                floor = max(floor, MIN_AUTOPLAY_AFFINITY)
+            mask = analyzed & (match >= floor)
             mode = "audio"
-        else:
+        if not (self.sound.valid[index] and analyzed.any()) or (continuation and not mask.any()):
             seed = self.rows[index]
             match = np.zeros(len(self.rows))
             if self.artists[index] != "unknown artist":
@@ -501,11 +514,15 @@ class Recommendations:
             if seed["album"].casefold() != "unknown album":
                 match += 0.2 * (self.albums == self.albums[index])
             mask = others & (match > 0)
+            if continuation and self.sound.valid[index]:
+                # Known unrelated audio must not become eligible simply
+                # because it has the same broad genre tag.
+                mask &= ~self.sound.valid
             mode = "metadata"
         return {
             "seed": tid,
             "mode": mode,
-            "tracks": self.sequence(self.score(match), mask, MAX_TRACKS),
+            "tracks": self.sequence(self.score(match), mask, AUTOPLAY_BATCH if continuation else MAX_TRACKS),
         }
 
 
@@ -526,4 +543,10 @@ def song_radio(data, uid, tid):
 def dj_batch(data, uid, mood, seed=None, exclude=(), now=None, discovery="balanced"):
     return Recommendations(data, uid, now or datetime.now(timezone.utc)).dj(
         mood, seed, exclude, discovery
+    )
+
+
+def autoplay_batch(data, uid, tid, exclude=()):
+    return Recommendations(data, uid, datetime.now(timezone.utc)).radio(
+        tid, exclude, continuation=True
     )

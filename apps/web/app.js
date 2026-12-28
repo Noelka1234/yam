@@ -756,6 +756,8 @@ function settings() {
       <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option><option value="smart">Smart transitions (adaptive)</option></select>
       <label id="fade-setting" hidden>Overlap <input id="fade" type="range" min="1" max="10" step="1"><output for="fade"></output></label>
       <p id="transition-note"></p>
+      <label><input id="autoplay" type="checkbox"> Autoplay similar songs</label>
+      <p>Continue with related tracks from your own library when your queue ends naturally. Repeat settings take priority.</p>
     </div><p class="shortcut-hint">Keyboard: <kbd>/</kbd> search · <kbd>Space</kbd> play/pause · <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> previous/next</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
     <p id="analysis">${esc(analysisText())}</p>

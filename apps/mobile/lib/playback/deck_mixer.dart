@@ -83,6 +83,7 @@ class DeckMixer implements SmartOutput {
     _recoveryReason = null;
     return reason;
   }
+  Future<void> waitForRetiredDeck() => _cleanup;
   Future<void> _cleanup = Future.value(), _pauseWork = Future.value();
   Future<void>? _gainWrite;
   final _gainClock = Stopwatch()..start();

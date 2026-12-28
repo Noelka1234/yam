@@ -9,6 +9,8 @@ import 'package:yam/data/client.dart';
 import 'package:yam/data/device.dart';
 import 'package:yam/data/models.dart';
 import 'package:yam/playback/player.dart';
+import 'package:yam/playback/output.dart';
+import 'package:yam/data/transitions.dart';
 
 import 'helpers.dart';
 
@@ -21,21 +23,41 @@ Future<void> settle() async {
   }
 }
 
+class _ConvertedDeck extends TestGaplessOutput implements FadeDeck {
+  @override
+  Duration? duration = const Duration(seconds: 30);
+  double level = 1;
+  @override
+  Future<void> gain(double volume) async { level = volume; }
+  void at(double value) {
+    position = Duration(milliseconds: (value * 1000).round());
+    updates.add(null);
+  }
+  @override
+  Future<void> close() async => dispose();
+}
+
 class _Fixture {
   late Directory folder;
   late HttpServer server;
   late YamClient client;
   late DeviceFiles files;
   final output = TestGaplessOutput();
-  late final player = YamPlayer(output, finiteConvertedPlayback: true);
+  final decks = <_ConvertedDeck>[];
+  late final DeckMixer mixer = DeckMixer(() { final deck = _ConvertedDeck(); decks.add(deck); return deck; }, enableSmart: true);
+  late final player = YamPlayer(smartOutput ? mixer : output, finiteConvertedPlayback: true);
+  final bool smartOutput;
   final profile = Profile.fromJson({'name': 'Conversion diagnostic', 'profileKey': profileKey,
     'eq': {'enabled': true, 'bands': List.filled(10, 0)}});
-  final songs = [diagnostic(1), diagnostic(2)];
+  late final List<Song> songs;
+  _Fixture({bool long = false, this.smartOutput = false}) {
+    songs = [for (var id = 1; id <= 2; id++) Song.fromJson({...diagnostic(id).toJson(), "duration": long ? 30 : 3})];
+  }
   late Uint8List bytes;
   final requests = <Uri>[];
   final events = <(String, Json)>[];
   Completer<void>? hold, firstChunk;
-  bool blockFirst = false;
+  bool blockFirst = false, blockSecond = false;
 
   Future<void> start() async {
     folder = await Directory.systemTemp.createTemp('yam-conversion-test-');
@@ -66,14 +88,14 @@ class _Fixture {
           expect(request.headers.value(HttpHeaders.acceptEncodingHeader), 'identity');
           r.headers.contentType = ContentType('audio', 'mpeg');
           r.bufferOutput = false; // unknown-length chunked response
-          if (blockFirst && request.uri.path.endsWith('/1')) {
+          if (((blockFirst && request.uri.path.endsWith('/1')) || (blockSecond && request.uri.path.endsWith('/2')))) {
             r.add(bytes.sublist(0, 1024));
             await r.flush();
             firstChunk?.complete();
             await hold?.future;
           }
           // Small chunks exercise write backpressure and true EOF.
-          for (int at = blockFirst && request.uri.path.endsWith('/1') ? 1024 : 0;
+          for (int at = ((blockFirst && request.uri.path.endsWith('/1')) || (blockSecond && request.uri.path.endsWith('/2'))) ? 1024 : 0;
               at < bytes.length; at += 1000) {
             r.add(bytes.sublist(at, (at + 1000).clamp(0, bytes.length)));
             await r.flush();
@@ -97,6 +119,7 @@ class _Fixture {
   Future<void> close() async {
     if (hold != null && !hold!.isCompleted) hold!.complete();
     await player.detach();
+    if (smartOutput) await mixer.close();
     player.dispose();
     output.dispose();
     client.close();
@@ -113,6 +136,91 @@ class _Fixture {
 }
 
 void main() {
+  test('converted local next file arms actual pair Custom mix and retires outgoing only at EOF', () async {
+    final f = _Fixture(long: true, smartOutput: true);
+    await f.start();
+    addTearDown(f.close);
+    await f.player.start(f.songs);
+    for (int i = 0; i < 100 && f.requests.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await settle();
+    f.player.setPairTransition(1, 2, profileKey,
+      const PairTransition(TransitionPreset.custom, Duration(seconds: 4)));
+    await settle();
+    final out = f.decks.first;
+    final first = File.fromUri((out.source as UriAudioSource).uri);
+    out.at(20);
+    await settle();
+    expect(f.decks, hasLength(2));
+    final into = f.decks.last;
+    final second = File.fromUri((into.source as UriAudioSource).uri);
+    expect(await second.exists(), isTrue);
+    expect(into.playing, isFalse);
+    out.at(26);
+    await settle();
+    expect(into.playing, isTrue);
+    into.at(1);
+    out.at(27);
+    await settle();
+    expect(f.player.current!.id, 1);
+    expect(await first.exists(), isTrue);
+    into.at(4);
+    out.complete();
+    await settle();
+    expect(f.player.current!.id, 2);
+    expect(f.player.position, const Duration(seconds: 4));
+    expect(f.player.converted, isTrue);
+    expect(await first.exists(), isFalse);
+    expect(await second.exists(), isTrue);
+    expect(f.requests, hasLength(2));
+    await f.player.stop();
+    expect(await second.exists(), isFalse);
+  });
+
+  test('finite successor is prepared once and reused by direct native EOF', () async {
+    final f = _Fixture(long: true);
+    await f.start();
+    addTearDown(f.close);
+    await f.player.start(f.songs);
+    for (int i = 0; i < 100 && f.requests.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await settle();
+    expect(f.requests, hasLength(2));
+    expect(f.output.nextSource, isNull);
+    final first = f.loadedFile();
+    final cache = Directory('${f.files.folder.path}/playback-conversion');
+    expect(await cache.list().length, 2);
+    f.output.complete();
+    await settle();
+    expect(f.player.current!.id, 2);
+    expect(f.requests, hasLength(2));
+    expect(await first.exists(), isFalse);
+    expect(await cache.list().length, 1);
+    await f.player.stop();
+    expect(await cache.list().length, 0);
+  });
+
+  test('held next conversion is cancelled when removed from the queue', () async {
+    final f = _Fixture(long: true);
+    await f.start();
+    addTearDown(f.close);
+    f.blockSecond = true;
+    f.hold = Completer<void>();
+    f.firstChunk = Completer<void>();
+    await f.player.start(f.songs);
+    await f.firstChunk!.future.timeout(const Duration(seconds: 5));
+    await f.player.remove(1);
+    await settle();
+    final cache = Directory('${f.files.folder.path}/playback-conversion');
+    expect(await cache.list().length, 1);
+    expect(f.player.current!.id, 1);
+    expect(f.player.playing, isTrue);
+    await f.player.stop();
+    expect(await cache.list().length, 0);
+  });
+
   test('Android converted EQ uses finite authentic MP3 file, local seek and native EOF advance', () async {
     final f = _Fixture();
     await f.start();

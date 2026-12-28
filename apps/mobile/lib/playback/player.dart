@@ -38,12 +38,13 @@ class DjPlan {
 }
 
 class _PreparedTrack {
-  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap);
+  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion});
 
   final AudioSource source;
   final Song song;
   final bool local, smart;
   final Duration overlap;
+  final TemporaryConversion? conversion;
 }
 
 class YamPlayer extends BaseAudioHandler with ChangeNotifier {
@@ -66,7 +67,32 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   // Inject the same capability into controlled integration tests.
   final bool _finiteConvertedPlayback;
   TemporaryConversion? _temporaryConversion;
-  MediaCancellation? _conversionRequest;
+  MediaCancellation? _conversionRequest, _nextConversionRequest;
+  TemporaryConversion? _nextConversion;
+  Song? _nextConversionSong;
+  YamClient? _nextConversionClient;
+  String? _nextConversionProfile;
+  String? _nextConversionEq;
+  String _eqSignature(bool eq) => eq ? _profile?.eq.bands.join(",") ?? "" : "off";
+  void _cancelNextConversion() {
+    _nextConversionRequest?.cancel();
+    _nextConversionRequest = null;
+  }
+  TemporaryConversion? _takeNextConversion() {
+    _cancelNextConversion();
+    final ready = _nextConversion;
+    _nextConversion = null;
+    _nextConversionSong = null;
+    _nextConversionClient = null;
+    _nextConversionProfile = null;
+    _nextConversionEq = null;
+    return ready;
+  }
+  bool _matchesNextConversion(Song song, bool eq) =>
+      _nextConversion != null && _nextConversionSong == song &&
+      _nextConversionClient == _api && _nextConversionProfile == _profile?.key &&
+      _nextConversionEq == _eqSignature(eq);
+  Future<void> _retiringConversion = Future.value();
   TemporaryConversion? _takeConversion() {
     _conversionRequest?.cancel();
     _conversionRequest = null;
@@ -211,10 +237,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void _planNext() {
     final engine = _gaplessOutput, source = _nativeCurrent;
     final plan = ++_planId, token = _serial;
+    _cancelNextConversion();
     if (engine == null || source == null || !_loaded || _loading) return;
     bool valid() => plan == _planId && token == _serial && _loaded &&
         !_loading && _nativeCurrent == source && engine.activeSource == source;
     _preparing = _preparing.then((_) async {
+      await _retiringConversion;
       if (!valid()) return;
       final next = order.next(automatic: true);
       final song = next == null ? null : order.songs[next];
@@ -232,13 +260,25 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           : Duration.zero;
       // Only downloaded file pairs enter the native concatenated queue.
       // Smart overlaps standalone sources on separate decks.
-      final allowed = (useSmart || (gapless && _local && source is UriAudioSource &&
+      final normalAllowed = (useSmart || (gapless && _local && source is UriAudioSource &&
           source.uri.scheme == 'file')) && !_converted && song != null &&
           !(_profile?.eq.enabled ?? false) && !requiresMP3(song);
+      final eq = _profile?.eq.enabled ?? false;
+      // Prepare at most one next conversion, only for a normal-length track
+      // already playing from a finite file. The active decoder needs no
+      // server stream, so this work does not compete with foreground network
+      // playback. Very short tracks use the established on-demand fallback.
+      final convertNext = _finiteConvertedPlayback && _temporaryConversion != null &&
+          _api != null && _files != null && song != null && song.id != outgoing?.id &&
+          (eq || requiresMP3(song)) &&
+          (_matchesNextConversion(song, eq) ||
+              (outgoing?.duration ?? Duration.zero) - position >= const Duration(seconds: 15));
+      final allowed = normalAllowed || convertNext;
       final existing = _prepared;
       if (allowed && _preparedReady && existing != null &&
           existing.song == song && existing.smart == useSmart && existing.overlap == overlap) {
-        if (useSmart && !existing.local) return;
+        if (existing.conversion != null && _matchesNextConversion(song, eq)) return;
+        if (useSmart && !existing.local && existing.conversion == null) return;
         final file = _files?.audio(song.id);
         if (file != null && await file.exists() && valid()) return;
       }
@@ -249,7 +289,48 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         if (!await engine.prepareNext(source, null) || !valid()) return;
         _prepared = null;
         _preparedReady = false;
-        if (!allowed) return;
+        final reusable = convertNext && _matchesNextConversion(song, eq);
+        if (!reusable) await _takeNextConversion()?.dispose();
+        if (!allowed || !valid()) return;
+        if (convertNext) {
+          TemporaryConversion? conversion = reusable ? _nextConversion : null;
+          if (conversion == null) {
+            final request = MediaCancellation();
+            _nextConversionRequest = request;
+            final client = _api!, store = _files!, profile = _profile?.key, signature = _eqSignature(eq);
+            try {
+              conversion = await store.convertForPlayback(client, song, eq: eq,
+                  cancellation: request);
+              if (!valid() || request.cancelled || signature != _eqSignature(eq)) {
+                await conversion.dispose();
+                return;
+              }
+              _nextConversion = conversion;
+              _nextConversionSong = song;
+              _nextConversionClient = client;
+              _nextConversionProfile = profile;
+              _nextConversionEq = signature;
+            } finally {
+              if (_nextConversionRequest == request) _nextConversionRequest = null;
+            }
+          }
+          if (!valid()) return;
+          // Direct mode merely caches the successor; it still opens at
+          // natural EOF. Only explicitly chosen modes arm native handoff.
+          if (!useSmart && !gapless) return;
+          final incoming = AudioSource.file(conversion.file.path);
+          final prepared = _PreparedTrack(incoming, song, false, useSmart, overlap,
+              conversion: conversion);
+          _prepared = prepared;
+          final ready = useSmart
+              ? await engine.prepareSmart(source, incoming, overlap)
+              : await engine.prepareNext(source, incoming);
+          if (_prepared == prepared && valid()) {
+            _preparedReady = ready;
+            if (!ready) _prepared = null;
+          }
+          return;
+        }
         final cached = _files?.audio(song.id);
         final local = cached != null && await cached.exists();
         if (!valid() || (!local && (!useSmart || _api == null))) return;
@@ -307,7 +388,16 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _nativeCurrent = active;
     _prepared = null;
     _preparedReady = false;
-    _converted = false;
+    final oldConversion = _temporaryConversion;
+    _temporaryConversion = previous.conversion;
+    if (_temporaryConversion != null) _takeNextConversion();
+    // DeckMixer releases an outgoing deck asynchronously after the real
+    // completion event. Do not delete its source until that cleanup finishes.
+    if (oldConversion != null) {
+      final cleanup = engine is DeckMixer ? engine.waitForRetiredDeck() : Future<void>.value();
+      _retiringConversion = cleanup.whenComplete(oldConversion.dispose);
+    }
+    _converted = previous.conversion != null;
     _local = previous.local;
     _offset = _initial = Duration.zero;
     _event = null;
@@ -492,12 +582,15 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   void updateProfile(Profile profile, {Catalogue? catalogue}) {
+    final oldSignature = _eqSignature(_profile?.eq.enabled ?? false);
     _profile = profile;
+    if (oldSignature != _eqSignature(profile.eq.enabled)) _planNext();
     if (catalogue != null) _catalogue = catalogue;
   }
 
   Future<void> detach() async {
     final temporary = _takeConversion();
+    final nextTemporary = _takeNextConversion();
     _stopDj();
     _cancelAutoplay();
     _autoplay = true;
@@ -527,7 +620,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     mediaItem.add(null);
     problem = null;
     try { await output.stop(); }
-    finally { await temporary?.dispose(); }
+    finally { await temporary?.dispose(); await nextTemporary?.dispose(); }
     _publish();
   }
 
@@ -878,6 +971,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     if (song == null) return;
     _cancelAutoplay();
     final previous = _takeConversion();
+    final nextReady = _matchesNextConversion(song, _profile?.eq.enabled ?? false)
+        && !fallback && !preferFile ? _takeNextConversion() : null;
+    final staleNext = _takeNextConversion();
     TemporaryConversion? staging;
     final id = ++_serial;
     _seekRequest++;
@@ -900,11 +996,14 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     try {
       await output.pause();
       if (id != _serial) return;
-      if (previous != null) {
+      if (previous != null || staleNext != null || nextReady != null) {
         // Release the native decoder before deleting its prior private file.
         await output.stop();
-        await previous.dispose();
+        await previous?.dispose();
+        await staleNext?.dispose();
       }
+      await _preparing;
+      await _retiringConversion;
       if (id != _serial) return;
       final cached = _files?.audio(song.id);
       final eq = _profile?.eq.enabled ?? false;
@@ -931,7 +1030,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         _conversionRequest = request;
         _publish();
         try {
-          staging = await store.convertForPlayback(api!, song, eq: eq, cancellation: request);
+          staging = nextReady ?? await store.convertForPlayback(api!, song, eq: eq, cancellation: request);
         } finally {
           if (_conversionRequest == request) _conversionRequest = null;
         }
@@ -963,6 +1062,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     } finally {
       if (staging != null && staging != _temporaryConversion) await staging.dispose();
       await previous?.dispose();
+      await staleNext?.dispose();
+      if (nextReady != null && nextReady != _temporaryConversion) await nextReady.dispose();
     }
   }
 
@@ -1024,13 +1125,14 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   void _fail(String text) {
     final temporary = _takeConversion();
+    final nextTemporary = _takeNextConversion();
     _initial = position;
     _nativeCurrent = null;
     _prepared = null;
     _preparedReady = false;
     _planId++;
     problem = text;
-    unawaited(output.stop().whenComplete(() async { await temporary?.dispose(); }));
+    unawaited(output.stop().whenComplete(() async { await temporary?.dispose(); await nextTemporary?.dispose(); }));
     _timer?.cancel();
     _timer = null;
     _loading = _loaded = _wantsPlay = false;
@@ -1070,6 +1172,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   @override
   Future<void> stop() async {
     final temporary = _takeConversion();
+    final nextTemporary = _takeNextConversion();
     _cancelAutoplay();
     _stopDj();
     ++_serial;
@@ -1083,7 +1186,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _loaded = _loading = _wantsPlay = false;
     _initial = _offset = Duration.zero;
     try { await output.stop(); }
-    finally { await temporary?.dispose(); }
+    finally { await temporary?.dispose(); await nextTemporary?.dispose(); }
     // Publish idle *and* playing=false together to clear system controls.
     _publish();
   }
@@ -1112,6 +1215,18 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       );
     }
     final source = _nativeCurrent;
+    final seekSerial = _serial;
+    final replanConversion = _nextConversionRequest != null || _nextConversion != null;
+    if (replanConversion) {
+      _planId++;
+      _cancelNextConversion();
+      final engine = _gaplessOutput;
+      if (source != null && engine != null) await engine.prepareNext(source, null);
+      _prepared = null;
+      _preparedReady = false;
+      await _preparing;
+      if (seekSerial != _serial || source != _nativeCurrent) return;
+    }
     if (source is YamSource) source.invalidateReads();
     final request = ++_seekRequest;
     _nativeSeek = true;
@@ -1122,6 +1237,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     }
     _publish();
     unawaited(save());
+    if (replanConversion) _planNext();
   }
 
   Future<void> applyEq() async {
@@ -1209,6 +1325,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   @override
   void dispose() {
     final temporary = _takeConversion();
+    final nextTemporary = _takeNextConversion();
     _serial++;
     _cancelAutoplay();
     _timer?.cancel();
@@ -1218,9 +1335,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _errors.cancel();
     final engine = output;
     if (engine is DeckMixer) {
-      unawaited(engine.close().whenComplete(() async { await temporary?.dispose(); }));
-    } else if (temporary != null) {
-      unawaited(engine.stop().whenComplete(temporary.dispose));
+      unawaited(engine.close().whenComplete(() async { await temporary?.dispose(); await nextTemporary?.dispose(); }));
+    } else if (temporary != null || nextTemporary != null) {
+      unawaited(engine.stop().whenComplete(() async { await temporary?.dispose(); await nextTemporary?.dispose(); }));
     }
     super.dispose();
   }

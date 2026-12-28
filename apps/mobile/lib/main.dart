@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -14,6 +15,12 @@ import 'ui/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Android media playback and decoded cover art share a small memory
+  // budget on older phones. Cap the *evictable* Flutter image cache (live
+  // visible images remain pinned) rather than lowering artwork resolution.
+  if (Platform.isAndroid) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 64 * 1024 * 1024;
+  }
   final player = await AudioService.init(
     builder: () => YamPlayer(NativeOutput()),
     config: const AudioServiceConfig(

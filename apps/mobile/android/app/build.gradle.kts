@@ -49,6 +49,10 @@ android {
             }
         }
         release {
+            if (System.getenv("YAM_TEST_INSTALL") == "1") {
+                applicationIdSuffix = ".preview"
+                manifestPlaceholders["yamLabel"] = "Yam Preview"
+            }
             // Local and CI builds are for testing. A release must have its own key.
             if (System.getenv("YAM_KEYSTORE") != null) {
                 signingConfig = signingConfigs.getByName("distribution")

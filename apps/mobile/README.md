@@ -66,3 +66,32 @@ audio; abandoned files are removed at the next cache load.
 A converted transfer is capped at 64 MiB and two minutes; unusually long
 tracks or interrupted conversion show a clear error without silently disabling
 EQ or skipping the song. The existing Yam server MP3 endpoint is sufficient.
+
+### Android Preview performance and converted playback
+
+Use a locally signed optimized **release** Preview for physical-device performance
+checks (the debug build includes Flutter development overhead). With the existing
+Preview signing identity supplied through the local signing environment, run:
+
+```sh
+YAM_TEST_INSTALL=1 flutter build apk --release --target-platform android-arm64 --build-number <next-version-code>
+```
+
+The suffix is still `dev.noelka.yam.preview` and the label is Yam Preview;
+the normal production application ID is unchanged when the environment flag is
+absent. Verify the signing certificate against the installed Preview before
+installing; never upload the local key or its passwords. Release mode disables
+debug tooling; the restricted YamPlayback diagnostics remain available.
+
+On Android, while the current converted finite recording is playing, Yam can
+prepare one upcoming converted recording privately in the background. This
+avoids competing with a foreground network audio stream and keeps at most the
+active recording and its successor (64 MiB/120 seconds per conversion).
+Direct mode opens the prepared successor only at native EOF. Gapless and Smart
+can use that finite successor if ready, including a Custom/Fade pair; otherwise
+the established on-demand conversion remains the fallback. Short tracks or
+late seeks do not launch speculative conversions. Queue/profile/EQ changes and
+stop cancel stale work, and a seek cancels any in-flight conversion; a completed
+file can still be reused for the unchanged pair. Nothing becomes an offline
+download or alters source media. Initial load and uncached/manual skips can
+still take time while the server encodes the recording.

@@ -70,6 +70,10 @@ class DeckMixer implements SmartOutput {
       _seeking = false;
   Duration? _fadeStart, _lastPosition;
   AudioSource? _positionSource;
+  bool _pcmReady = false, _pcmSwitching = false, _pcmActive = false, _pcmRecovering = false;
+  AudioSource? _pcmOutgoing;
+  Duration? _pcmStart;
+
   Duration _fadeLength = Duration.zero;
   double _duck = 1;
   Timer? _fadeTimer, _clockTimer;
@@ -99,7 +103,7 @@ class DeckMixer implements SmartOutput {
   @override
   AudioSource? get activeSource => _active.activeSource;
   @override
-  bool get playing => _active.playing;
+  bool get playing => _pcmSwitching ? _wanted : _active.playing;
   @override
   Duration get position => _active.position;
   @override
@@ -117,7 +121,7 @@ class DeckMixer implements SmartOutput {
       if (deck == _active) {
         // Once recovery is requested, suppress late events from the old
         // decoder until the handler has loaded a new source.
-        if (_clockFailed || _complete()) return;
+        if (_clockFailed || _acceptPcmHandoff() || _complete()) return;
         _changes.add(null);
       }
       _tick();
@@ -133,6 +137,7 @@ class DeckMixer implements SmartOutput {
     _subscriptions.add(deck.errors.listen((_) {
       if (_closed) return;
       if (deck == _active) {
+        if (_pcmActive && _recoverPcm()) return;
         // A trailing completed event from an errored decoder isn't EOF.
         if (_clockFailed) return;
         _clockFailed = true;
@@ -259,6 +264,12 @@ class DeckMixer implements SmartOutput {
     final oldPlan = _plan, spare = _spare, active = _active;
     final generation = ++_generation;
     _plan = retain ? oldPlan : null;
+    if (spare is PcmSpliceDeck) spare.cancelPcmPreparation();
+    _pcmReady = _pcmSwitching = _pcmActive = false;
+    if (_pcmRecovering) _seeking = false;
+    _pcmRecovering = false;
+    _pcmOutgoing = null;
+    _pcmStart = null;
     _preloading = _prepared = _starting = false;
     _fadeStart = null;
     _fadeLength = Duration.zero;
@@ -283,11 +294,17 @@ class DeckMixer implements SmartOutput {
   @override
   Future<bool> prepareNext(AudioSource current, AudioSource? next) async {
     final active = _active;
+    final interruptedSwitch = _pcmSwitching;
     final cleanup = _cancelPlan();
     final generation = _generation;
     await cleanup;
-    return !_closed && generation == _generation && active == _active &&
+    final valid = !_closed && generation == _generation && active == _active &&
         active.activeSource == current && await active.prepareNext(current, next);
+    if (valid && interruptedSwitch && _wanted && !active.playing &&
+        generation == _generation && active == _active) {
+      unawaited(_quiet(active.play()));
+    }
+    return valid;
   }
 
   @override
@@ -299,6 +316,7 @@ class DeckMixer implements SmartOutput {
       return prepareNext(current, null);
     }
     final active = _active;
+    final interruptedSwitch = _pcmSwitching;
     final cleanup = _cancelPlan();
     final generation = _generation;
     await cleanup;
@@ -308,6 +326,7 @@ class DeckMixer implements SmartOutput {
     // Do not let the single-player native gapless queue also advance to the
     // same track that the spare deck is going to play.
     if (!await active.prepareNext(current, null) || !valid()) return false;
+    if (interruptedSwitch && _wanted && !active.playing) unawaited(_quiet(active.play()));
     _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)));
     _tick();
     return true;
@@ -328,11 +347,37 @@ class DeckMixer implements SmartOutput {
       if (!_valid(generation, plan)) return;
       await spare.open(plan.source, Duration.zero);
       if (!_valid(generation, plan)) return;
-      _prepared = spare.activeSource == plan.source && spare.state == ProcessingState.ready;
-      if (!_prepared || spare.duration == null) {
+      var ready = spare.activeSource == plan.source && spare.state == ProcessingState.ready;
+      if (!ready || spare.duration == null) {
         await _cancelPlan();
         return;
       }
+      if (_canPcm(plan) && spare is PcmSpliceDeck && spare.supportsPcmSplice) {
+        final outgoing = _active.activeSource!, duration = _active.duration!;
+        final length = _plannedLength(spare, plan);
+        if (length >= const Duration(milliseconds: 250) &&
+            duration - _active.position > length + const Duration(seconds: 2)) {
+          final rendered = await spare.preparePcmSplice(outgoing, duration, plan.source, length);
+          if (!_valid(generation, plan)) return;
+          if (rendered && spare.isPcmMix) {
+            _pcmStart = duration - length;
+            _pcmOutgoing = outgoing;
+            _pcmReady = _prepared = true;
+            debugPrint('YamPlayback single PCM splice staged overlapMs=${length.inMilliseconds}');
+            return;
+          }
+          // Unsupported or interrupted decoding leaves the original track
+          // untouched. Reopen the ordinary standby only while time remains.
+          if ((_remaining() ?? Duration.zero) <= const Duration(milliseconds: 500)) {
+            await _cancelPlan();
+            return;
+          }
+          await spare.open(plan.source, Duration.zero);
+          if (!_valid(generation, plan)) return;
+          ready = spare.activeSource == plan.source && spare.state == ProcessingState.ready;
+        }
+      }
+      _prepared = ready;
     } catch (_) {
       if (_valid(generation, plan)) await _cancelPlan();
     } finally {
@@ -341,6 +386,123 @@ class DeckMixer implements SmartOutput {
         _tick();
       }
     }
+  }
+
+  bool _canPcm(_SmartPlan plan) {
+    final deck = _active;
+    return deck is PcmSpliceDeck && deck.supportsPcmSplice &&
+        _pcmSource(deck.activeSource) && _pcmSource(plan.source) && deck.duration != null;
+  }
+
+  // One audible decoder: only switch to the already loaded WAV when the
+  // outgoing deck has acknowledged its pause. Public position/source remain
+  // the outgoing song until the native sequence reaches its clipped successor.
+  // The exact output seam is deliberately gated on real-device verification.
+  void _startPcm(PcmSpliceDeck spare, _SmartPlan plan) {
+    final generation = _generation, old = _active, start = _pcmStart!;
+    _starting = _pcmSwitching = true;
+    unawaited(_quiet(_enqueueCleanup(() async {
+      if (!_valid(generation, plan) || old != _active) return;
+      // A pause can arrive between queuing this seam and executing it. The
+      // original is still selected; discard the staged clip and replan on
+      // resume rather than leaving the switching state permanently armed.
+      if (!_wanted) {
+        scheduleMicrotask(() { if (_valid(generation, plan)) unawaited(_cancelPlan(retain: true)); });
+        return;
+      }
+      try {
+        await old.pause().timeout(const Duration(milliseconds: 900));
+        if (!_valid(generation, plan) || !_wanted || old != _active) return;
+        final delta = old.position - start;
+        // A delayed seek or a missed boundary must never cut the old track
+        // to an unrelated position. Explicitly fall back to normal playback.
+        if (delta < const Duration(milliseconds: -80) ||
+            delta > const Duration(milliseconds: 250) || old.playing) {
+          throw StateError('PCM boundary missed');
+        }
+        if (delta > const Duration(milliseconds: 10)) {
+          await spare.seekPcmOffset(delta).timeout(const Duration(milliseconds: 750));
+        }
+        if (!_valid(generation, plan) || !_wanted || old != _active) return;
+        await spare.gain(_duck).timeout(const Duration(milliseconds: 750));
+        if (!_valid(generation, plan) || !_wanted || old != _active) return;
+        _active = spare;
+        _spare = old;
+        _pcmReady = _pcmSwitching = false;
+        _pcmActive = true;
+        _resetClock(spare.activeSource, spare.position, seekGrace: true);
+        debugPrint('YamPlayback single PCM splice started lateMs=${delta.inMilliseconds}');
+        unawaited(spare.play().catchError((Object _) {
+          if (_valid(generation, plan)) _recoverPcm();
+        }));
+      } catch (_) {
+        if (_valid(generation, plan)) {
+          // Do not await _cancelPlan inside the queued cleanup work.
+          scheduleMicrotask(() {
+            if (!_valid(generation, plan)) return;
+            final cleanup = _cancelPlan();
+            final fallbackGeneration = _generation;
+            unawaited(_quiet(cleanup.then((_) async {
+              if (fallbackGeneration == _generation && _wanted && old == _active && !old.playing) {
+                await old.play();
+              }
+            })));
+          });
+        }
+      } finally {
+        // A user pause during the seam keeps the original song selected.
+        if (_valid(generation, plan) && !_wanted && _pcmSwitching) {
+          scheduleMicrotask(() { if (_valid(generation, plan)) unawaited(_cancelPlan(retain: true)); });
+        }
+      }
+    })));
+  }
+
+  bool _recoverPcm() {
+    final old = _spare, failed = _active, plan = _plan;
+    if (!_pcmActive || old == null || plan == null ||
+        failed.activeSource != _pcmOutgoing || old.activeSource != _pcmOutgoing) {
+      return false;
+    }
+    final at = failed.position;
+    _active = old;
+    _spare = failed;
+    final cleanup = _cancelPlan();
+    final generation = _generation;
+    _seeking = _pcmRecovering = true;
+    unawaited(_quiet(cleanup.then((_) async {
+      if (_closed || generation != _generation || old != _active) return;
+      try {
+        await old.seek(at);
+        if (generation != _generation) return;
+        _resetClock(old.activeSource, at, seekGrace: true);
+        if (_wanted) unawaited(_quiet(old.play()));
+      } finally {
+        if (generation == _generation) _seeking = _pcmRecovering = false;
+      }
+    })));
+    return true;
+  }
+
+  bool _acceptPcmHandoff() {
+    final plan = _plan;
+    if (!_pcmActive || plan == null || _active.activeSource != plan.source) return false;
+    final retired = _spare, current = _active;
+    _generation++;
+    _plan = null;
+    _pcmReady = _pcmSwitching = _pcmActive = false;
+    _pcmOutgoing = null;
+    _pcmStart = null;
+    _starting = _prepared = _preloading = false;
+    _resetClock(current.activeSource, current.position);
+    _clockFailed = false;
+    // Queue cleanup before announcing native handoff: the handler may now
+    // dispose a temporary outgoing conversion, but its old deck still owns it.
+    if (retired != null) unawaited(_enqueueCleanup(() => _quiet(retired.stop())));
+    debugPrint('YamPlayback single PCM splice completed incomingMs=${current.position.inMilliseconds}');
+    _changes.add(null);
+    _positions.add(current.position);
+    return true;
   }
 
   Duration _plannedLength(FadeDeck spare, _SmartPlan plan) {
@@ -383,7 +545,11 @@ class DeckMixer implements SmartOutput {
   // The actual native completion, not the estimate or fade timer, commits
   // the handoff. Until then the outgoing source owns all application controls.
   bool _complete() {
-    if (_active.state != ProcessingState.completed || _plan == null) {
+    if (_pcmActive) {
+      if (_active.state == ProcessingState.completed) return _recoverPcm();
+      return false;
+    }
+    if (_pcmSwitching || _active.state != ProcessingState.completed || _plan == null) {
       return false;
     }
     final spare = _spare;
@@ -420,20 +586,24 @@ class DeckMixer implements SmartOutput {
 
   void _tick() {
     if (_closed || _clockFailed || _plan == null || _seeking) return;
-    if (_complete()) return;
+    if (_acceptPcmHandoff() || _complete() || _pcmActive || _pcmSwitching) return;
     final plan = _plan;
     if (plan == null || !_wanted || !_active.playing) return;
     final left = _remaining();
     if (left == null || left <= Duration.zero) return;
     if (!_starting && left < const Duration(milliseconds: 250)) return;
     if (!_preloading && !_prepared &&
-        left <= plan.overlap + const Duration(seconds: 6) &&
+        left <= plan.overlap + Duration(seconds: _canPcm(plan) ? 25 : 6) &&
         _active.state == ProcessingState.ready) {
       unawaited(_preload(plan, _generation));
       return;
     }
     final spare = _spare;
     if (!_prepared || spare == null) return;
+    if (_pcmReady && spare is PcmSpliceDeck && _pcmStart != null) {
+      if (_active.position >= _pcmStart!) _startPcm(spare, plan);
+      return;
+    }
     final length = _plannedLength(spare, plan);
     if (length < const Duration(milliseconds: 250)) return;
     if (!_starting) {
@@ -496,7 +666,7 @@ class DeckMixer implements SmartOutput {
       if (session != null && !_wanted) await _quiet(session.deactivate());
       return;
     }
-    if (_starting && _spare != null) {
+    if (_starting && !_pcmSwitching && !_pcmActive && _spare != null) {
       final spare = _spare!;
       final generation = _generation;
       _fadeTimer ??= Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
@@ -531,7 +701,7 @@ class DeckMixer implements SmartOutput {
     if (_closed) return;
     if (event.type == AudioInterruptionType.duck) {
       _duck = event.begin ? .5 : 1;
-      if (_starting && _fadeStart != null) {
+      if (_starting && !_pcmActive && !_pcmSwitching && _fadeStart != null) {
         _tick();
       } else {
         unawaited(_quiet(_active.gain(_duck)));
@@ -552,6 +722,7 @@ class DeckMixer implements SmartOutput {
   Future<void> seek(Duration position) async {
     // Cancel any half-heard standby. The same candidate can be prepared from
     // zero again when the new position genuinely reaches its transition.
+    final interruptedSwitch = _pcmSwitching;
     final cleanup = _cancelPlan(retain: true);
     final generation = _generation;
     // Don't preload the cancelled candidate while the seek is in progress.
@@ -559,7 +730,12 @@ class DeckMixer implements SmartOutput {
     _seeking = true;
     try {
       await cleanup;
-      if (!_closed && generation == _generation) await _active.seek(position);
+      if (!_closed && generation == _generation) {
+        await _active.seek(position);
+        if (interruptedSwitch && _wanted && !_active.playing && generation == _generation) {
+          unawaited(_quiet(_active.play()));
+        }
+      }
     } finally {
       if (generation == _generation) {
         _resetClock(_active.activeSource, position, seekGrace: true);

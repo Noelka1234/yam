@@ -68,14 +68,14 @@ jobs:
         if: matrix.target == 'Android'
         env:
           YAM_TEST_INSTALL: '1'
-        run: flutter build apk --release --target-platform android-arm64 --no-pub --build-number=50
+        run: flutter build apk --release --target-platform android-arm64 --no-pub --build-number=51
       - name: Verify release package and playback notification resources
         if: matrix.target == 'Android'
         run: |
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           apk=build/app/outputs/flutter-apk/app-release.apk
           aapt dump badging "$apk" > "$RUNNER_TEMP/yam-package.txt"
-          grep -F "package: name='dev.noelka.yam.preview' versionCode='50'" "$RUNNER_TEMP/yam-package.txt"
+          grep -F "package: name='dev.noelka.yam.preview' versionCode='51'" "$RUNNER_TEMP/yam-package.txt"
           if grep -q application-debuggable "$RUNNER_TEMP/yam-package.txt"; then exit 1; fi
           aapt2 dump resources "$apk" > "$RUNNER_TEMP/yam-resources.txt"
           for icon in ic_audio audio_service_play_arrow audio_service_pause audio_service_skip_previous audio_service_skip_next; do

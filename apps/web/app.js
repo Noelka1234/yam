@@ -525,7 +525,7 @@ function djControls() {
     `<option value="${value}" ${chosen === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
   return `<section class="dj-section" aria-label="Yam DJ">
     <div class="dj-hero">
-      <div class="dj-head"><div class="dj-mark">${icon('radio', 29)}</div><div><span class="dj-kicker">YOUR LIBRARY, IN THE MIX</span><h2>Yam DJ</h2></div></div>
+      <h2 class="dj-title">Yam DJ</h2>
       <p>Made for the moment. A personal session that adapts as you listen.</p>
       <div class="dj-preferences">${select('dj-mood', 'Mood', djMoods, djMood)}
       ${select('dj-discovery', 'Listening style for the next session', djStyles, djDiscovery)}</div>

@@ -303,7 +303,7 @@ class _EqualizerState extends State<_Equalizer> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Applies to your profile when saved. On mobile, Yam converts audio on your server to 192 kbps MP3 while the EQ is on. Offline files play without EQ.',
+            'Applies to your profile when saved. Supported Android devices apply EQ locally, including offline files. Other devices use server conversion for streamed songs.',
             style: context.note,
           ),
           const SizedBox(height: 18),

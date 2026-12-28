@@ -39,6 +39,46 @@ def exercise(url):
         # Play DJ starts exactly the displayed batch, without another plan.
         p.get_by_text("Your first tracks", exact=True).wait_for()
         p.get_by_role("button", name="Play DJ", exact=True).wait_for()
+
+        def glass_shot(name, *, mobile=False):
+            if not os.getenv("DJ_SCREENSHOTS"):
+                return
+            p.wait_for_selector("#toast.open", state="detached")
+            viewport = p.viewport_size
+            # Keep the actual narrow layout but use a tall viewport for a
+            # full-card capture so the fixed player doesn't obscure it.
+            if mobile:
+                p.set_viewport_size({"width": viewport["width"], "height": 1240})
+            p.locator(".dj-section").evaluate("el => el.scrollIntoView({block: 'center'})")
+            p.locator(".dj-section").screenshot(path=str(Path(os.environ["DJ_SCREENSHOTS"]) / f"{name}.png"))
+            if mobile:
+                p.set_viewport_size(viewport)
+
+        def check_glass(mode):
+            p.emulate_media(color_scheme=mode, contrast="no-preference")
+            p.wait_for_selector(f"body[data-glass={mode}]")
+            assert p.get_by_role("heading", name="Yam DJ", exact=True).count() == 1
+            assert p.get_by_text("YOUR LIBRARY, IN THE MIX", exact=True).count() == 0
+            assert p.locator(".dj-mark, .dj-kicker").count() == 0
+            assert p.evaluate("""() => {
+                const panel = getComputedStyle(document.querySelector('.dj-section'))
+                const hero = getComputedStyle(document.querySelector('.dj-hero'))
+                const alpha = parseFloat(panel.backgroundColor.split(',').pop())
+                return panel.backgroundColor.startsWith('rgba(') && alpha > 0 && alpha < .25 &&
+                    panel.backgroundImage !== 'none' && panel.backdropFilter === 'none' &&
+                    hero.backgroundColor === 'rgba(0, 0, 0, 0)' && hero.backgroundImage === 'none'
+            }""")
+
+        for mode in ('light', 'dark'):
+            check_glass(mode)
+            glass_shot(f"dj-glass-desktop-{mode}")
+        p.emulate_media(contrast="more")
+        assert p.evaluate("""() => {
+            const panel = getComputedStyle(document.querySelector('.dj-section'))
+            return panel.backgroundColor === 'rgb(32, 35, 42)' && panel.backgroundImage === 'none'
+                && panel.boxShadow === 'none' && panel.backdropFilter === 'none'
+        }""")
+        p.emulate_media(contrast="no-preference")
         original = p.request.get(url + "api/me").json()
         with p.expect_response(lambda r: r.url.endswith("/api/dj") and r.ok) as initial:
             p.get_by_label("Listening style for the next session").select_option("discover")
@@ -105,6 +145,10 @@ def exercise(url):
         p.locator('#nav [data-act="mixes"]').click()
         p.wait_for_selector(".dj-section")
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for mode in ('light', 'dark'):
+            check_glass(mode)
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            glass_shot(f"dj-glass-mobile-{mode}", mobile=True)
         assert not errors, errors
         browser.close()
 

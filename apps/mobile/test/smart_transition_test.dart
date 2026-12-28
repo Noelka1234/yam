@@ -65,6 +65,78 @@ class _Deck extends TestGaplessOutput implements FadeDeck {
   Future<void> close() async => dispose();
 }
 
+// Only fake the native renderer/playlist itself: exercise the real
+// DeckMixer and YamPlayer queue, controls and accounting around that boundary.
+class _PcmDeck extends _Deck implements PcmSpliceDeck {
+  _PcmDeck(this.onStart);
+  final void Function() onStart;
+  bool mixed = false, failRender = false;
+  Duration overlap = Duration.zero;
+  AudioSource? incoming;
+  Completer<void>? renderGate, seamPauseGate;
+  int renderToken = 0, renders = 0, cancels = 0;
+  @override
+  bool get supportsPcmSplice => true;
+  @override
+  bool get isPcmMix => mixed;
+  @override
+  void cancelPcmPreparation() { renderToken++; cancels++; }
+  @override
+  Future<bool> preparePcmSplice(AudioSource outgoing, Duration outgoingDuration,
+      AudioSource incoming, Duration overlap) async {
+    renders++;
+    final token = ++renderToken;
+    await renderGate?.future;
+    if (token != renderToken || failRender) return false;
+    this.incoming = incoming;
+    this.overlap = overlap;
+    mixed = true;
+    source = outgoing;
+    position = outgoingDuration - overlap;
+    updates.add(null);
+    return true;
+  }
+  @override
+  Future<void> seekPcmOffset(Duration offset) async {
+    expect(mixed, isTrue);
+    position = duration! - overlap + offset;
+  }
+  @override
+  Future<void> play() async { if (mixed) onStart(); await super.play(); }
+  @override
+  Future<void> pause() async {
+    final gate = seamPauseGate;
+    seamPauseGate = null;
+    await gate?.future;
+    await super.pause();
+  }
+  @override
+  Future<void> open(AudioSource source, Duration position) async {
+    mixed = false; incoming = null;
+    await super.open(source, position);
+  }
+  @override
+  Future<void> stop() async { mixed = false; incoming = null; await super.stop(); }
+  @override
+  Future<void> seek(Duration position) async {
+    mixed = false; incoming = null;
+    await super.seek(position);
+  }
+  @override
+  Future<bool> prepareNext(AudioSource current, AudioSource? next) async {
+    mixed = false; incoming = null;
+    return super.prepareNext(current, next);
+  }
+  void pcmAdvance() {
+    expect(mixed, isTrue);
+    mixed = false;
+    source = incoming;
+    incoming = null;
+    position = overlap;
+    updates.add(null);
+  }
+}
+
 class _Focus implements PlaybackSession {
   final events = StreamController<AudioInterruptionEvent>.broadcast();
   final unplugged = StreamController<void>.broadcast();
@@ -112,13 +184,21 @@ Future<void> settle() async {
 }
 
 class _Fixture {
-  _Fixture({this.watchInterval = const Duration(seconds: 1), this.stallTimeout = const Duration(seconds: 12)});
+  _Fixture({this.watchInterval = const Duration(seconds: 1), this.stallTimeout = const Duration(seconds: 12), this.pcm = false});
   final Duration watchInterval, stallTimeout;
+  final bool pcm;
+  bool failPcm = false;
+  Completer<void>? renderGate;
   final decks = <_Deck>[];
   final focus = _Focus();
   bool failStandby = false;
   late final mixer = DeckMixer(() {
-    final deck = _Deck()..failOpen = failStandby && decks.isNotEmpty;
+    final deck = (pcm ? _PcmDeck(() { expect(decks.where((d) => d.playing), isEmpty); })
+        : _Deck())..failOpen = failStandby && decks.isNotEmpty;
+    if (deck is _PcmDeck && decks.isNotEmpty) {
+      deck.failRender = failPcm;
+      deck.renderGate = renderGate;
+    }
     decks.add(deck);
     return deck;
   }, enableSmart: true, session: focus, clockWatchInterval: watchInterval, readyStallTimeout: stallTimeout);
@@ -175,6 +255,185 @@ class _Fixture {
 }
 
 void main() {
+  test('Finite PCM splice advances exactly once at native clip boundary', () async {
+    final f = _Fixture(pcm: true);
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    expect(into.renders, 1);
+    expect(old.playing, isTrue);
+    expect(into.playing, isFalse);
+    expect(into.mixed, isTrue);
+    final outgoing = f.player.current;
+    old.at(26);
+    await settle();
+    expect(old.playing, isFalse);
+    expect(into.playing, isTrue);
+    expect(f.player.current, outgoing);
+    expect(f.player.position, const Duration(seconds: 26));
+    await f.player.pause();
+    expect(into.playing, isFalse);
+    await f.player.play();
+    await settle();
+    expect(old.playing, isFalse);
+    expect(into.playing, isTrue);
+    into.at(29.8);
+    await settle();
+    expect(f.player.current, outgoing);
+    into.pcmAdvance();
+    await settle();
+    expect(f.player.current?.id, 2);
+    expect(f.player.position, const Duration(seconds: 4));
+    expect(f.player.order.index, 1);
+    expect(old.playing, isFalse);
+    expect(into.playing, isTrue);
+    // Reuse the retired deck for the next pair, starting 1 second before
+    // the end because the third track has no measured tempo.
+    into.at(29);
+    await settle();
+    expect(into.playing, isFalse);
+    expect(old.playing, isTrue);
+    expect(f.player.current?.id, 2);
+    old.pcmAdvance();
+    await settle();
+    expect(f.player.current?.id, 3);
+    expect(f.player.order.index, 2);
+    expect(f.player.position, const Duration(seconds: 1));
+  });
+
+  test('Authenticated original PCM staging keeps logical stream identity across a join', () async {
+    final f = _Fixture(pcm: true);
+    await f.start();
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    final original = old.activeSource;
+    expect(original, isA<YamSource>());
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    final next = into.incoming;
+    expect(next, isA<YamSource>());
+    expect(into.renders, 1);
+    expect(old.playing, isTrue);
+    old.at(26);
+    await settle();
+    expect(f.mixer.activeSource, same(original));
+    expect(old.playing, isFalse);
+    expect(into.playing, isTrue);
+    into.pcmAdvance();
+    await settle();
+    expect(f.mixer.activeSource, same(next));
+    expect(f.player.current?.id, 2);
+    expect(f.player.position, const Duration(seconds: 4));
+    expect(f.player.order.index, 1);
+  });
+
+  test('Finite PCM explicit seek cancels a committed clip at original song position', () async {
+    final f = _Fixture(pcm: true);
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    old.at(26);
+    await settle();
+    expect(into.mixed, isTrue);
+    await f.player.seek(const Duration(seconds: 10));
+    await settle();
+    expect(f.player.current?.id, 1);
+    expect(f.player.position, const Duration(seconds: 10));
+    expect(into.mixed, isFalse);
+    expect(into.playing, isTrue);
+    expect(old.playing, isFalse);
+  });
+
+  test('Pause during the PCM seam leaves the original selected and can resume', () async {
+    final f = _Fixture(pcm: true);
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    final gate = old.seamPauseGate = Completer<void>();
+    old.at(26);
+    await settle();
+    expect(f.mixer.transitionInProgress, isTrue);
+    await f.player.pause();
+    gate.complete();
+    await settle();
+    expect(f.mixer.transitionInProgress, isFalse);
+    expect(into.playing, isFalse);
+    expect(f.player.current?.id, 1);
+    await f.player.play();
+    await settle();
+    expect(old.playing, isTrue);
+    expect(f.player.current?.id, 1);
+  });
+
+  test('Finite PCM queue edit retracts an already staged successor', () async {
+    final f = _Fixture(pcm: true);
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    expect(into.mixed, isTrue);
+    await f.player.remove(1);
+    await settle();
+    expect(f.player.current?.id, 1);
+    expect(old.playing, isTrue);
+    expect(into.playing, isFalse);
+    // Editing the list clears its policy scope, so the former PCM candidate
+    // must not play at all. The new successor starts at zero on native EOF.
+    old.at(29);
+    await settle();
+    expect(into.playing, isFalse);
+    expect(f.player.current?.id, 1);
+    old.complete();
+    await settle();
+    expect(f.player.current?.id, 3);
+    expect(f.player.position, Duration.zero);
+  });
+
+  test('Finite PCM render failure cannot interrupt active song', () async {
+    final f = _Fixture(pcm: true)..failPcm = true;
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    expect(into.renders, 1);
+    expect(into.mixed, isFalse);
+    expect(old.playing, isTrue);
+    expect(old.level, 1);
+    expect(into.playing, isFalse);
+  });
+
+  test('Finite PCM stale render is cancelled on manual skip', () async {
+    final f = _Fixture(pcm: true)..renderGate = Completer<void>();
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final old = f.decks.first as _PcmDeck;
+    old.at(8);
+    await settle();
+    final into = f.decks.last as _PcmDeck;
+    expect(into.renders, 1);
+    await f.player.skipToQueueItem(2);
+    f.renderGate!.complete();
+    await settle();
+    expect(f.player.current?.id, 3);
+    expect(into.cancels, greaterThan(0));
+    expect(into.playing, isFalse);
+    expect(into.mixed, isFalse);
+  });
+
   test('Measured beat phase adjusts Auto and quiet edges without changing Custom', () {
     final a = _song(1), b = _song(2);
     const settings = SmartPreferences(maxSeconds: 6);

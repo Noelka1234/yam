@@ -37,20 +37,31 @@ class _ConvertedDeck extends TestGaplessOutput implements FadeDeck {
   Future<void> close() async => dispose();
 }
 
+class _LocalEqTestOutput extends TestGaplessOutput implements LocalEqOutput {
+  _LocalEqTestOutput(this.supported);
+  final bool supported;
+  CurveSettings? requested;
+  @override
+  Future<bool> configureLocalEq(CurveSettings? curve) async {
+    requested = curve;
+    return supported && (curve?.enabled ?? false);
+  }
+}
+
 class _Fixture {
   late Directory folder;
   late HttpServer server;
   late YamClient client;
   late DeviceFiles files;
-  final output = TestGaplessOutput();
+  late final output = _LocalEqTestOutput(localEq);
   final decks = <_ConvertedDeck>[];
   late final DeckMixer mixer = DeckMixer(() { final deck = _ConvertedDeck(); decks.add(deck); return deck; }, enableSmart: true);
   late final player = YamPlayer(smartOutput ? mixer : output, finiteConvertedPlayback: true);
-  final bool smartOutput;
+  final bool smartOutput, localEq;
   final profile = Profile.fromJson({'name': 'Conversion diagnostic', 'profileKey': profileKey,
     'eq': {'enabled': true, 'bands': List.filled(10, 0)}});
   late final List<Song> songs;
-  _Fixture({bool long = false, this.smartOutput = false}) {
+  _Fixture({bool long = false, this.smartOutput = false, this.localEq = false}) {
     songs = [for (var id = 1; id <= 2; id++) Song.fromJson({...diagnostic(id).toJson(), "duration": long ? 30 : 3})];
   }
   late Uint8List bytes;
@@ -136,6 +147,21 @@ class _Fixture {
 }
 
 void main() {
+  test('native EQ selects instant original stream instead of finite conversion', () async {
+    final f = _Fixture(localEq: true);
+    await f.start();
+    addTearDown(f.close);
+    await f.player.start(f.songs);
+    expect(f.output.requested?.enabled, true);
+    expect(f.output.source, isA<YamSource>());
+    final source = f.output.source as YamSource;
+    expect(source.convert, false);
+    expect(source.eq, false);
+    expect(f.requests, isEmpty);
+    expect(f.player.preparingConversion, false);
+    expect(f.player.converted, false);
+  });
+
   test('seek and native EOF reuse the same in-flight successor without a second request', () async {
     final f = _Fixture(long: true);
     await f.start();

@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/services.dart';
 
 import '../data/client.dart';
 import '../data/models.dart';
@@ -191,19 +192,99 @@ abstract interface class FadeDeck implements GaplessOutput {
   Future<void> close();
 }
 
+/// Platform-local EQ capability; mock outputs continue to use server EQ.
+abstract interface class LocalEqOutput {
+  Future<bool> configureLocalEq(CurveSettings? curve);
+}
+
+class LocalEqController {
+  LocalEqController({MethodChannel? channel, bool? android})
+      : _channel = channel ?? const MethodChannel('dev.noelka.yam/local_eq'),
+        _android = android ?? Platform.isAndroid;
+  final MethodChannel _channel;
+  final bool _android;
+  bool? _supported;
+  List<int>? _bands;
+  int _epoch = 0;
+  int _owner = 0;
+  int newOwner() => ++_owner;
+  bool get enabled => _bands != null;
+
+  Future<bool> configure(CurveSettings? curve) async {
+    final epoch = ++_epoch;
+    _bands = null;
+    if (!_android) return false;
+    try {
+      await _channel.invokeMethod<void>('clear');
+      if (epoch != _epoch || curve == null || !curve.enabled || curve.bands.length != 10) return false;
+      _supported ??= await _channel.invokeMethod<bool>('supported') ?? false;
+      if (epoch != _epoch || _supported != true) return false;
+      _bands = List.unmodifiable(curve.bands);
+      return true;
+    } catch (_) {
+      _supported = false;
+      return false;
+    }
+  }
+
+  Future<void> bind(int owner, int? session) async {
+    final bands = _bands, epoch = _epoch;
+    if (bands == null || session == null || session <= 0) return;
+    bool ok = false;
+    try {
+      ok = await _channel.invokeMethod<bool>('set', {
+        'owner': owner, 'session': session, 'bands': bands,
+      }) ?? false;
+    } catch (_) {}
+    if (epoch != _epoch) return;
+    if (!ok) {
+      // Do not play a dry original while claiming EQ is enabled. The handler
+      // retries once using the existing finite server conversion.
+      _supported = false;
+      await release(owner);
+      throw const Failure('Native equalizer unavailable.');
+    }
+  }
+
+  Future<void> release(int owner) async {
+    if (!_android) return;
+    try { await _channel.invokeMethod<void>('release', {'owner': owner}); }
+    catch (_) {}
+  }
+}
+
 class _NativeDeck implements FadeDeck {
-  _NativeDeck({required bool automaticFocus})
-      : _player = AudioPlayer(
+  _NativeDeck({required bool automaticFocus, required LocalEqController eq})
+      : _eq = eq, _owner = eq.newOwner(), _player = AudioPlayer(
           handleInterruptions: automaticFocus,
           handleAudioSessionActivation: automaticFocus,
-        );
+        ) {
+    _sessionChanges = _player.androidAudioSessionIdStream.listen((session) {
+      if (!_closed && _eq.enabled && session != null && _opened) {
+        unawaited(_eq.bind(_owner, session).catchError((Object _) {
+          if (!_closed) _effectErrors.add(null);
+        }));
+      }
+    });
+  }
   final AudioPlayer _player;
+  final LocalEqController _eq;
+  final int _owner;
+  late final StreamSubscription<int?> _sessionChanges;
+  final _effectErrors = StreamController<void>.broadcast();
+  bool _closed = false, _opened = false;
   @override
   Duration? get duration => _player.duration;
   @override
   Future<void> gain(double level) => _player.setVolume(level);
   @override
-  Future<void> close() => _player.dispose();
+  Future<void> close() async {
+    _closed = true;
+    await _sessionChanges.cancel();
+    await _eq.release(_owner);
+    await _effectErrors.close();
+    await _player.dispose();
+  }
   Future<void> _mutations = Future.value();
   int _loadGeneration = 0;
 
@@ -272,9 +353,13 @@ class _NativeDeck implements FadeDeck {
     };
   });
   @override
-  Stream<void> get errors => _player.errorStream.where((error) =>
+  Stream<void> get errors => Stream<void>.multi((events) {
+    final native = _player.errorStream.where((error) =>
       error.index == null || error.index == _player.currentIndex ||
-      _player.processingState != ProcessingState.ready);
+      _player.processingState != ProcessingState.ready).listen((_) => events.add(null));
+    final effects = _effectErrors.stream.listen((_) => events.add(null));
+    events.onCancel = () async { await native.cancel(); await effects.cancel(); };
+  });
   @override
   Stream<Duration> get positions => _player.positionStream;
   @override
@@ -282,7 +367,15 @@ class _NativeDeck implements FadeDeck {
     final generation = ++_loadGeneration;
     await _mutations;
     if (generation != _loadGeneration) return;
+    _opened = false;
     await _player.setAudioSources([source], initialPosition: position);
+    if (generation != _loadGeneration) return;
+    if (_eq.enabled) {
+      final session = _player.androidAudioSessionId;
+      if (session == null || session <= 0) throw const Failure('Audio session unavailable for native EQ.');
+      await _eq.bind(_owner, session);
+    }
+    _opened = true;
   }
 
   @override
@@ -295,16 +388,24 @@ class _NativeDeck implements FadeDeck {
   Future<void> stop() async {
     final generation = ++_loadGeneration;
     await _mutations;
-    if (generation == _loadGeneration) await _player.stop();
+    if (generation == _loadGeneration) {
+      _opened = false;
+      await _player.stop();
+      await _eq.release(_owner);
+    }
   }
 }
 
 /// Android has a shared focus/session controller for its two decks. iOS
 /// retains just_audio's original automatic session handling and one deck.
-class NativeOutput extends DeckMixer {
-  NativeOutput() : super(
-      () => _NativeDeck(automaticFocus: !Platform.isAndroid),
+class NativeOutput extends DeckMixer implements LocalEqOutput {
+  factory NativeOutput() => NativeOutput._(LocalEqController());
+  NativeOutput._(this._eq) : super(
+      () => _NativeDeck(automaticFocus: !Platform.isAndroid, eq: _eq),
       enableSmart: Platform.isAndroid,
       session: Platform.isAndroid ? _AndroidPlaybackSession() : null,
     );
+  final LocalEqController _eq;
+  @override
+  Future<bool> configureLocalEq(CurveSettings? curve) => _eq.configure(curve);
 }

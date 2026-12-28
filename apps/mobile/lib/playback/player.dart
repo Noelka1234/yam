@@ -82,6 +82,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   // Only Android's affected native decoder uses materialized conversions.
   // Inject the same capability into controlled integration tests.
   final bool _finiteConvertedPlayback;
+  bool _localEqEnabled = false;
   TemporaryConversion? _temporaryConversion;
   MediaCancellation? _conversionRequest;
   _PendingFile? _pending;
@@ -307,10 +308,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           : Duration.zero;
       // Only downloaded file pairs enter the native concatenated queue.
       // Smart overlaps standalone sources on separate decks.
+      final eq = (_profile?.eq.enabled ?? false) && !_localEqEnabled;
       final normalAllowed = (useSmart || (gapless && _local && source is UriAudioSource &&
           source.uri.scheme == 'file')) && !_converted && song != null &&
-          !(_profile?.eq.enabled ?? false) && !requiresMP3(song);
-      final eq = _profile?.eq.enabled ?? false;
+          !eq && !requiresMP3(song);
       // Prepare at most one next conversion, only for a normal-length track
       // already playing from a finite file. The active decoder needs no
       // server stream, so this work does not compete with foreground network
@@ -1090,7 +1091,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       await _retiringConversion;
       if (id != _serial) return;
       final cached = _files?.audio(song.id);
-      final eq = _profile?.eq.enabled ?? false;
+      final curve = _profile?.eq;
+      final engine = output;
+      _localEqEnabled = engine is LocalEqOutput && await (engine as LocalEqOutput).configureLocalEq(
+          fallback ? null : curve);
+      if (id != _serial) return;
+      final eq = (curve?.enabled ?? false) && !_localEqEnabled;
       final useFile =
           cached != null &&
           !fallback &&
@@ -1176,7 +1182,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   // server addresses, profile data, session headers or other private media.
   void _playbackDiagnostic(String event) {
     debugPrint('YamPlayback event=$event positionMs=${position.inMilliseconds} '
-      'mode=${_temporaryConversion != null ? 'converted-file' : _local ? 'file' : _converted ? 'converted' : 'stream'} '
+      'mode=${_temporaryConversion != null ? 'converted-file' : _local ? 'file' : _converted ? 'converted' : 'stream'} localEq=$_localEqEnabled '
       'state=${output.state.name} repeat=${order.repeat.name} '
       'queueSlot=${order.index} queueLength=${order.songs.length}');
   }

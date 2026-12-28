@@ -1,5 +1,10 @@
 // The rendering clock owns every join. Timers only fetch more audio, update
 // the UI and retire finished tracks. All scheduling math uses integer frames.
+import {
+  SMART_TRANSITION, PHASE_WINDOW, bufferOverlap, plannedOverlap,
+  measureBeatPhase, alignOverlap,
+} from './smart-transition.js'
+
 const secondsPerPart = 16
 
 export function createTimeline({
@@ -177,18 +182,24 @@ export function createTimeline({
     let start = deck.through ?? ready
     if (deck === upcoming && deck.through === null) {
       // Short recordings cannot have intersecting fade-in and fade-out.
-      const overlap = Math.max(
-        0,
-        Math.floor(
-          Math.min(
-            fade * rate,
-            (active.end - active.start) / 2,
-            active.end - (active.soloAt ?? active.start),
-            block.last ? length / 2 : Infinity,
-            active.end - ready,
-          ),
-        ),
-      )
+      const limit = Math.max(0, Math.floor(Math.min(
+        bufferOverlap(fade) * rate,
+        (active.end - active.start) / 2,
+        active.end - (active.soloAt ?? active.start),
+        block.last ? length / 2 : Infinity,
+        active.end - ready,
+      )))
+      let overlap = Math.min(limit, Math.floor(deck.plannedOverlap * rate))
+      if (fade === SMART_TRANSITION && deck.plannedOverlap >= 1.5 && active.endingBeat) {
+        const incoming = tracks.get(deck.id)
+        const leadLength = Math.min(length, PHASE_WINDOW * rate)
+        // The incoming deck always begins at zero. Inspect the decoded buffer
+        // once, before scheduling it, rather than analyze audio in the pump.
+        const firstBeat = measureBeatPhase(block.buffer, block.offset + skip,
+          leadLength, 0, incoming?.bpm)
+        const aligned = alignOverlap(deck.plannedOverlap, limit / rate, active.endingBeat, firstBeat)
+        if (aligned != null) overlap = Math.min(limit, Math.floor(aligned * rate))
+      }
       start = Math.max(ready, active.end - overlap)
       deck.soloAt = active.end
       if (overlap > 0) {
@@ -218,11 +229,21 @@ export function createTimeline({
       pump()
     }
     node.start(start / rate, (block.offset + skip) / rate, length / rate)
+    if (block.last) {
+      const song = tracks.get(deck.id)
+      if (fade === SMART_TRANSITION && song?.pulse >= .25 && !song.analysis_failed) {
+        const count = Math.min(length, PHASE_WINDOW * rate)
+        // Relative to the decoded final sample, not the rounded catalogue duration.
+        // Schedule the audio first: measuring the ending never delays its start.
+        deck.endingBeat = measureBeatPhase(block.buffer, block.offset + skip + length - count,
+          count, -count / rate, song.bpm)
+      }
+    }
   }
 
   async function fill(deck) {
     if (deck.fetching || deck.end !== null || deck.failed) return
-    if (deck.through !== null && deck.through - now() > (10 + fade) * rate) return
+    if (deck.through !== null && deck.through - now() > (10 + bufferOverlap(fade)) * rate) return
     deck.fetching = true
     const timeout = setTimeout(() => deck.abort.abort(), 25000)
     try {
@@ -273,6 +294,7 @@ export function createTimeline({
       if (choice) {
         upcoming = make(choice.id)
         upcoming.index = choice.index
+        upcoming.plannedOverlap = plannedOverlap(fade, tracks.get(active.id), tracks.get(choice.id))
       }
       if (upcoming) void fill(upcoming)
       if (time >= active.end && (!upcoming || upcoming.failed)) {

@@ -1063,7 +1063,7 @@ dialog::backdrop {
   animation: sweep 2.4s linear infinite;
 }
 .grid,
-.text-reveal,
+.text-reveal:not(.now-copy),
 .hero-text,
 dialog[open] {
   animation: rise 0.36s ease-out;
@@ -2071,3 +2071,30 @@ kbd { font: inherit; border: 1px solid var(--line); padding: 1px 5px; border-rad
 .listening-cover { padding: 0; width: 100%; display: block; border-radius: 5.2%; }
 .listening-cover:active { transform: none; }
 .listening-cover .cover { display: block; }
+
+
+/* Real track changes only. The new song and its controls are immediately
+   available; motion is purely visual, with no transition timer in playback. */
+@media (prefers-reduced-motion: no-preference) {
+  .track-incoming-art {
+    animation: track-art-in 280ms cubic-bezier(.2,.8,.2,1);
+  }
+  .track-incoming-copy {
+    animation: track-copy-in 260ms cubic-bezier(.2,.8,.2,1);
+  }
+  .track-incoming-backdrop {
+    animation: track-backdrop-in 360ms ease-out;
+  }
+  @keyframes track-art-in {
+    from { opacity: .45; transform: scale(.975); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes track-copy-in {
+    from { opacity: .35; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes track-backdrop-in {
+    from { opacity: .12; }
+    to { opacity: .34; }
+  }
+}

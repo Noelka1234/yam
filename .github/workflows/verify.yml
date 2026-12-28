@@ -31,6 +31,8 @@ jobs:
           curl -fsS http://127.0.0.1:8080/api/status | grep '"keyRequired": true'
           curl -fsS http://127.0.0.1:8080/ | grep 'Yam'
           docker compose exec -T music ffmpeg -version
+          docker compose exec -T music ffprobe -version
+          docker compose exec -T music python -c 'import importlib.util; assert importlib.util.find_spec("mutagen") is None'
           python - <<'PYTHON'
           import json, urllib.request
           key = next(line.split("=", 1)[1] for line in open(".env").read().splitlines() if line.startswith("SETUP_KEY="))
@@ -56,13 +58,19 @@ jobs:
           python -m playwright install --with-deps chromium --only-shell
           python -m pytest -q
           node tests/dj_player.mjs
+          node tests/autoplay_player.mjs
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
+          node --test tests/smart_transition.test.mjs
           node --test website/demo/demo.test.cjs
+          python -m tests.albums_browser
+          python -m tests.smart_transition_browser
           python -m tests.dj_browser
+          python -m tests.autoplay_browser
           python -m tests.setup_browser
           python -m tests.handoff_browser
           python -m tests.replay_browser
+          python -m tests.track_animation_browser
           mkdir -p "$RUNNER_TEMP/yam-web-screenshots"
           SCREENSHOTS="$RUNNER_TEMP/yam-web-screenshots" python -m tests.browser
       - uses: actions/upload-artifact@v4

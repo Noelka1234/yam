@@ -21,6 +21,11 @@ import 'helpers.dart';
 class _LocalStore extends Fake implements DeviceStore {
   @override
   Future<void> forget() async {}
+  bool rememberedGapless = false;
+  @override
+  Future<void> setGapless(String profileKey, bool enabled) async {
+    rememberedGapless = enabled;
+  }
 }
 
 class _Files extends DeviceFiles {
@@ -147,7 +152,9 @@ class _Client extends YamClient {
 }
 
 class _AppFixture {
-  final output = TestOutput();
+  _AppFixture({bool gapless = false})
+      : output = gapless ? TestGaplessOutput() : TestOutput();
+  final TestOutput output;
   final api = _Client();
   late final player = YamPlayer(output);
   late final library = Library(_LocalStore(), player)..loading = false;
@@ -233,11 +240,12 @@ Future<_AppFixture> _start(
   Size size, {
   bool connected = true,
   bool artwork = false,
+  bool gapless = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final fixture = _AppFixture();
+  final fixture = _AppFixture(gapless: gapless);
   if (connected) fixture.connect(artwork: artwork);
   addTearDown(fixture.dispose);
   await _fonts(tester);
@@ -249,8 +257,23 @@ Future<_AppFixture> _start(
 }
 
 void main() {
+  testWidgets('Android playback transition switch works offline and saves on device', (tester) async {
+    final f = await _start(tester, const Size(360, 740), gapless: true);
+    f.library.offline = true;
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final gapless = find.widgetWithText(SwitchListTile, 'Gapless playback');
+    expect(gapless, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(gapless).value, isFalse);
+    await tester.tap(gapless);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, isTrue);
+    expect((f.library.device as _LocalStore).rememberedGapless, isTrue);
+    expect(tester.widget<SwitchListTile>(gapless).value, isTrue);
+  });
+
   testWidgets(
-    'Glass preview can be cancelled, saved and reset on a narrow phone',
+    'Transparent selections save immediately and survive reopening settings',
     (tester) async {
       final f = await _start(tester, const Size(360, 740));
       Future<void> tap(Finder item) async {
@@ -263,23 +286,46 @@ void main() {
       await tap(find.byTooltip('Settings'));
       await tap(find.text('Transparent'));
       await tap(find.text('Dark'));
-      expect(f.library.previewTheme, 'glass-dark');
-      expect(f.library.user.theme, 'paper');
+      expect(f.library.previewTheme, isNull);
+      expect(f.library.user.theme, 'glass-dark');
       expect(
         Theme.of(tester.element(find.text('Dark'))).brightness,
         Brightness.dark,
       );
-      await tap(find.text('Cancel'));
-      expect(f.library.previewTheme, isNull);
-      await tap(find.text('Transparent'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Settings'));
+      expect(f.library.appearance, 'glass-dark');
       await tap(find.text('Light'));
-      await tap(find.text('Save appearance'));
       expect(f.library.user.theme, 'glass-light');
       expect(f.library.previewTheme, isNull);
       await tap(find.text('Reset to Transparent'));
       expect(f.library.user.theme, 'glass');
     },
   );
+
+  testWidgets('Android fast scrolling retains selected palette and no live blur', (tester) async {
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    for (final theme in ['glass-light', 'glass-dark']) {
+      await f.library.setTheme(theme);
+      await tester.pumpAndSettle();
+      final expected = tester.widget<MaterialApp>(find.byType(MaterialApp)).theme;
+      final home = find.byKey(const PageStorageKey('home'));
+      final surface = Theme.of(tester.element(home)).colorScheme.surface;
+      for (var pass = 0; pass < 4; pass++) {
+        await tester.fling(home, Offset(0, pass.isEven ? -300 : 300), 3000);
+        for (var frame = 0; frame < 16; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).theme, same(expected));
+          expect(Theme.of(tester.element(home)).colorScheme.surface, surface);
+          expect(find.byType(BackdropFilter), findsNothing);
+          expect(find.byType(ImageFiltered), findsNothing);
+          expect(find.byType(SoftArtworkBackdrop), findsWidgets);
+        }
+      }
+      expect(f.library.appearance, theme);
+    }
+  });
 
   testWidgets('Mobile glass displays artwork and accessible transport', (
     tester,
@@ -294,7 +340,8 @@ void main() {
     );
     await tester.tap(find.text('Play mix'));
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(SoftArtworkBackdrop), findsWidgets);
     expect(
       find.descendant(of: find.byType(Cover), matching: find.byType(Image)),
       findsWidgets,
@@ -309,7 +356,8 @@ void main() {
     await _shot(tester, 'glass-home');
     await tester.tap(find.text('First Light').last);
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(SoftArtworkBackdrop), findsWidgets);
     expect(find.text('NOW PLAYING'), findsOneWidget);
     final transport = tester.getRect(find.byKey(const ValueKey('now-playing-transport')));
     expect(transport.bottom, inInclusiveRange(810.0, 844.0));

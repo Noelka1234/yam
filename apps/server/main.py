@@ -19,7 +19,8 @@ from aiohttp import web
 
 from . import artists, audio, lyrics
 from .library import Library, connect
-from .mixes import DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES, daily_mixes, dj_batch, song_radio
+from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
+                    autoplay_batch, daily_mixes, dj_batch, song_radio)
 from .replay import PERIODS, listening_report
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -603,6 +604,18 @@ async def dj(request):
 async def radio(request):
     result = await asyncio.to_thread(
         song_radio, request.app[LIB].data, request[UID], item_id(request)
+    )
+    require(result is not None, "Track unavailable", 404)
+    return reply(result)
+
+
+@routes.post("/api/autoplay/{id}")
+async def autoplay(request):
+    exclude = request[BODY].get("exclude", [])
+    require(isinstance(exclude, list) and len(exclude) <= AUTOPLAY_EXCLUSIONS and
+            all(type(tid) is int and 0 < tid < 2**63 for tid in exclude))
+    result = await asyncio.to_thread(
+        autoplay_batch, request.app[LIB].data, request[UID], item_id(request), exclude
     )
     require(result is not None, "Track unavailable", 404)
     return reply(result)

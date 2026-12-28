@@ -5,8 +5,7 @@ import tempfile
 from pathlib import Path
 
 from aiohttp.test_utils import TestServer
-from mutagen.id3 import TALB, TIT2, TPE1, TPE2, TRCK, TDRC
-from mutagen.wave import WAVE
+from tests.wav_tags import write_wav_id3
 from playwright.sync_api import sync_playwright
 
 from apps.server.main import LIB, create_app
@@ -52,13 +51,10 @@ async def main():
         ], 1):
             path = root/'music'/location/f'{i}.wav'
             sample(path)
-            item = WAVE(path)
-            item.add_tags()
-            for frame, value in [(TIT2,title),(TPE1,artist),(TALB,album),(TRCK,str(i)),(TDRC,'2021')]:
-                item.tags.add(frame(text=value))
+            tags = {"TIT2": title, "TPE1": artist, "TALB": album, "TRCK": str(i), "TDRC": "2021"}
             if album_artist:
-                item.tags.add(TPE2(text=album_artist))
-            item.save()
+                tags["TPE2"] = album_artist
+            write_wav_id3(path, tags)
         os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='', SECURE_COOKIE='0')
         async with TestServer(create_app()) as server:
             async with asyncio.timeout(15):

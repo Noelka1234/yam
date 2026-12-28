@@ -4,7 +4,7 @@ import os
 import re
 import stat
 
-from mutagen import File
+from packages.library_scanner.scanner import probe_audio, probe_tags
 
 MAX_BYTES = 256 * 1024
 MAX_LINES = 4000
@@ -74,23 +74,14 @@ def read_lyrics(path):
                 return result
     # Common embedded (unsynchronized or LRC-formatted) text tags.
     try:
-        media = File(path)
-        tags = media.tags if media else None
-        if tags:
-            for key, value in tags.items():
-                if key.startswith('USLT:'):
-                    candidates = [getattr(value, 'text', '')]
-                elif key.casefold() in ('lyrics', 'unsyncedlyrics', '©lyr'):
-                    candidates = value if isinstance(value, list) else [value]
-                else:
-                    continue
-                for text in candidates:
-                    if isinstance(text, str) and text:
-                        result = parse_lyrics(text)
-                        if result['lines']:
-                            return result
+        probe, audio = probe_audio(path)
+        for key, text in probe_tags(probe, audio).items():
+            if key in ('lyrics', 'unsyncedlyrics', '©lyr') or key.startswith(('lyrics-', 'lyrics:', 'uslt:')):
+                if isinstance(text, str) and text:
+                    result = parse_lyrics(text)
+                    if result['lines']:
+                        return result
     except Exception:
-        # Invalid tags must never interfere with playback. Mutagen supports
-        # many formats, each with its own malformed-file exceptions.
+        # Invalid tags must never interfere with playback.
         pass
     return {"synced": False, "lines": []}

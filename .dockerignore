@@ -2,6 +2,8 @@
 !requirements.txt
 !LICENSE
 !THIRD_PARTY_NOTICES.md
+!docs/
+!docs/container-distribution.md
 !apps/
 !apps/web/
 !apps/web/*

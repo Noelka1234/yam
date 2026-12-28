@@ -5,6 +5,7 @@ import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
 import { replayReport } from './replay.js'
 import { openTransitionEditor } from './transition-editor.js'
+import { createPresence } from './presence.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -49,6 +50,7 @@ function libraryTools(input) {
   return { rows: filtered, toolbar }
 }
 let me,
+  presence,
   player,
   custom,
   preview,
@@ -352,6 +354,7 @@ function shell() {
     <div id="preview-tools" hidden><span>Preview</span>
       <button data-act="cancelTheme">Cancel</button><button data-act="saveTheme" class="primary">Save</button>
     </div>
+      <p id="remote-presence" role="status" hidden></p>
       <section id="content" tabindex="-1"><div class="grid">${'<div class="skeleton"></div>'.repeat(6)}</div></section>
     </main>
     <section id="up-next" aria-label="Play queue" tabindex="-1" hidden></section>
@@ -1286,6 +1289,7 @@ async function action(b) {
       notify('Scanning music folders…')
       break
     case 'logout':
+      await presence?.stop()
       player.pause()
       await player.save()
       await api('logout', 'POST')
@@ -1474,6 +1478,31 @@ async function boot() {
     },
   })
   player.init()
+  presence = createPresence({
+    api,
+    state: () => {
+      const state = player.presenceState, song = player.current()
+      return state === 'idle' ? { state } : {
+        state, track: song.id, position: Math.max(0, Math.min(song.duration, player.position())),
+      }
+    },
+    show: devices => {
+      const target = $('#remote-presence')
+      if (!target) return
+      const first = devices[0]
+      target.hidden = !first
+      const text = first ? (first.state === 'playing' ? 'Playing on another device'
+        : first.state === 'buffering' ? 'Buffering on another device' : 'Paused on another device') +
+        ' · ' + first.label + ' · ' + first.track.title +
+        (devices.length > 1 ? ' (+' + (devices.length - 1) + ' more)' : '') : ''
+      if (target.textContent !== text) target.textContent = text
+    },
+  })
+  document.addEventListener('yam:player', () => presence?.changed())
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) presence?.refresh()
+  })
+  window.addEventListener('online', () => presence?.refresh())
   history.replaceState({ page: 'home', profile: me.profileKey }, '')
   render()
   custom = createCustomizations(

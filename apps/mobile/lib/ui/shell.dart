@@ -172,6 +172,20 @@ class _ShellState extends State<Shell> {
                         ],
                       ),
                     ),
+                    if (library.remotePresence != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: gutter, vertical: 4),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            library.remotePresence!,
+                            key: const ValueKey('remote-presence'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: gutter),
                       child: Divider(),

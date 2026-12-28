@@ -8,6 +8,7 @@ import '../playback/player.dart';
 import 'client.dart';
 import 'device.dart';
 import 'models.dart';
+import 'presence.dart';
 
 String describeFailure(Object error) => switch (error) {
   Failure e => e.message,
@@ -42,6 +43,46 @@ class Library extends ChangeNotifier {
   Json? _session;
   Json? scan;
   Timer? _monitor;
+  PlaybackPresence? _presence;
+  String? remotePresence;
+
+  void _startPresence(YamClient client) {
+    _stopPresence();
+    final label = Platform.isAndroid ? 'Android' : Platform.isIOS ? 'iPhone' : 'Desktop';
+    _presence = PlaybackPresence(
+      label: label,
+      send: (data) => client.send('presence', method: 'PUT', data: data),
+      snapshot: () {
+        final state = player.presenceState, song = player.current;
+        if (state == 'idle' || song == null) return {'state': 'idle'};
+        return {
+          'state': state, 'track': song.id,
+          'position': player.position.inMilliseconds.clamp(0, song.duration.inMilliseconds) / 1000,
+        };
+      },
+      show: (text) {
+        if (api == client && !_exiting && remotePresence != text) {
+          remotePresence = text;
+          notifyListeners();
+        }
+      },
+    );
+    player.addListener(_presenceChanged);
+    _presence!.start();
+  }
+
+  void _presenceChanged() => _presence?.changed();
+  void _stopPresence() {
+    player.removeListener(_presenceChanged);
+    _presence?.stop();
+    _presence = null;
+    remotePresence = null;
+  }
+
+  void refreshPresence() {
+    final active = _presence;
+    if (active != null) unawaited(active.refresh());
+  }
   String? _day;
   void Function(String message)? message;
 
@@ -198,6 +239,7 @@ class Library extends ChangeNotifier {
     }
     _monitor?.cancel();
     _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
+    _startPresence(client);
     notifyListeners();
   }
 
@@ -480,6 +522,7 @@ class Library extends ChangeNotifier {
     if (_exiting) return;
     _exiting = true;
     _monitor?.cancel();
+    _stopPresence();
     _epoch++;
     final old = api;
     old?.expired = null;
@@ -524,6 +567,7 @@ class Library extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopPresence();
     _monitor?.cancel();
     api?.close();
     super.dispose();

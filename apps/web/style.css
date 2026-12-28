@@ -2135,3 +2135,7 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 @media (prefers-reduced-motion: reduce) {
   .transition-editor *, .transition-editor *::before, .transition-editor *::after { animation: none !important; transition: none !important; }
 }
+
+/* Read-only playback status from another signed-in device. */
+#remote-presence { margin: 0 0 8px; padding: 8px 14px; font-size: .82rem; opacity: .8; overflow-wrap: anywhere; }
+#remote-presence[hidden] { display: none; }

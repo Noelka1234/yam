@@ -59,6 +59,7 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
     final library = widget.library;
     if (!library.connected) return;
     if (state == AppLifecycleState.resumed) {
+      library.refreshPresence();
       unawaited(library.guard(() => library.refresh(all: false)));
     } else if (state == AppLifecycleState.paused && library.player.playing) {
       unawaited(library.player.save());

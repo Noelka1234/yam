@@ -309,6 +309,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   Song? get current => order.current;
   bool get playing => _loading || _autoplayPending ? _wantsPlay : _loaded && output.playing;
   bool get busy => _loading || _autoplayPending || output.state == ProcessingState.buffering;
+  String get presenceState {
+    if (current == null || output.state == ProcessingState.completed) return 'idle';
+    if (_loaded && output.playing && output.state == ProcessingState.ready) return 'playing';
+    if (playing) return 'buffering';
+    return _loaded && _event != null ? 'paused' : 'idle';
+  }
   bool get converted => _converted;
   Duration get position => _loaded ? output.position + _offset : _initial;
   Stream<Duration> get positions => output.positions.map((_) => position);

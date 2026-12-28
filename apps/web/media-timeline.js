@@ -134,6 +134,9 @@ export function createMediaTimeline({ tracks, serverEq, next, queueNext = next, 
     get running() {
       return running()
     },
+    get audible() {
+      return running() && !active.audio.paused && !active.audio.ended && active.audio.readyState >= 3
+    },
     start(id, at, mp3, seconds) {
       stop()
       convert = mp3 || serverEq

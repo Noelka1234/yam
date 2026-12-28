@@ -257,6 +257,17 @@ Future<_AppFixture> _start(
 }
 
 void main() {
+  testWidgets('Other-device presence is visible without starting local playback', (tester) async {
+    final fixture = await _start(tester, const Size(360, 740));
+    fixture.library.remotePresence = 'Playing on another device · Browser · Diagnostic tone';
+    // Rebuild using the same library to avoid replacing the playback handler.
+    await tester.pumpWidget(YamApp(fixture.library));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('remote-presence')), findsOneWidget);
+    expect(find.textContaining('Diagnostic tone'), findsOneWidget);
+    expect(fixture.player.playing, isFalse);
+  });
+
   testWidgets('Android playback transition switch works offline and saves on device', (tester) async {
     final f = await _start(tester, const Size(360, 740), gapless: true);
     f.library.offline = true;

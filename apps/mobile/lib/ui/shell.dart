@@ -4,13 +4,17 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/library.dart';
+import '../data/transitions.dart';
 import '../playback/player.dart';
 import '../playback/queue.dart';
+import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
 part 'tracks.dart';
 part 'playing.dart';
+part 'transition_editor.dart';
 part 'settings.dart';
 part 'replay.dart';
 

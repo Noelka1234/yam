@@ -229,7 +229,7 @@ class DeckMixer implements SmartOutput {
     // Do not let the single-player native gapless queue also advance to the
     // same track that the spare deck is going to play.
     if (!await active.prepareNext(current, null) || !valid()) return false;
-    _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 6000)));
+    _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)));
     _tick();
     return true;
   }

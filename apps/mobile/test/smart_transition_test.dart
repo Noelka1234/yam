@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:yam/data/client.dart';
 import 'package:yam/data/device.dart';
 import 'package:yam/data/models.dart';
+import 'package:yam/data/transitions.dart';
 import 'package:yam/playback/output.dart';
 import 'package:yam/playback/player.dart';
 import 'package:yam/playback/smart_transition.dart';
@@ -126,7 +127,7 @@ class _Fixture {
   final songs = [_song(1), _song(2), _song(3, changes: {'bpm': null})];
   final profile = Profile.fromJson({'name': 'Smart', 'profileKey': 'c' * 32});
 
-  Future<void> start({bool offline = false, bool eq = false}) async {
+  Future<void> start({bool offline = false, bool eq = false, bool smart = true}) async {
     folder = await Directory.systemTemp.createTemp('yam-smart-test');
     files = _Files(folder, profile.key);
     if (offline) {
@@ -136,7 +137,7 @@ class _Fixture {
     }
     if (eq) profile.eq = CurveSettings(true, List.filled(10, 0));
     player.attach(offline ? null : api, files, profile, Catalogue(songs));
-    player.setSmartTransitions(true);
+    player.setSmartTransitions(smart);
     await player.start(songs);
     await settle();
   }
@@ -190,6 +191,85 @@ void main() {
     expect(restored.tempo, 121.4);
     expect(restored.pulse, .8);
     expect(restored.loudnessDb, -18);
+  });
+
+  test('Custom pair uses its actual 8-second native fade in Direct mode, then restores Direct', () async {
+    final f = _Fixture();
+    await f.start(offline: true, smart: false);
+    addTearDown(f.close);
+    final player = f.player, out = f.decks.first;
+    player.setPairTransition(1, 2, f.profile.key,
+      const PairTransition(TransitionPreset.custom, Duration(seconds: 8)));
+    await settle();
+    expect(player.smartTransitions, isFalse);
+    expect(player.gapless, isFalse);
+    out.at(16);
+    await settle();
+    expect(f.decks, hasLength(2));
+    final into = f.decks.last;
+    expect(into.playing, isFalse);
+    out.at(21);
+    await settle();
+    expect(into.playing, isFalse);
+    out.at(22);
+    await settle();
+    expect(into.playing, isTrue);
+    into.at(.1);
+    out.at(22.1);
+    await settle();
+    into.at(4.1);
+    out.at(26.1);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    await settle();
+    expect(out.level, closeTo(.49, .08));
+    expect(into.level, closeTo(.51, .08));
+    expect(player.current!.id, 1);
+    into.at(8);
+    out.complete();
+    await settle();
+    expect(player.current!.id, 2);
+    expect(player.position, const Duration(seconds: 8));
+    expect(into.level, 1);
+    expect(player.smartTransitions, isFalse);
+    expect(() => player.setPairTransition(1, 2, f.profile.key, null), throwsA(isA<Failure>()));
+    final startCount = out.starts;
+    into.at(29);
+    await settle();
+    expect(out.starts, startCount); // no overlap for unedited B → C
+    into.complete();
+    await settle();
+    expect(player.current!.id, 3);
+    expect(player.position, Duration.zero);
+  });
+
+  test('Auto/custom changes replan only the adjacent pair; reset restores default', () async {
+    final f = _Fixture();
+    await f.start(smart: false);
+    addTearDown(f.close);
+    final player = f.player, out = f.decks.first;
+    player.setPairTransition(1, 2, f.profile.key,
+      const PairTransition(TransitionPreset.auto, Duration(seconds: 1)));
+    await settle();
+    out.at(20); // cached metadata gives Auto 4 seconds
+    await settle();
+    expect(f.decks, hasLength(2));
+    final into = f.decks.last;
+    player.setPairTransition(1, 2, f.profile.key,
+      const PairTransition(TransitionPreset.fade, Duration(seconds: 2)));
+    await settle();
+    out.at(26);
+    await settle();
+    expect(into.playing, isFalse);
+    out.at(28);
+    await settle();
+    expect(into.playing, isTrue);
+    player.setPairTransition(1, 2, f.profile.key, null);
+    await settle();
+    expect(out.playing, isTrue);
+    expect(into.playing, isFalse);
+    expect(out.level, 1);
+    expect(player.pairTransition(1, 2), isNull);
+    expect(player.current!.id, 1);
   });
 
   test('A true dual-deck overlap keeps position/history until native outgoing completion', () async {

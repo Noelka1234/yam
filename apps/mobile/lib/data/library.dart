@@ -8,6 +8,7 @@ import '../playback/player.dart';
 import 'client.dart';
 import 'device.dart';
 import 'models.dart';
+import 'transitions.dart';
 
 String describeFailure(Object error) => switch (error) {
   Failure e => e.message,
@@ -43,6 +44,50 @@ class Library extends ChangeNotifier {
   Json? scan;
   Timer? _monitor;
   String? _day;
+  final _waveforms = <String, WaveformEnvelope>{};
+  final _waveformJobs = <String, Future<WaveformEnvelope?>>{};
+  Future<void> _pairWrites = Future.value();
+
+  Future<WaveformEnvelope?> waveform(Song song, String edge, String profileKey) async {
+    if (profile?.key != profileKey || !const ['intro', 'outro'].contains(edge)) return null;
+    final key = '$profileKey:${song.id}:${song.duration.inMilliseconds}:$edge';
+    if (_waveforms.containsKey(key)) return _waveforms[key];
+    final client = api;
+    if (client == null || offline) return null;
+    if (_waveformJobs.containsKey(key)) return _waveformJobs[key];
+    final epoch = _epoch;
+    final work = () async {
+      try {
+        final raw = await client.get('waveform/${song.id}?edge=$edge');
+        final data = WaveformEnvelope.parse(raw, edge);
+        if (data == null || epoch != _epoch || profile?.key != profileKey || api != client) return null;
+        if (_waveforms.length >= 24) _waveforms.remove(_waveforms.keys.first);
+        _waveforms[key] = data;
+        return data;
+      } catch (_) {
+        return null;
+      }
+    }();
+    _waveformJobs[key] = work;
+    try {
+      return await work;
+    } finally {
+      if (_waveformJobs[key] == work) _waveformJobs.remove(key);
+    }
+  }
+
+  Future<void> savePairTransition(int from, int to, String key, PairTransition? value) async {
+    if (profile?.key != key) throw const Failure('Profile changed. Reopen the editor.');
+    player.setPairTransition(from, to, key, value);
+    final pairs = player.pairTransitions;
+    // Serialize device writes so quick repeated edits cannot overwrite a
+    // newer setting with the completion of an older storage operation.
+    _pairWrites = _pairWrites.then((_) async {
+      try { await device.setPairTransitions(key, pairs); }
+      catch (_) { show('Transition applies until the app closes.'); }
+    });
+    await _pairWrites;
+  }
   void Function(String message)? message;
 
   void show(String text) => message?.call(text);
@@ -345,6 +390,8 @@ class Library extends ChangeNotifier {
       final enabled = await device.gapless(key);
       if (profile?.key == key) player.setGapless(enabled);
       if (player.supportsSmartTransitions) {
+        final pairs = await device.pairTransitions(key);
+        if (profile?.key == key) player.restorePairTransitions(pairs, key);
         final smart = await device.smartTransitions(key);
         if (profile?.key == key) player.setSmartTransitions(smart);
       }
@@ -500,6 +547,8 @@ class Library extends ChangeNotifier {
       await files?.clear();
     } finally {
       _pending.clear();
+      _waveforms.clear();
+      _waveformJobs.clear();
       downloads.clear();
       _downloading = false;
       _session = null;

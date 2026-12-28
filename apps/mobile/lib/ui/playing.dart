@@ -329,6 +329,12 @@ class _NowPlaying extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (_canEditTransition(player))
+                    IconButton(
+                      tooltip: 'Edit transition',
+                      onPressed: () => _openTransitionEditor(context),
+                      icon: const Icon(Icons.multiline_chart),
+                    ),
                   IconButton(
                     tooltip: 'Song options',
                     onPressed: () => _options(context, song),
@@ -572,6 +578,11 @@ class _QueuePage extends StatelessWidget {
           ),
           player: false,
           actions: [
+            if (_canEditTransition(player))
+              TextButton(
+                onPressed: () => _openTransitionEditor(context),
+                child: const Text('Edit transition'),
+              ),
             TextButton(
               onPressed: () async {
                 if (await _confirm(

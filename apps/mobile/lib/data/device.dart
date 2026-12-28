@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'client.dart';
 import 'models.dart';
+import 'transitions.dart';
 
 class DeviceStore {
   final _secure = const FlutterSecureStorage(
@@ -35,6 +36,30 @@ class DeviceStore {
 
   Future<void> setSmartTransitions(String profileKey, bool enabled) =>
       _settings.setString('yam.transitions.$profileKey', enabled ? 'smart' : 'direct');
+
+  Future<Map<String, PairTransition>> pairTransitions(String profileKey) async {
+    final text = await _settings.getString('yam.transition-pairs.$profileKey');
+    if (text == null) return {};
+    try {
+      final values = jsonDecode(text);
+      if (values is! Map) return {};
+      final pairs = <String, PairTransition>{};
+      for (final entry in values.entries.take(100)) {
+        final key = entry.key, value = PairTransition.parse(entry.value);
+        if (key is String && RegExp(r'^\d+:\d+$').hasMatch(key) && value != null) {
+          pairs[key] = value;
+        }
+      }
+      return pairs;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setPairTransitions(String profileKey, Map<String, PairTransition> values) =>
+      _settings.setString('yam.transition-pairs.$profileKey', jsonEncode({
+        for (final entry in values.entries.take(100)) entry.key: entry.value.toJson(),
+      }));
 
   Future<bool> autoplay(String profileKey) async =>
       await _settings.getBool('yam.autoplay.$profileKey') ?? true;

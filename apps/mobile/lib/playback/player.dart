@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart' show AudioSource, ProcessingState, U
 import '../data/client.dart';
 import '../data/device.dart';
 import '../data/models.dart';
+import '../data/transitions.dart';
 import 'output.dart';
 import 'queue.dart';
 import 'smart_transition.dart';
@@ -22,11 +23,12 @@ class _DjSession {
 }
 
 class _PreparedTrack {
-  const _PreparedTrack(this.source, this.song, this.local, this.smart);
+  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap);
 
   final AudioSource source;
   final Song song;
   final bool local, smart;
+  final Duration overlap;
 }
 
 class YamPlayer extends BaseAudioHandler with ChangeNotifier {
@@ -70,6 +72,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   int _djRequest = 0;
   String djDiscovery = 'balanced';
   bool _gapless = false, _smart = false;
+  final _pairTransitions = <String, PairTransition>{};
   AudioSource? _nativeCurrent;
   _PreparedTrack? _prepared;
   bool _preparedReady = false;
@@ -88,6 +91,45 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     return engine is SmartOutput && engine.supportsSmartTransitions;
   }
   bool get smartTransitions => supportsSmartTransitions && _smart;
+
+  Song? get nextTrack {
+    final index = order.next(automatic: true);
+    return index == null ? null : order.songs[index];
+  }
+
+  PairTransition? pairTransition(int from, int to) => from == to
+      ? null : _pairTransitions[transitionPairKey(from, to)];
+
+  Map<String, PairTransition> get pairTransitions => Map.unmodifiable(_pairTransitions);
+
+  bool isTransitionPair(int from, int to, String profileKey) =>
+      supportsSmartTransitions && from != to && _profile?.key == profileKey &&
+      current?.id == from && nextTrack?.id == to;
+
+  void restorePairTransitions(Map<String, PairTransition> pairs, String profileKey) {
+    if (_profile?.key != profileKey) return;
+    _pairTransitions
+      ..clear()
+      ..addAll(Map.fromEntries(pairs.entries.take(100)));
+    _planNext();
+    notifyListeners();
+  }
+
+  void setPairTransition(int from, int to, String profileKey, PairTransition? value) {
+    if (!isTransitionPair(from, to, profileKey)) {
+      throw const Failure('The next song changed. Reopen the editor for the current queue.');
+    }
+    if (value != null && (value.overlap < const Duration(milliseconds: 250) ||
+        value.overlap > const Duration(seconds: 10))) {
+      throw const Failure('Choose an overlap between 0.25 and 10 seconds.');
+    }
+    final key = transitionPairKey(from, to);
+    _pairTransitions.remove(key);
+    if (value != null) _pairTransitions[key] = value;
+    if (_pairTransitions.length > 100) _pairTransitions.remove(_pairTransitions.keys.first);
+    _planNext();
+    notifyListeners();
+  }
 
   // Direct is the default. Do not reload or seek the current track when the
   // user changes how the next automatic track will be joined.
@@ -123,7 +165,15 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       final song = next == null ? null : order.songs[next];
       // Converted streams may have an uncertain duration, and reconnecting
       // or setting EQ uses the established direct playback path.
-      final useSmart = smartTransitions && engine is SmartOutput;
+      final outgoing = current;
+      final pair = outgoing != null && song != null
+          ? pairTransition(outgoing.id, song.id) : null;
+      final useSmart = supportsSmartTransitions && engine is SmartOutput &&
+          (smartTransitions || pair != null);
+      final overlap = useSmart && outgoing != null && song != null
+          ? (pair != null && pair.preset != TransitionPreset.auto
+              ? pair.overlap : smartOverlap(outgoing, song))
+          : Duration.zero;
       // Only downloaded file pairs enter the native concatenated queue.
       // Smart overlaps standalone sources on separate decks.
       final allowed = (useSmart || (gapless && _local && source is UriAudioSource &&
@@ -131,7 +181,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           !(_profile?.eq.enabled ?? false) && !requiresMP3(song);
       final existing = _prepared;
       if (allowed && _preparedReady && existing != null &&
-          existing.song == song && existing.smart == useSmart) {
+          existing.song == song && existing.smart == useSmart && existing.overlap == overlap) {
         if (useSmart && !existing.local) return;
         final file = _files?.audio(song.id);
         if (file != null && await file.exists() && valid()) return;
@@ -151,11 +201,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             ? AudioSource.file(cached.path)
             : YamSource(_api!, song.id, convert: false, eq: false,
                 offset: Duration.zero);
-        final prepared = _PreparedTrack(incoming, song, local, useSmart);
+        final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap);
         _prepared = prepared;
         _preparedReady = false;
         final ready = useSmart
-            ? await engine.prepareSmart(source, incoming, smartOverlap(current!, song))
+            ? await engine.prepareSmart(source, incoming, overlap)
             : await engine.prepareNext(source, incoming);
         if (_prepared == prepared) {
           if (ready) {
@@ -320,6 +370,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     Catalogue catalogue, {
     bool restore = true,
   }) {
+    if (_profile?.key != profile.key) _pairTransitions.clear();
     if (_api != client || _profile?.key != profile.key) {
       if (_autoplayPending) unawaited(stop());
       _stopDj();
@@ -363,6 +414,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _autoplay = true;
     _catalogue = null;
     _gapless = _smart = false;
+    _pairTransitions.clear();
     _nativeCurrent = null;
     _prepared = null;
     _preparedReady = false;

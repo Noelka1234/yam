@@ -28,6 +28,51 @@ class _Settings extends StatelessWidget {
             ),
           ),
           const Divider(),
+          if (library.player.supportsGapless) ...[
+            const Heading('Playback transitions'),
+            ListenableBuilder(
+              listenable: library.player,
+              builder: (context, _) => SwitchListTile(
+                title: const Text('Gapless playback'),
+                subtitle: const Text(
+                  'Downloaded pairs only · Streaming and server EQ use direct playback.',
+                ),
+                value: library.player.gapless,
+                onChanged: (enabled) => library.guard(
+                  () => library.setGapless(enabled),
+                ),
+              ),
+            ),
+            if (library.player.supportsSmartTransitions)
+              ListenableBuilder(
+                listenable: library.player,
+                builder: (context, _) => Column(children: [
+                  SwitchListTile(
+                    title: const Text('Smart transitions'),
+                    subtitle: const Text(
+                      'Adapt overlapping song endings using local BPM, key, rhythm and energy. '
+                      'No tempo changes or beat synchronization. Downloads work offline; '
+                      'converted streams and server EQ use direct playback.',
+                    ),
+                    value: library.player.smartTransitions,
+                    onChanged: (enabled) => library.guard(
+                      () => library.setSmartTransitions(enabled),
+                    ),
+                  ),
+                  if (library.player.smartTransitions) const _SmartSettings(),
+                ]),
+              ),
+          ],
+          const Heading('Autoplay'),
+          ListenableBuilder(
+            listenable: library.player,
+            builder: (context, _) => SwitchListTile(
+              title: const Text('Continue with similar songs'),
+              subtitle: const Text('After an album or queue finishes, find related songs on your Yam server.'),
+              value: library.player.autoplay,
+              onChanged: (value) => library.guard(() => library.setAutoplay(value)),
+            ),
+          ),
           if (!library.offline) ...[
             const Heading('Appearance'),
             Padding(
@@ -38,9 +83,9 @@ class _Settings extends StatelessWidget {
                   ChoiceChip(
                     label: const Text('Transparent'),
                     selected: glassModes.containsKey(theme),
-                    onSelected: (_) => library.preview(
-                      glassModes.containsKey(user.theme) ? user.theme : 'glass',
-                    ),
+                    onSelected: (_) => library.guard(() => library.setTheme(
+                      glassModes.containsKey(theme) ? theme : 'glass',
+                    )),
                   ),
                   for (final name in ['paper', 'ember', 'lagoon'])
                     ChoiceChip(
@@ -65,7 +110,7 @@ class _Settings extends StatelessWidget {
                           ChoiceChip(
                             label: Text(entry.value),
                             selected: theme == entry.key,
-                            onSelected: (_) => library.preview(entry.key),
+                            onSelected: (_) => library.guard(() => library.setTheme(entry.key)),
                           ),
                       ],
                     ),
@@ -73,22 +118,8 @@ class _Settings extends StatelessWidget {
                       'The artwork lights the background; glass controls become solid when high contrast or reduced motion is enabled.',
                       style: context.note,
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (library.previewTheme != null) ...[
-                          TextButton(
-                            onPressed: () => library.preview(null),
-                            child: const Text('Cancel'),
-                          ),
-                          GlassAction(
-                            onPressed: () =>
-                                library.guard(() => library.setTheme(theme)),
-                            child: const Text('Save appearance'),
-                          ),
-                        ],
-                      ],
-                    ),
+                    if (library.savingAppearance)
+                      const Text('Saving appearance…'),
                   ],
                 ),
               ),
@@ -361,6 +392,70 @@ class _EqualizerState extends State<_Equalizer> {
           child: Text(saving ? 'Saving…' : 'Save'),
         ),
       ],
+    );
+  }
+}
+
+
+class _SmartSettings extends StatefulWidget {
+  const _SmartSettings();
+  @override
+  State<_SmartSettings> createState() => _SmartSettingsState();
+}
+
+class _SmartSettingsState extends State<_SmartSettings> {
+  int? drag;
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library, prefs = library.player.smartPreferences;
+    final cap = drag ?? prefs.maxSeconds;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Transition strength', style: context.label),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final strength in SmartStrength.values)
+              ChoiceChip(
+                label: Text(switch(strength) {
+                  SmartStrength.gentle => 'Gentle',
+                  SmartStrength.balanced => 'Balanced',
+                  SmartStrength.strong => 'Strong',
+                }),
+                selected: prefs.strength == strength,
+                onSelected: (_) => library.guard(() => library.setSmartPreferences(
+                  SmartPreferences(strength: strength, maxSeconds: prefs.maxSeconds),
+                )),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text(switch(prefs.strength) {
+            SmartStrength.gentle => 'Shorter, subtle blends for matching songs.',
+            SmartStrength.balanced => 'Adaptive beat-based blends (default).',
+            SmartStrength.strong => 'Longer blends when songs are compatible.',
+          }, style: context.note),
+          const SizedBox(height: 12),
+          Text('Maximum overlap: $cap seconds', key: const ValueKey('smart-max-label'),
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+          Slider(
+            key: const ValueKey('smart-max-overlap'),
+            value: cap.toDouble(), min: 1, max: 10, divisions: 9,
+            label: '$cap seconds', semanticFormatterCallback: (v) => '${v.round()} seconds maximum',
+            onChanged: (value) => setState(() => drag = value.round()),
+            onChangeEnd: (value) {
+              setState(() => drag = null);
+              library.guard(() => library.setSmartPreferences(
+                SmartPreferences(strength: library.player.smartPreferences.strength,
+                  maxSeconds: value.round()),
+              ));
+            },
+          ),
+          Text('Maximum is a ceiling, not a fixed fade. Poor matches stay short. '
+            'Fixed and custom song-pair edits take priority; pair Auto follows these settings.', style: context.note),
+        ],
+      ),
     );
   }
 }

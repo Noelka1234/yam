@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  SMART_TRANSITION, SMART_MAX_OVERLAP, smartOverlap,
+  SMART_TRANSITION, SMART_MAX_OVERLAP, smartOverlap, smartSetting,
   plannedOverlap, bufferOverlap, measureBeatPhase, alignOverlap,
 } from '../apps/web/smart-transition.js'
 
@@ -26,6 +26,21 @@ test('Uses cached tempo, pulse, key and energy and conservative fallback', () =>
   assert.equal(plannedOverlap(0, base, pair()), 0)
   assert.equal(plannedOverlap(SMART_TRANSITION, base, pair()), 4)
   assert.equal(bufferOverlap(SMART_TRANSITION), SMART_MAX_OVERLAP)
+})
+
+test('Global strength changes compatible beats; maximum and fallback stay bounded', () => {
+  const gentle = smartSetting('gentle', 10)
+  const balanced = smartSetting('balanced', 6)
+  const strong = smartSetting('strong', 10)
+  assert.equal(smartOverlap(base, pair(), gentle), 2)
+  assert.equal(smartOverlap(base, pair(), balanced), 4)
+  assert.equal(smartOverlap(base, pair(), strong), 8)
+  assert.equal(smartOverlap(base, pair(), smartSetting('strong', 1)), 1)
+  assert.equal(smartOverlap(base, pair({bpm: 75}), strong), .65)
+  assert.equal(smartOverlap(base, pair({bpm: null}), strong), 1)
+  assert.equal(plannedOverlap(9.5, base, pair()), 9.5)
+  assert.equal(bufferOverlap(strong), 10)
+  assert.deepEqual(smartSetting('bad', 99), smartSetting())
 })
 
 // Synthetic percussive diagnostic impulses, no music.

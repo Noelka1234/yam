@@ -1,0 +1,516 @@
+part of 'output.dart';
+
+/// Session-level focus belongs to the audio-service handler, not either
+/// individual decoder. A second player must never steal the first one's focus.
+abstract interface class PlaybackSession {
+  Future<bool> activate();
+  Future<void> deactivate();
+  Stream<AudioInterruptionEvent> get interruptions;
+  Stream<void> get noisy;
+}
+
+class _AndroidPlaybackSession implements PlaybackSession {
+  final _session = AudioSession.instance;
+  @override
+  Future<bool> activate() async => (await _session).setActive(true);
+  @override
+  Future<void> deactivate() async { await (await _session).setActive(false); }
+  @override
+  Stream<AudioInterruptionEvent> get interruptions async* {
+    yield* (await _session).interruptionEventStream;
+  }
+  @override
+  Stream<void> get noisy async* {
+    yield* (await _session).becomingNoisyEventStream;
+  }
+}
+
+class _SmartPlan {
+  const _SmartPlan(this.source, this.overlap);
+  final AudioSource source;
+  final Duration overlap;
+}
+
+/// Two-deck smart crossfade controller. The active deck remains authoritative
+/// for position, pause state, history, and media notification until its native
+/// completion. A standby failure therefore cannot advance the app's queue.
+class DeckMixer implements SmartOutput {
+  DeckMixer(
+    FadeDeck Function() create, {
+    required this.enableSmart,
+    PlaybackSession? session,
+  }) : _create = create,
+       _active = create(),
+       _session = session {
+    _watch(_active);
+    if (session != null) {
+      _subscriptions.add(session.interruptions.listen(_interrupt));
+      _subscriptions.add(session.noisy.listen((_) => unawaited(_quiet(pause()))));
+    }
+  }
+
+  final FadeDeck Function() _create;
+  final bool enableSmart;
+  final PlaybackSession? _session;
+  FadeDeck _active;
+  FadeDeck? _spare;
+  final _changes = StreamController<void>.broadcast();
+  final _errors = StreamController<void>.broadcast();
+  final _positions = StreamController<Duration>.broadcast();
+  final _subscriptions = <StreamSubscription<dynamic>>[];
+
+  _SmartPlan? _plan;
+  int _generation = 0, _playRequest = 0;
+  bool _closed = false, _wanted = false, _preloading = false,
+      _prepared = false, _starting = false, _resumeAfterInterruption = false,
+      _seeking = false;
+  Duration? _fadeStart, _lastPosition;
+  AudioSource? _positionSource;
+  Duration _fadeLength = Duration.zero;
+  double _duck = 1;
+  Timer? _fadeTimer;
+  Future<void> _cleanup = Future.value(), _pauseWork = Future.value();
+  Future<void>? _gainWrite;
+  final _gainClock = Stopwatch()..start();
+  int _lastGainMs = -50;
+
+  @override
+  bool get supportsGapless => _active.supportsGapless;
+  @override
+  bool get supportsSmartTransitions => enableSmart;
+  // Once standby playback is requested the native boundary owns this join.
+  // Editor-only changes must not cut or restart an already committed fade.
+  bool get transitionInProgress => _starting;
+  @override
+  AudioSource? get activeSource => _active.activeSource;
+  @override
+  bool get playing => _active.playing;
+  @override
+  Duration get position => _active.position;
+  @override
+  ProcessingState get state => _active.state;
+  @override
+  Stream<void> get changes => _changes.stream;
+  @override
+  Stream<void> get errors => _errors.stream;
+  @override
+  Stream<Duration> get positions => _positions.stream;
+
+  void _watch(FadeDeck deck) {
+    _subscriptions.add(deck.changes.listen((_) {
+      if (_closed) return;
+      if (deck == _active) {
+        if (_complete()) return;
+        _changes.add(null);
+      }
+      _tick();
+    }));
+    _subscriptions.add(deck.positions.listen((position) {
+      if (_closed) return;
+      if (deck == _active) {
+        if (_observePosition()) return;
+        _positions.add(position);
+      }
+      _tick();
+    }));
+    _subscriptions.add(deck.errors.listen((_) {
+      if (_closed) return;
+      if (deck == _active) {
+        unawaited(_cancelPlan());
+        _errors.add(null);
+      } else if (deck == _spare && _plan != null) {
+        // A failed standby is not a failure of the track the listener hears.
+        unawaited(_cancelPlan());
+      }
+    }));
+  }
+
+  // A decoder restart can look like a large backwards seek at the very
+  // end. If Smart has a next track armed, discard its standby and use the
+  // existing current-source recovery path rather than keep looping/blending.
+  // Normal explicit seeks, source changes and position corrections do not
+  // qualify. Never invent completion merely from an estimated duration.
+  bool _observePosition() {
+    final source = _active.activeSource, position = _active.position;
+    if (source != _positionSource) {
+      _positionSource = source;
+      _lastPosition = position;
+      return false;
+    }
+    final previous = _lastPosition, duration = _active.duration;
+    _lastPosition = position;
+    if (_plan == null || _seeking || !_wanted || !_active.playing ||
+        previous == null || duration == null) {
+      return false;
+    }
+    if (duration - previous <= const Duration(seconds: 2) &&
+        previous - position > const Duration(seconds: 2)) {
+      unawaited(_cancelPlan());
+      _errors.add(null);
+      return true;
+    }
+    return false;
+  }
+
+  static Future<void> _quiet(Future<void> task) async {
+    try { await task; } catch (_) {}
+  }
+
+  FadeDeck _standby() {
+    if (_spare == null) {
+      final deck = _spare = _create();
+      _watch(deck);
+    }
+    return _spare!;
+  }
+
+  bool _valid(int generation, _SmartPlan plan) =>
+      !_closed && generation == _generation && _plan == plan;
+
+  Future<void> _enqueueCleanup(Future<void> Function() task) {
+    final work = _cleanup.then((_) => task());
+    _cleanup = _quiet(work);
+    return work;
+  }
+
+  // Invalidate synchronously before stopping the spare. New loads wait for
+  // cleanup, but a long in-flight native preload is interruptible by stop().
+  Future<void> _cancelPlan({bool retain = false}) {
+    if (!enableSmart) {
+      _generation++;
+      return Future.value();
+    }
+    final oldPlan = _plan, spare = _spare, active = _active;
+    final generation = ++_generation;
+    _plan = retain ? oldPlan : null;
+    _preloading = _prepared = _starting = false;
+    _fadeStart = null;
+    _fadeLength = Duration.zero;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    final paused = spare == null ? Future<void>.value() : _quiet(spare.pause());
+    return _enqueueCleanup(() async {
+      await paused;
+      await _gainWrite;
+      // The spare is silent before we restore the current recording. Do not
+      // postpone its full gain until the unused decoder has been released.
+      if (!_closed && generation == _generation && active == _active) {
+        await _quiet(active.gain(_duck));
+      }
+      if (spare != null && spare != _active) {
+        await _quiet(spare.stop());
+        await _quiet(spare.gain(0));
+      }
+    });
+  }
+
+  @override
+  Future<bool> prepareNext(AudioSource current, AudioSource? next) async {
+    final active = _active;
+    final cleanup = _cancelPlan();
+    final generation = _generation;
+    await cleanup;
+    return !_closed && generation == _generation && active == _active &&
+        active.activeSource == current && await active.prepareNext(current, next);
+  }
+
+  @override
+  Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap) async {
+    if (!enableSmart) return prepareNext(current, next);
+    if (overlap <= Duration.zero || next == null) {
+      // Repeat-one and other zero-overlap Smart joins use the independent
+      // direct path, not a second item on an eager native source sequence.
+      return prepareNext(current, null);
+    }
+    final active = _active;
+    final cleanup = _cancelPlan();
+    final generation = _generation;
+    await cleanup;
+    bool valid() => !_closed && generation == _generation && active == _active &&
+        active.activeSource == current;
+    if (!valid()) return false;
+    // Do not let the single-player native gapless queue also advance to the
+    // same track that the spare deck is going to play.
+    if (!await active.prepareNext(current, null) || !valid()) return false;
+    _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)));
+    _tick();
+    return true;
+  }
+
+  Duration? _remaining() {
+    final duration = _active.duration;
+    return duration == null ? null : duration - _active.position;
+  }
+
+  Future<void> _preload(_SmartPlan plan, int generation) async {
+    _preloading = true;
+    try {
+      await _cleanup;
+      if (!_valid(generation, plan)) return;
+      final spare = _standby();
+      await spare.gain(0);
+      if (!_valid(generation, plan)) return;
+      await spare.open(plan.source, Duration.zero);
+      if (!_valid(generation, plan)) return;
+      _prepared = spare.activeSource == plan.source && spare.state == ProcessingState.ready;
+      if (!_prepared || spare.duration == null) {
+        await _cancelPlan();
+        return;
+      }
+    } catch (_) {
+      if (_valid(generation, plan)) await _cancelPlan();
+    } finally {
+      if (_valid(generation, plan)) {
+        _preloading = false;
+        _tick();
+      }
+    }
+  }
+
+  Duration _plannedLength(FadeDeck spare, _SmartPlan plan) {
+    final a = _active.duration, b = spare.duration;
+    if (a == null || b == null) return Duration.zero;
+    return Duration(milliseconds: math.min(plan.overlap.inMilliseconds,
+        math.min(a.inMilliseconds ~/ 2, b.inMilliseconds ~/ 2)));
+  }
+
+  void _levels(double incoming) {
+    final now = _gainClock.elapsedMilliseconds;
+    if (_gainWrite != null || _spare == null || now - _lastGainMs < 50) return;
+    _lastGainMs = now;
+    final active = _active, spare = _spare!, generation = _generation;
+    final work = Future.wait([
+      active.gain(_duck * (1 - incoming)),
+      spare.gain(_duck * incoming),
+    ]).then<void>((_) {}, onError: (Object _, StackTrace _) {
+      if (_generation == generation) {
+        // Do not await cleanup from within the gain future it waits for.
+        scheduleMicrotask(() { if (_generation == generation) unawaited(_cancelPlan()); });
+      }
+    });
+    _gainWrite = work;
+    unawaited(work.whenComplete(() {
+      if (_gainWrite == work) _gainWrite = null;
+    }));
+  }
+
+  void _startSpare(FadeDeck spare, _SmartPlan plan) {
+    _starting = true;
+    final generation = _generation;
+    _fadeTimer ??= Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
+    unawaited(spare.play().catchError((Object _) {
+      if (_valid(generation, plan)) unawaited(_cancelPlan());
+    }));
+  }
+
+  // The actual native completion, not the estimate or fade timer, commits
+  // the handoff. Until then the outgoing source owns all application controls.
+  bool _complete() {
+    if (_active.state != ProcessingState.completed || _plan == null) {
+      return false;
+    }
+    final spare = _spare;
+    if (!_starting || spare == null || !spare.playing ||
+        spare.state != ProcessingState.ready || spare.position <= Duration.zero) {
+      unawaited(_cancelPlan());
+      return false;
+    }
+    final old = _active;
+    _active = spare;
+    _spare = old;
+    _positionSource = spare.activeSource;
+    _lastPosition = spare.position;
+    _generation++;
+    _plan = null;
+    _starting = _prepared = _preloading = false;
+    _fadeStart = null;
+    _fadeLength = Duration.zero;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    // Notify only after the swap, so the handler records exactly one finish
+    // and announces the new source at its real already-overlapped position.
+    _changes.add(null);
+    _positions.add(_active.position);
+    unawaited(_enqueueCleanup(() async {
+      await _gainWrite;
+      // The old recording has actually ended, so the incoming deck can
+      // reach full gain before releasing the old decoder.
+      if (!_closed && spare == _active) await _quiet(spare.gain(_duck));
+      if (old != _active) await _quiet(old.stop());
+    }));
+    return true;
+  }
+
+  void _tick() {
+    if (_closed || _plan == null) return;
+    if (_complete()) return;
+    final plan = _plan;
+    if (plan == null || !_wanted || !_active.playing) return;
+    final left = _remaining();
+    if (left == null || left <= Duration.zero) return;
+    if (!_starting && left < const Duration(milliseconds: 250)) return;
+    if (!_preloading && !_prepared &&
+        left <= plan.overlap + const Duration(seconds: 6) &&
+        _active.state == ProcessingState.ready) {
+      unawaited(_preload(plan, _generation));
+      return;
+    }
+    final spare = _spare;
+    if (!_prepared || spare == null) return;
+    final length = _plannedLength(spare, plan);
+    if (length < const Duration(milliseconds: 250)) return;
+    if (!_starting) {
+      if (left <= length && left >= const Duration(milliseconds: 250) &&
+          _active.state == ProcessingState.ready) {
+        _startSpare(spare, plan);
+      }
+      return;
+    }
+    // A stall in either deck must not let one track race ahead of the other
+    // or mute the current recording. Drop the smart plan and use direct join.
+    if (_active.state != ProcessingState.ready ||
+        spare.state != ProcessingState.ready) {
+      unawaited(_cancelPlan());
+      return;
+    }
+    if (!spare.playing || spare.position <= Duration.zero) return;
+    if (_fadeStart == null) {
+      _fadeStart = _active.position;
+      _fadeLength = left;
+    }
+    final elapsed = _active.position - _fadeStart!;
+    final mix = (elapsed.inMilliseconds / math.max(1, _fadeLength.inMilliseconds)).clamp(0.0, 1.0);
+    _levels(mix);
+  }
+
+  @override
+  Future<void> open(AudioSource source, Duration position) async {
+    final cleanup = _cancelPlan();
+    final generation = _generation;
+    await cleanup;
+    if (!_closed && generation == _generation) {
+      _positionSource = source;
+      _lastPosition = position;
+      _seeking = false;
+      await _active.open(source, position);
+    }
+  }
+
+  @override
+  Future<void> play() async {
+    if (_closed) return;
+    _wanted = true;
+    _resumeAfterInterruption = false;
+    final request = ++_playRequest;
+    await _pauseWork;
+    if (_closed || !_wanted || request != _playRequest) return;
+    final session = _session;
+    if (session != null && !await session.activate()) {
+      if (request == _playRequest) {
+        _wanted = false;
+        _changes.add(null);
+      }
+      return;
+    }
+    if (_closed || !_wanted || request != _playRequest) {
+      if (session != null && !_wanted) await _quiet(session.deactivate());
+      return;
+    }
+    if (_starting && _spare != null) {
+      final spare = _spare!;
+      final generation = _generation;
+      _fadeTimer ??= Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
+      unawaited(spare.play().catchError((Object _) {
+        if (generation == _generation) unawaited(_cancelPlan());
+      }));
+    }
+    await _active.play();
+  }
+
+  Future<void> _pauseBoth() async {
+    _wanted = false;
+    _playRequest++;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    final spare = _spare;
+    final pending = Future.wait([_active.pause(), if (spare != null) spare.pause()]).then<void>((_) {});
+    _pauseWork = _quiet(pending);
+    await pending;
+  }
+
+  @override
+  Future<void> pause() async {
+    _resumeAfterInterruption = false;
+    await _pauseBoth();
+  }
+
+  void _interrupt(AudioInterruptionEvent event) {
+    if (_closed) return;
+    if (event.type == AudioInterruptionType.duck) {
+      _duck = event.begin ? .5 : 1;
+      if (_starting && _fadeStart != null) {
+        _tick();
+      } else {
+        unawaited(_quiet(_active.gain(_duck)));
+      }
+      return;
+    }
+    if (event.begin) {
+      _resumeAfterInterruption = event.type == AudioInterruptionType.pause && _wanted && _active.playing;
+      unawaited(_quiet(_pauseBoth()));
+    } else {
+      final resume = _resumeAfterInterruption && event.type == AudioInterruptionType.pause;
+      _resumeAfterInterruption = false;
+      if (resume) unawaited(_quiet(play()));
+    }
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    // Cancel any half-heard standby. The same candidate can be prepared from
+    // zero again when the new position genuinely reaches its transition.
+    final cleanup = _cancelPlan(retain: true);
+    final generation = _generation;
+    // Don't preload the cancelled candidate while the seek is in progress.
+    _preloading = true;
+    _seeking = true;
+    try {
+      await cleanup;
+      if (!_closed && generation == _generation) await _active.seek(position);
+    } finally {
+      if (generation == _generation) {
+        _lastPosition = _active.position;
+        _seeking = false;
+        _preloading = false;
+        _tick();
+      }
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    _wanted = false;
+    _resumeAfterInterruption = false;
+    _playRequest++;
+    _duck = 1;
+    final cleanup = _cancelPlan();
+    await _active.stop();
+    await cleanup;
+    final session = _session;
+    if (session != null && !_wanted) await _quiet(session.deactivate());
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    await stop();
+    _closed = true;
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    await _active.close();
+    if (_spare != null) await _spare!.close();
+    await _changes.close();
+    await _errors.close();
+    await _positions.close();
+  }
+}

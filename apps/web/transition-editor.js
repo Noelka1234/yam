@@ -149,7 +149,7 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
     <p><output id="join-result" aria-live="polite"></output></p>
     <p class="join-note">Original speed · local audio · saved for this song pair</p>
     <details class="join-note"><summary>About timing and preview</summary>
-      <p>The envelopes are a guide, not a detected beat grid. Auto previews the estimated overlap before optional beat-phase refinement. Short tracks, buffering and browser support may shorten the join.</p>
+      <p>The envelopes are a guide, not a detected beat grid. Pair Auto follows your saved Smart strength and maximum, even in Direct mode. It previews the estimated overlap before optional beat-phase refinement. Short tracks, buffering and browser support may shorten the join.</p>
       <p>Both songs stay intact. In direct mode, applying can briefly restart timed streaming at the same position; no files are edited. Pause playback before opening the editor to audition.</p>
     </details>
     <div class="error" role="alert"></div>
@@ -214,7 +214,7 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
   const onPlayer = () => { if (player.playing) stopPreview() }
   document.addEventListener('yam:player', onPlayer)
   const requested = () => mode() === SMART_TRANSITION
-    ? smartOverlap(outgoing, incoming)
+    ? smartOverlap(outgoing, incoming, player.smartPolicy())
     : overlapSeconds(amount.valueAsNumber, unit.value, bpm)
   function drawWave(target, data, start, end, center) {
     const group = $(target)

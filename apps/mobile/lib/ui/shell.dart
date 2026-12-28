@@ -4,13 +4,17 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/library.dart';
+import '../data/transitions.dart';
 import '../playback/player.dart';
 import '../playback/queue.dart';
+import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
 part 'tracks.dart';
 part 'playing.dart';
+part 'transition_editor.dart';
 part 'settings.dart';
 part 'replay.dart';
 
@@ -212,8 +216,8 @@ class _ShellState extends State<Shell> {
             const _FloatingMiniPlayer(safe: false),
             Material(
               key: const ValueKey('docked-navigation'),
-              color: context.colors.surface,
-              child: SafeArea(
+              color: Colors.transparent,
+              child: GlassPanel(radius: 0, control: true, child: SafeArea(
                 top: false,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -243,7 +247,7 @@ class _ShellState extends State<Shell> {
                                         Icon(
                                           tab == index ? item.$2 : item.$1,
                                           size: iphone ? 27 : 24,
-                                          color: tab == index
+                                          color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
                                               ? context.colors.primary
                                               : context.muted,
                                         ),
@@ -255,7 +259,7 @@ class _ShellState extends State<Shell> {
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
-                                            color: tab == index
+                                            color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
                                                 ? context.colors.primary
                                                 : context.muted,
                                           ),
@@ -271,7 +275,7 @@ class _ShellState extends State<Shell> {
                     ),
                   ],
                 ),
-              ),
+              )),
             ),
           ],
         ),

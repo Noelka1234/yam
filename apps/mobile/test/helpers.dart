@@ -83,3 +83,42 @@ class TestOutput implements Output {
     failures.close();
   }
 }
+
+
+/// Models a native two-item queue. Crossing the native boundary does not
+/// invoke open(), pause() or play() a second time.
+class TestGaplessOutput extends TestOutput implements GaplessOutput {
+  @override
+  bool get supportsGapless => true;
+  @override
+  AudioSource? get activeSource => source;
+  AudioSource? nextSource;
+  int loads = 0;
+  bool failPreload = false;
+
+  @override
+  Future<void> open(AudioSource source, Duration position) async {
+    loads++;
+    nextSource = null;
+    await super.open(source, position);
+  }
+
+  @override
+  Future<bool> prepareNext(AudioSource current, AudioSource? next) async {
+    if (source != current) return false;
+    if (next != null && failPreload) throw StateError('Cannot preload');
+    nextSource = next;
+    return true;
+  }
+
+  void nativeAdvance() {
+    if (nextSource == null) {
+      complete();
+      return;
+    }
+    source = nextSource;
+    nextSource = null;
+    position = Duration.zero;
+    updates.add(null);
+  }
+}

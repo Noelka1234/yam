@@ -1,7 +1,7 @@
 // The rendering clock owns every join. Timers only fetch more audio, update
 // the UI and retire finished tracks. All scheduling math uses integer frames.
 import {
-  SMART_TRANSITION, PHASE_WINDOW, bufferOverlap, plannedOverlap,
+  isSmartSetting, PHASE_WINDOW, bufferOverlap, plannedOverlap,
   measureBeatPhase, alignOverlap,
 } from './smart-transition.js'
 
@@ -192,14 +192,14 @@ export function createTimeline({
         active.end - ready,
       )))
       let overlap = Math.min(limit, Math.floor(deck.plannedOverlap * rate))
-      if (deck.setting === SMART_TRANSITION && deck.plannedOverlap >= 1.5 && active.endingBeat) {
+      if (isSmartSetting(deck.setting) && deck.plannedOverlap >= 1.5 && active.endingBeat) {
         const incoming = tracks.get(deck.id)
         const leadLength = Math.min(length, PHASE_WINDOW * rate)
         // The incoming deck always begins at zero. Inspect the decoded buffer
         // once, before scheduling it, rather than analyze audio in the pump.
         const firstBeat = measureBeatPhase(block.buffer, block.offset + skip,
           leadLength, 0, incoming?.bpm)
-        const aligned = alignOverlap(deck.plannedOverlap, limit / rate, active.endingBeat, firstBeat)
+        const aligned = alignOverlap(deck.plannedOverlap, limit / rate, active.endingBeat, firstBeat, bufferOverlap(deck.setting))
         if (aligned != null) overlap = Math.min(limit, Math.floor(aligned * rate))
       }
       start = Math.max(ready, active.end - overlap)
@@ -233,8 +233,8 @@ export function createTimeline({
     node.start(start / rate, (block.offset + skip) / rate, length / rate)
     if (block.last) {
       const song = tracks.get(deck.id)
-      if ((fade === SMART_TRANSITION ||
-          (deck === active && pairOverlap(deck.id, next()?.id, fade) === SMART_TRANSITION)) &&
+      if ((isSmartSetting(fade) ||
+          (deck === active && isSmartSetting(pairOverlap(deck.id, next()?.id, fade)))) &&
           song?.pulse >= .25 && !song.analysis_failed) {
         const count = Math.min(length, PHASE_WINDOW * rate)
         // Relative to the decoded final sample, not the rounded catalogue duration.
@@ -247,7 +247,9 @@ export function createTimeline({
 
   async function fill(deck) {
     if (deck.fetching || deck.end !== null || deck.failed) return
-    if (deck.through !== null && deck.through - now() > (10 + bufferOverlap(fade)) * rate) return
+    const choice = deck === active ? next() : null
+    const lookahead = choice ? pairOverlap(deck.id, choice.id, fade) : fade
+    if (deck.through !== null && deck.through - now() > (10 + bufferOverlap(lookahead)) * rate) return
     deck.fetching = true
     const timeout = setTimeout(() => deck.abort.abort(), 25000)
     try {

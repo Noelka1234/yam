@@ -3,7 +3,24 @@
 // Compatible pairs use beat-length overlaps, with optional measured local
 // onset alignment when both already-decoded windows are sufficiently stable.
 export const SMART_TRANSITION = 'smart'
-export const SMART_MAX_OVERLAP = 6
+export const SMART_MAX_OVERLAP = 6 // Existing Balanced default.
+export const SMART_STRENGTHS = ['gentle', 'balanced', 'strong']
+export function smartSetting(strength = 'balanced', maxOverlap = SMART_MAX_OVERLAP) {
+  return Object.freeze({
+    mode: SMART_TRANSITION,
+    strength: SMART_STRENGTHS.includes(strength) ? strength : 'balanced',
+    maxOverlap: Number.isInteger(maxOverlap) && maxOverlap >= 1 && maxOverlap <= 10
+      ? maxOverlap : SMART_MAX_OVERLAP,
+  })
+}
+export const isSmartSetting = value => value === SMART_TRANSITION || value?.mode === SMART_TRANSITION
+const DEFAULT_SMART = smartSetting()
+const preferences = value => isSmartSetting(value) && typeof value === 'object'
+  ? SMART_STRENGTHS.includes(value.strength) && Number.isInteger(value.maxOverlap) &&
+      value.maxOverlap >= 1 && value.maxOverlap <= 10
+    ? value : smartSetting(value.strength, value.maxOverlap)
+  : DEFAULT_SMART
+
 
 const keys = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 function fifths(key) {
@@ -29,7 +46,8 @@ function analysed(track) {
     Number.isFinite(track.loudness_db) && track.loudness_db > -65
 }
 
-export function smartOverlap(outgoing, incoming) {
+export function smartOverlap(outgoing, incoming, setting = SMART_TRANSITION) {
+  const { strength, maxOverlap } = preferences(setting)
   if (!outgoing || !incoming) return 0
   // Repeating the exact same recording on top of itself can sound hollow.
   if (outgoing.id != null && outgoing.id === incoming.id) return 0
@@ -51,18 +69,22 @@ export function smartOverlap(outgoing, incoming) {
   if (tempoDelta <= .025 && energyDelta <= .18 && levelDelta <= 6 &&
       harmony != null && harmony <= 1 && Math.min(outgoing.pulse, incoming.pulse) >= .4) beats = 8
 
+  // Strength only changes compatible beat groups. Poor or unknown matches
+  // keep their conservative fallback; the cap is always a ceiling.
+  if (strength === 'gentle') beats = Math.max(1, beats / 2)
+  else if (strength === 'strong') beats *= 2
   const period = 60 / outgoing.bpm
   // Cap by whole beat lengths, not by an arbitrary fractional beat. Actual
   // duration may be shorter when preloading finishes late or a track is short.
-  while (beats > 1 && beats * period > SMART_MAX_OVERLAP) beats /= 2
-  return Math.min(SMART_MAX_OVERLAP, beats * period)
+  while (beats > 1 && beats * period > maxOverlap) beats /= 2
+  return Math.min(maxOverlap, beats * period)
 }
 
 // Numeric fixed crossfades and gapless joins keep their existing behavior.
 export const plannedOverlap = (setting, outgoing, incoming) =>
-  setting === SMART_TRANSITION ? smartOverlap(outgoing, incoming) : setting
+  isSmartSetting(setting) ? smartOverlap(outgoing, incoming, setting) : setting
 export const bufferOverlap = (setting) =>
-  setting === SMART_TRANSITION ? SMART_MAX_OVERLAP : setting
+  isSmartSetting(setting) ? preferences(setting).maxOverlap : setting
 
 // Only inspect the ends of buffers Yam has already decoded for playback.
 // Each measurement reads at most eight seconds, at stride 8, into ~800
@@ -132,12 +154,12 @@ export function measureBeatPhase(buffer, offset, length, origin, bpm) {
 // The outgoing phase uses a clock relative to the final sample; the incoming
 // phase uses a clock relative to its first sample. Choose a nearby overlap
 // which lets the incoming beat land on the outgoing beat at original speed.
-export function alignOverlap(target, limit, outgoing, incoming) {
+export function alignOverlap(target, limit, outgoing, incoming, maxOverlap = SMART_MAX_OVERLAP) {
   if (!outgoing || !incoming || target < 1.5 || limit < target - outgoing.period) return null
   const period = outgoing.period
   if (Math.abs(period - incoming.period) / period > .015) return null
   const remainder = ((incoming.phase - outgoing.phase) % period + period) % period
-  const max = Math.min(limit, SMART_MAX_OVERLAP, target + period)
+  const max = Math.min(limit, maxOverlap, target + period)
   const min = Math.max(.75, target - period)
   const nearest = Math.round((target - remainder) / period)
   let chosen = null

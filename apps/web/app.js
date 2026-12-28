@@ -758,6 +758,16 @@ function settings() {
       <label for="transition">Between songs</label>
       <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option><option value="smart">Smart transitions (adaptive)</option></select>
       <label id="fade-setting" hidden>Overlap <input id="fade" type="range" min="1" max="10" step="1"><output for="fade"></output></label>
+      <div id="smart-settings" hidden>
+        <label for="smart-strength">Transition strength</label>
+        <select id="smart-strength">
+          <option value="gentle">Gentle · shorter blends</option>
+          <option value="balanced">Balanced · adaptive default</option>
+          <option value="strong">Strong · longer compatible blends</option>
+        </select>
+        <label for="smart-cap">Maximum overlap <input id="smart-cap" type="range" min="1" max="10" step="1"><output id="smart-cap-value" for="smart-cap"></output></label>
+        <p>Maximum is a ceiling, not a fixed fade. Poor matches stay short. Fixed and custom song-pair edits take priority; pair Auto follows these settings.</p>
+      </div>
       <p id="transition-note"></p>
       <label><input id="autoplay" type="checkbox"> Autoplay similar songs</label>
       <p>Continue with related tracks from your own library when your queue ends naturally. Repeat settings take priority.</p>

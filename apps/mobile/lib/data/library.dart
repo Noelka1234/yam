@@ -8,6 +8,7 @@ import '../playback/player.dart';
 import 'client.dart';
 import 'device.dart';
 import 'models.dart';
+import 'transitions.dart';
 
 String describeFailure(Object error) => switch (error) {
   Failure e => e.message,
@@ -30,6 +31,10 @@ class Library extends ChangeNotifier {
   Map<int, double?> downloads = {};
   final _pending = <Song>[];
   String? error, previewTheme;
+  int _themeRevision = 0;
+  Future<void> _themeWrites = Future.value();
+  bool savingAppearance = false;
+  String get appearance => previewTheme ?? profile?.theme ?? 'glass';
   String server = '';
   Json? status;
   bool loading = true, offline = false, refreshing = false;
@@ -39,6 +44,54 @@ class Library extends ChangeNotifier {
   Json? scan;
   Timer? _monitor;
   String? _day;
+  final _waveforms = <String, (DateTime, WaveformEnvelope)>{};
+  final _waveformJobs = <String, Future<WaveformEnvelope?>>{};
+  Future<void> _pairWrites = Future.value(), _smartWrites = Future.value();
+
+  Future<WaveformEnvelope?> waveform(Song song, String edge, String profileKey) async {
+    if (profile?.key != profileKey || !const ['intro', 'outro'].contains(edge)) return null;
+    final key = '$profileKey:${song.id}:${song.duration.inMilliseconds}:$edge';
+    final cached = _waveforms[key];
+    if (cached != null && (offline || DateTime.now().difference(cached.$1) < const Duration(minutes: 5))) {
+      return cached.$2;
+    }
+    final client = api;
+    if (client == null || offline) return null;
+    if (_waveformJobs.containsKey(key)) return _waveformJobs[key];
+    final epoch = _epoch;
+    final work = () async {
+      try {
+        final raw = await client.get('waveform/${song.id}?edge=$edge');
+        final data = WaveformEnvelope.parse(raw, edge);
+        if (data == null || epoch != _epoch || profile?.key != profileKey || api != client) return null;
+        if (_waveforms.length >= 24) _waveforms.remove(_waveforms.keys.first);
+        _waveforms[key] = (DateTime.now(), data);
+        return data;
+      } catch (_) {
+        return null;
+      }
+    }();
+    _waveformJobs[key] = work;
+    try {
+      return await work;
+    } finally {
+      if (_waveformJobs[key] == work) _waveformJobs.remove(key);
+    }
+  }
+
+  Future<bool> savePairTransition(int from, int to, String key, PairTransition? value) async {
+    if (profile?.key != key) throw const Failure('Profile changed. Reopen the editor.');
+    final ready = player.setPairTransition(from, to, key, value);
+    final pairs = player.pairTransitions;
+    // Serialize device writes so quick repeated edits cannot overwrite a
+    // newer setting with the completion of an older storage operation.
+    _pairWrites = _pairWrites.then((_) async {
+      try { await device.setPairTransitions(key, pairs); }
+      catch (_) { show('Transition applies until the app closes.'); }
+    });
+    await _pairWrites;
+    return ready;
+  }
   void Function(String message)? message;
 
   void show(String text) => message?.call(text);
@@ -153,6 +206,8 @@ class Library extends ChangeNotifier {
       });
       catalogue = Catalogue(store.saved.values);
       player.attach(null, store, user, catalogue);
+      await _restoreGapless(user.key);
+      await _restoreAutoplay(user.key);
       notifyListeners();
     }
   }
@@ -186,6 +241,10 @@ class Library extends ChangeNotifier {
       if (_epoch == id && !_exiting) unawaited(logout(expired: true));
     };
     player.attach(client, store, listener, catalogue, restore: restore);
+    if (restore) {
+      await _restoreGapless(listener.key);
+      await _restoreAutoplay(listener.key);
+    }
     _monitor?.cancel();
     _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
     notifyListeners();
@@ -235,6 +294,7 @@ class Library extends ChangeNotifier {
     try {
       if (offline) return await reconnect();
       final client = online;
+      final themeRevision = _themeRevision;
       final (latest, results, updated) = await (
         client.profile(),
         client.get('mixes'),
@@ -246,8 +306,9 @@ class Library extends ChangeNotifier {
       final eqChanged =
           user.eq.enabled != latest.eq.enabled ||
           !listEquals(user.eq.bands, latest.eq.bands);
+      if (savingAppearance || themeRevision != _themeRevision) latest.theme = user.theme;
       profile = latest;
-      player.updateProfile(latest);
+      player.updateProfile(latest, catalogue: updated);
       if (eqChanged) await player.applyEq();
     } finally {
       refreshing = false;
@@ -279,14 +340,100 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> setTheme(String theme) async {
-    final listener = user;
-    await online.send('me', method: 'PUT', data: {'theme': theme});
-    if (profile?.key != listener.key) return;
-    user.theme = theme;
-    preview(null);
-    if (_session != null) {
-      _session!['theme'] = theme;
-      await device.updateTheme(listener.key, theme);
+    final client = online, key = user.key, epoch = _epoch;
+    final revision = ++_themeRevision;
+    previewTheme = theme;
+    savingAppearance = true;
+    notifyListeners();
+    bool valid() => _epoch == epoch && profile?.key == key && api == client;
+    final write = _themeWrites.then((_) async {
+      if (!valid()) return;
+      await client.send('me', method: 'PUT', data: {'theme': theme});
+      if (!valid()) return;
+      user.theme = theme;
+      if (_session != null) {
+        _session!['theme'] = theme;
+        try {
+          await device.updateTheme(key, theme);
+        } catch (_) {
+          show('Appearance saved on your server; offline preference could not be updated.');
+        }
+      }
+    });
+    _themeWrites = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    try {
+      await write;
+    } finally {
+      if (valid() && revision == _themeRevision) {
+        previewTheme = null;
+        savingAppearance = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _restoreAutoplay(String key) async {
+    try {
+      final enabled = await device.autoplay(key);
+      if (profile?.key == key) player.setAutoplay(enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setAutoplay(bool enabled) async {
+    final key = user.key;
+    player.setAutoplay(enabled);
+    try {
+      await device.setAutoplay(key, enabled);
+    } catch (_) {
+      show('Autoplay preference applies until the app closes.');
+    }
+  }
+
+  Future<void> _restoreGapless(String key) async {
+    try {
+      final enabled = await device.gapless(key);
+      if (profile?.key == key) player.setGapless(enabled);
+      if (player.supportsSmartTransitions) {
+        final preferences = await device.smartPreferences(key);
+        if (profile?.key == key) player.setSmartPreferences(preferences);
+        final pairs = await device.pairTransitions(key);
+        if (profile?.key == key) player.restorePairTransitions(pairs, key);
+        final smart = await device.smartTransitions(key);
+        if (profile?.key == key) player.setSmartTransitions(smart);
+      }
+    } catch (_) {
+      // Unavailable device settings must not prevent login or offline play.
+    }
+  }
+
+  Future<void> setGapless(bool enabled) async {
+    final key = user.key;
+    player.setGapless(enabled);
+    try {
+      await device.setGapless(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
+    }
+  }
+
+  Future<void> setSmartPreferences(SmartPreferences value) async {
+    final key = user.key;
+    player.setSmartPreferences(value);
+    final normalized = player.smartPreferences;
+    _smartWrites = _smartWrites.then((_) async {
+      try { await device.setSmartPreferences(key, normalized); }
+      catch (_) { show('Smart preferences apply until the app closes.'); }
+    });
+    await _smartWrites;
+  }
+
+  Future<void> setSmartTransitions(bool enabled) async {
+    final key = user.key;
+    player.setSmartTransitions(enabled);
+    try {
+      await device.setSmartTransitions(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
     }
   }
 
@@ -417,12 +564,16 @@ class Library extends ChangeNotifier {
       await files?.clear();
     } finally {
       _pending.clear();
+      _waveforms.clear();
+      _waveformJobs.clear();
       downloads.clear();
       _downloading = false;
       _session = null;
       api = null;
       profile = null;
       previewTheme = null;
+      savingAppearance = false;
+      _themeRevision++;
       status = null;
       files = null;
       offline = false;

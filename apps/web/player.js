@@ -2,7 +2,7 @@ import { createEqualizer } from './equalizer.js'
 import { createMediaTimeline } from './media-timeline.js'
 import { createTimeline } from './timeline.js'
 import { icon } from './icons.js'
-import { SMART_TRANSITION } from './smart-transition.js'
+import { SMART_TRANSITION, smartSetting } from './smart-transition.js'
 
 export const clock = (seconds) => {
   const t = Math.max(0, Math.floor(seconds || 0))
@@ -123,17 +123,19 @@ export function createPlayer({
   const preference = 'yam.transitions.' + profile
   let mode = 'direct',
     fade = 4,
+    smart = smartSetting(),
     timed = false,
     timeline
   const supported = !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
     if (['gapless', 'crossfade', SMART_TRANSITION].includes(saved?.mode)) mode = saved.mode
+    smart = smartSetting(saved?.strength, saved?.maxOverlap)
     if (Number.isInteger(saved?.fade) && saved.fade >= 1 && saved.fade <= 10) fade = saved.fade
   } catch {
     /* Start in direct mode if storage is unavailable. */
   }
-  const overlap = () => (mode === SMART_TRANSITION ? SMART_TRANSITION : mode === 'crossfade' ? fade : 0)
+  const overlap = () => (mode === SMART_TRANSITION ? smart : mode === 'crossfade' ? fade : 0)
   // Device-local profile preference. Pair overrides are independent of
   // queue ordering and are consulted only when that pair is adjacent.
   const pairPreference = 'yam.transition-pairs.' + profile
@@ -147,7 +149,12 @@ export function createPlayer({
   } catch {}
   const pairKey = (from, to) => String(from) + ':' + String(to)
   const pairOverride = (from, to) => from === to ? undefined : pairs.get(pairKey(from, to))
-  const pairOverlap = (from, to, setting) => pairOverride(from, to) ?? setting
+  const pairOverlap = (from, to, setting) => {
+    const override = pairOverride(from, to)
+    // An explicit Auto pair enables Smart even in Direct mode, using the
+    // stored adaptive preferences. Fixed/custom pair overlaps remain exact.
+    return override === SMART_TRANSITION ? smart : override ?? setting
+  }
   const useTimed = () => mode !== 'direct' ||
     pairOverride(current()?.id, nextChoice()?.id) !== undefined
   // In Direct mode, an edited pair borrows timed playback only for that
@@ -190,8 +197,15 @@ export function createPlayer({
     }
     select.value = mode
     slider.value = fade
+    const strength = el('smart-strength'), cap = el('smart-cap')
+    strength.value = smart.strength
+    cap.value = smart.maxOverlap
     function draw() {
       label.hidden = mode !== 'crossfade'
+      el('smart-settings').hidden = mode !== SMART_TRANSITION
+      el('smart-cap-value').value = cap.value + ' s'
+      cap.setAttribute('aria-valuetext', cap.value + ' seconds')
+      cap.style.setProperty('--progress', ((cap.value - 1) / 9) * 100 + '%')
       const value = slider.value + ' s'
       label.querySelector('output').value = value
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
@@ -213,9 +227,11 @@ export function createPlayer({
       const wasDirect = mode === 'direct'
       mode = select.value
       fade = Number(slider.value)
+      const nextSmart = smartSetting(strength.value, Number(cap.value))
+      if (nextSmart.strength !== smart.strength || nextSmart.maxOverlap !== smart.maxOverlap) smart = nextSmart
       draw()
       try {
-        localStorage.setItem(preference, JSON.stringify({ mode, fade }))
+        localStorage.setItem(preference, JSON.stringify({ mode, fade, strength: smart.strength, maxOverlap: smart.maxOverlap }))
       } catch {
         notify('Playback settings apply until this tab closes.')
       }
@@ -223,8 +239,8 @@ export function createPlayer({
         source(position(), isPlaying(), converting)
       else replan()
     }
-    select.onchange = slider.onchange = update
-    slider.oninput = draw
+    select.onchange = slider.onchange = strength.onchange = cap.onchange = update
+    slider.oninput = cap.oninput = draw
     draw()
   }
   let playEvent
@@ -707,7 +723,8 @@ export function createPlayer({
     current,
     pairOverride,
     savePair,
-    transitionSetting: overlap,
+    transitionSetting: () => mode === SMART_TRANSITION ? SMART_TRANSITION : overlap(),
+    smartPolicy: () => smart,
     startDj,
     djReason(id = current()?.id) {
       return dj?.reasons?.[id]?.slice() || []

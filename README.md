@@ -147,7 +147,27 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 - **Direct streaming** is the default. Use it for original file playback and low server load.
 - **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
 - **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
-- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser.
+- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser. Open the Smart settings to
+choose **Gentle** (shorter compatible beat groups), **Balanced** (existing
+default), or **Strong** (longer compatible beat groups), and set a maximum
+overlap of 1–10 seconds (default 6). Unknown or poorly matching tracks use
+a conservative short fade regardless of strength. The maximum is a
+ceiling, not a guaranteed length. Fixed/custom pair edits take priority;
+pair Auto follows the stored global strength and ceiling even in Direct
+mode.
+
+On Android, open **Profile → Settings → Playback transitions** to enable
+**Gapless playback** or **Smart transitions** (both off by default).
+Gapless prepares only pairs of existing downloaded files on one native player; streamed and mixed pairs use direct playback to avoid an observed end-of-track loop on older Android. Smart mode
+uses a bounded second native player near the song's end to overlap audio for
+up to six seconds, using existing local BPM, pulse, estimated key, energy and
+loudness to choose the fade. Uncertain analysis uses a gentle short fade.
+Both recordings retain their original speed and the outgoing track reaches
+native completion. This is adaptive crossfade, not beat-grid synchronization.
+Downloads work offline; converted streams and server EQ use direct playback.
+If a standby cannot be prepared or stalls, Yam keeps the original playback
+and rejoins normally. The two modes are exclusive, saved on this device,
+and the actual Android audio and timing still depend on device performance.
 
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 
@@ -192,7 +212,7 @@ does not start a new autoplay session.
 
 Browser autoplay is enabled by default. Change it in **Profiles & settings
 → Playback → Autoplay similar songs**. The preference is saved for your
-profile in that browser. Offline or older servers stop normally. Autoplay requires access to your own Yam server,
+profile in that browser. In Android **Profile → Settings → Autoplay → Continue with similar songs** is also enabled by default. Offline or older servers stop normally. Autoplay requires access to your own Yam server,
 not the internet or an external music service.
 
 ### Transparent

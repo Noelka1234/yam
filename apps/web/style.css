@@ -2135,3 +2135,9 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 @media (prefers-reduced-motion: reduce) {
   .transition-editor *, .transition-editor *::before, .transition-editor *::after { animation: none !important; transition: none !important; }
 }
+
+#smart-settings:not([hidden]) { display:grid; grid-column:1 / -1; gap:12px; grid-template-columns: minmax(0, 1fr) auto; align-items:center; }
+#smart-settings label[for="smart-cap"] { display:flex; grid-column:1 / -1; align-items:center; gap:12px; flex-wrap:wrap; }
+#smart-cap { min-width:85px; flex:1; }
+#smart-settings p { grid-column:1 / -1; }
+@media(max-width:520px) { #smart-settings:not([hidden]) { grid-template-columns:1fr; } }

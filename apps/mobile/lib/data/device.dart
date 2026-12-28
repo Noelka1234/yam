@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'client.dart';
 import 'models.dart';
+import 'transitions.dart';
 
 class DeviceStore {
   final _secure = const FlutterSecureStorage(
@@ -17,6 +18,64 @@ class DeviceStore {
     ),
   );
   final _settings = SharedPreferencesAsync();
+
+  // One preference prevents contradictory gapless/smart switches. Existing
+  // installs migrate the old bool in place without touching their profile.
+  Future<String> _transitionMode(String key) async =>
+      await _settings.getString('yam.transitions.$key') ??
+      ((await _settings.getBool('yam.gapless.$key') ?? false) ? 'gapless' : 'direct');
+
+  Future<bool> gapless(String profileKey) async =>
+      await _transitionMode(profileKey) == 'gapless';
+
+  Future<void> setGapless(String profileKey, bool enabled) =>
+      _settings.setString('yam.transitions.$profileKey', enabled ? 'gapless' : 'direct');
+
+  Future<bool> smartTransitions(String profileKey) async =>
+      await _transitionMode(profileKey) == 'smart';
+
+  Future<void> setSmartTransitions(String profileKey, bool enabled) =>
+      _settings.setString('yam.transitions.$profileKey', enabled ? 'smart' : 'direct');
+
+  Future<SmartPreferences> smartPreferences(String profileKey) async {
+    final text = await _settings.getString('yam.smart-preferences.$profileKey');
+    if (text == null) return const SmartPreferences();
+    try { return SmartPreferences.parse(jsonDecode(text)); }
+    catch (_) { return const SmartPreferences(); }
+  }
+
+  Future<void> setSmartPreferences(String profileKey, SmartPreferences value) =>
+      _settings.setString('yam.smart-preferences.$profileKey', jsonEncode(value.toJson()));
+
+  Future<Map<String, PairTransition>> pairTransitions(String profileKey) async {
+    final text = await _settings.getString('yam.transition-pairs.$profileKey');
+    if (text == null) return {};
+    try {
+      final values = jsonDecode(text);
+      if (values is! Map) return {};
+      final pairs = <String, PairTransition>{};
+      for (final entry in values.entries.take(100)) {
+        final key = entry.key, value = PairTransition.parse(entry.value);
+        if (key is String && RegExp(r'^\d+:\d+$').hasMatch(key) && value != null) {
+          pairs[key] = value;
+        }
+      }
+      return pairs;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setPairTransitions(String profileKey, Map<String, PairTransition> values) =>
+      _settings.setString('yam.transition-pairs.$profileKey', jsonEncode({
+        for (final entry in values.entries.take(100)) entry.key: entry.value.toJson(),
+      }));
+
+  Future<bool> autoplay(String profileKey) async =>
+      await _settings.getBool('yam.autoplay.$profileKey') ?? true;
+
+  Future<void> setAutoplay(String profileKey, bool enabled) =>
+      _settings.setBool('yam.autoplay.$profileKey', enabled);
 
   Future<String?> get lastServer => _settings.getString('yam.host');
   Future<void> rememberServer(Uri uri) =>

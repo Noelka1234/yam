@@ -142,7 +142,9 @@ class _NativeDeck implements FadeDeck {
         // Authenticated StreamAudioSource playback remains single-item;
         // native playlist preloading is restricted to downloaded files.
         if (next != null && (current is! UriAudioSource || current.uri.scheme != 'file' ||
-            next is! UriAudioSource || next.uri.scheme != 'file')) return false;
+            next is! UriAudioSource || next.uri.scheme != 'file')) {
+          return false;
+        }
         // Only the active track and its immediate successor are retained.
         final before = _player.currentIndex ?? 0;
         if (before > 0) {

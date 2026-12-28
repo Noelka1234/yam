@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:just_audio/just_audio.dart' show AudioSource, ProcessingState;
+import 'package:just_audio/just_audio.dart' show AudioSource, ProcessingState, UriAudioSource;
 
 import '../data/client.dart';
 import '../data/device.dart';
@@ -496,7 +496,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final client = _api, song = current, profile = _profile;
     if (!_autoplay || client == null || song == null || profile == null ||
         _catalogue == null || _otherDevice || _dj != null ||
-        order.repeat != Repeat.off || order.songs.length >= 100000) return false;
+        order.repeat != Repeat.off || order.songs.length >= 100000) {
+      return false;
+    }
     final request = ++_autoplayRequest, serial = _serial,
         generation = order.generation;
     final excluded = order.songs.map((item) => item.id).toSet();

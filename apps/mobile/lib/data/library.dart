@@ -311,7 +311,7 @@ class Library extends ChangeNotifier {
         }
       }
     });
-    _themeWrites = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _themeWrites = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
       await write;
     } finally {

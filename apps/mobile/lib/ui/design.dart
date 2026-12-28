@@ -543,8 +543,10 @@ class GlassBackdrop extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    if (!context.glassEffects) return context.glassEnabled
-        ? Material(color: context.colors.surface, child: child) : child;
+    if (!context.glassEffects) {
+      return context.glassEnabled
+          ? Material(color: context.colors.surface, child: child) : child;
+    }
     final player = context.library.player;
     final dark = context.colors.brightness == Brightness.dark;
     return Stack(

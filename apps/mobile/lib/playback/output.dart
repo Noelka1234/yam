@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../data/client.dart';
 import '../data/models.dart';
@@ -23,41 +24,129 @@ class YamSource extends StreamAudioSource {
     required this.convert,
     required this.eq,
     required this.offset,
+    this.onTransportFailure,
   });
   final YamClient client;
   final int id;
   final bool convert, eq;
   final Duration offset;
+  final void Function(YamSource source, String reason)? onTransportFailure;
+  int? _sourceLength;
+  String? _etag;
+  int _readEpoch = 0;
+  bool _reported = false;
+
+  // Explicit native seeks cancel old range reads. A delayed failure from an
+  // obsolete HTTP request must not reload the new desired playback position.
+  void invalidateReads() { _readEpoch++; _reported = false; }
+
+  void _report(int epoch, String reason) {
+    if (epoch != _readEpoch || _reported) return;
+    _reported = true;
+    onTransportFailure?.call(this, reason);
+  }
+
+  Future<Never> _reject(HttpClientResponse response, int epoch, String reason) async {
+    // Cancel instead of draining a potentially very large erroneous full file.
+    await response.listen((_) {}).cancel();
+    _report(epoch, reason);
+    throw Failure(reason);
+  }
+
+  Stream<List<int>> _checkedBody(HttpClientResponse response, int epoch, int? length) async* {
+    var count = 0;
+    try {
+      await for (final chunk in response.timeout(const Duration(seconds: 35))) {
+        count += chunk.length;
+        if (length != null && count > length) throw const Failure('Audio response exceeded its declared length.');
+        yield chunk;
+      }
+      if (length != null && count != length) throw const Failure('Audio response ended before its declared length.');
+      if (count == 0) throw const Failure('Audio response was empty.');
+    } catch (error) {
+      // just_audio's StreamAudioSource proxy can swallow body-stream errors.
+      // Surface a genuine transport failure to the active player once. An
+      // ordinary cancellation (e.g. native seek or track skip) is not an error.
+      _report(epoch, error is Failure ? error.message : 'Audio stream was interrupted.');
+      rethrow;
+    }
+  }
 
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final r = await client.stream(
-      id,
-      start: start,
-      end: end,
-      mp3: convert,
-      eq: eq,
-      offset: offset,
-    );
+    if (!convert && (start != null && start < 0 ||
+        end != null && (start == null || end <= start))) {
+      throw const Failure('Invalid audio byte range.');
+    }
+    final epoch = _readEpoch;
+    final HttpClientResponse r;
+    try {
+      r = await client.stream(
+        id,
+        start: start,
+        end: end,
+        mp3: convert,
+        eq: eq,
+        offset: offset,
+      );
+    } catch (error) {
+      // A byte probe at EOF is a normal native extractor operation. Do not
+      // treat a 416 probe itself as proof that audio became unplayable.
+      if (error is! Failure || error.status != 416) {
+        _report(epoch, 'Audio stream request failed.');
+      }
+      rethrow;
+    }
     final type = r.headers.contentType;
     final range = r.headers.value(HttpHeaders.contentRangeHeader);
     final partial = r.statusCode == 206;
     final length = r.contentLength;
-    final total = range == null ? null : int.tryParse(range.split('/').last);
+    final encoding = r.headers.value(HttpHeaders.contentEncodingHeader);
     if (type?.primaryType != 'audio' ||
-        partial && (length < 0 || total == null)) {
-      await r.drain<void>();
-      throw const Failure('Unexpected audio response.');
+        (encoding != null && encoding.toLowerCase() != 'identity') ||
+        r.compressionState == HttpClientResponseCompressionState.decompressed) {
+      return _reject(r, epoch, 'Unexpected or transformed audio response.');
+    }
+    final ranged = !convert && start != null;
+    int? total, actualOffset;
+    if (ranged) {
+      // Only trust the origin's exact byte interval. Relabeling a 200 or
+      // mismatched 206 as the requested offset lets a decoder repeat or
+      // corrupt the tail of the song without a fatal exception.
+      final match = range == null ? null : RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(range);
+      final first = match == null ? null : int.tryParse(match[1]!);
+      final last = match == null ? null : int.tryParse(match[2]!);
+      total = match == null ? null : int.tryParse(match[3]!);
+      if (!partial || first == null || last == null || total == null ||
+          first != start || last < first || last >= total ||
+          length != last - first + 1 ||
+          last != (end == null ? total : math.min(end, total)) - 1) {
+        return _reject(r, epoch, 'Server did not return the requested audio byte range.');
+      }
+      actualOffset = first;
+    } else {
+      if (partial || r.statusCode != 200 || range != null || length == 0) {
+        return _reject(r, epoch, 'Unexpected full audio response.');
+      }
+      if (!convert && length > 0) total = length;
+    }
+    if (!convert) {
+      final tag = r.headers.value(HttpHeaders.etagHeader);
+      if ((_sourceLength != null && total != null && _sourceLength != total) ||
+          (_etag != null && tag != null && _etag != tag)) {
+        return _reject(r, epoch, 'Audio file changed during playback.');
+      }
+      _sourceLength ??= total;
+      _etag ??= tag;
     }
     return StreamAudioResponse(
-      sourceLength: total,
-      offset: partial ? start : null,
+      sourceLength: ranged ? total : null,
+      offset: actualOffset,
       contentLength: length < 0 ? null : length,
-      stream: r.timeout(const Duration(seconds: 35)),
+      stream: _checkedBody(r, epoch, length < 0 ? null : length),
       contentType: type!.mimeType,
-      rangeRequestsSupported:
-          !convert &&
-          r.headers.value(HttpHeaders.acceptRangesHeader) == 'bytes',
+      rangeRequestsSupported: !convert &&
+          (partial || r.headers.value(HttpHeaders.acceptRangesHeader)?.toLowerCase() == 'bytes'),
     );
   }
 }

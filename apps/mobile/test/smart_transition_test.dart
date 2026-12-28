@@ -112,6 +112,8 @@ Future<void> settle() async {
 }
 
 class _Fixture {
+  _Fixture({this.watchInterval = const Duration(seconds: 1), this.stallTimeout = const Duration(seconds: 12)});
+  final Duration watchInterval, stallTimeout;
   final decks = <_Deck>[];
   final focus = _Focus();
   bool failStandby = false;
@@ -119,7 +121,7 @@ class _Fixture {
     final deck = _Deck()..failOpen = failStandby && decks.isNotEmpty;
     decks.add(deck);
     return deck;
-  }, enableSmart: true, session: focus);
+  }, enableSmart: true, session: focus, clockWatchInterval: watchInterval, readyStallTimeout: stallTimeout);
   late final YamPlayer player = YamPlayer(mixer);
   late Directory folder;
   late _Files files;
@@ -492,6 +494,103 @@ void main() {
     a.complete();
     await settle();
     expect(f.player.current!.id, 2);
+  });
+
+  test('Direct stream rewind after a seek recovers once with a fresh linear source, never skips', () async {
+    final f = _Fixture();
+    await f.start(smart: false);
+    addTearDown(f.close);
+    final a = f.decks.first;
+    expect(f.player.gapless, isFalse);
+    expect(f.player.smartTransitions, isFalse);
+    a.duration = const Duration(seconds: 50);
+    a.at(25);
+    await settle();
+    // Simulate reported native clock jumping back to its previous seek point.
+    a.at(5);
+    await settle();
+    expect(f.player.current!.id, 1);
+    expect(f.player.converted, isTrue);
+    expect(a.loads, 2);
+    expect(a.source, isA<YamSource>());
+    final recovery = a.source as YamSource;
+    expect(recovery.convert, isTrue);
+    expect(recovery.offset, const Duration(seconds: 5));
+    expect(f.player.position, const Duration(seconds: 5));
+    expect(f.api.sent.where((r) => r.$2['outcome'] == 'finish'), isEmpty);
+    a.complete(); // Only a genuine native completion may advance.
+    await settle();
+    expect(f.player.current!.id, 2);
+    expect(f.player.converted, isFalse);
+    expect(f.api.sent.where((r) => r.$2['outcome'] == 'finish'), hasLength(1));
+  });
+
+  test('A second direct rewind in the converted recovery stops visibly without advancing', () async {
+    final f = _Fixture();
+    await f.start(smart: false);
+    addTearDown(f.close);
+    final a = f.decks.first;
+    a.at(29);
+    await settle();
+    a.at(9);
+    await settle();
+    expect(f.player.converted, isTrue);
+    a.duration = const Duration(seconds: 21);
+    a.at(20);
+    await settle();
+    a.at(1);
+    await settle();
+    expect(f.player.current!.id, 1);
+    expect(f.player.playing, isFalse);
+    expect(f.player.problem, isNotNull);
+    expect(a.loads, 2);
+    expect(f.api.sent.where((r) => r.$2['outcome'] == 'finish'), isEmpty);
+  });
+
+  test('Explicit seek and repeat-one completion do not look like unrequested rewinds', () async {
+    final f = _Fixture();
+    await f.start(smart: false);
+    addTearDown(f.close);
+    final a = f.decks.first;
+    a.at(29);
+    await settle();
+    await f.player.seek(const Duration(seconds: 8));
+    await settle();
+    expect(f.player.position, const Duration(seconds: 8));
+    expect(f.player.converted, isFalse);
+    expect(a.loads, 1);
+    f.player.repeat(); f.player.repeat(); // repeat one
+    a.complete();
+    await settle();
+    expect(f.player.current!.id, 1);
+    expect(f.player.position, Duration.zero);
+    expect(f.player.converted, isFalse);
+    expect(a.loads, 2);
+    expect(f.api.sent.where((r) => r.$2['outcome'] == 'finish'), hasLength(1));
+  });
+
+  test('Ready decoder stalled near native end triggers recovery; buffering or a midtrack stall does not advance', () async {
+    final f = _Fixture(watchInterval: const Duration(milliseconds: 15),
+      stallTimeout: const Duration(milliseconds: 100));
+    await f.start(smart: false);
+    addTearDown(f.close);
+    final a = f.decks.first;
+    a.at(10);
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    expect(a.loads, 1);
+    a.state = ProcessingState.buffering;
+    a.at(29);
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    expect(a.loads, 1);
+    expect(f.player.current!.id, 1);
+    a.state = ProcessingState.ready;
+    a.at(29);
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    await settle();
+    expect(a.loads, 2);
+    expect(f.player.converted, isTrue);
+    expect(f.player.current!.id, 1);
+    expect(f.api.sent.where((r) => r.$2['outcome'] == 'finish'), isEmpty);
   });
 
   test('Completion racing a user pause does not autoplay the prepared successor', () async {

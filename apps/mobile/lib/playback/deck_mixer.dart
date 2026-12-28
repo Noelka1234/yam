@@ -39,6 +39,8 @@ class DeckMixer implements SmartOutput {
     FadeDeck Function() create, {
     required this.enableSmart,
     PlaybackSession? session,
+    this.clockWatchInterval = const Duration(seconds: 1),
+    this.readyStallTimeout = const Duration(seconds: 12),
   }) : _create = create,
        _active = create(),
        _session = session {
@@ -51,6 +53,8 @@ class DeckMixer implements SmartOutput {
 
   final FadeDeck Function() _create;
   final bool enableSmart;
+  // Android decoder clock recovery also runs when gapless/Smart are off.
+  final Duration clockWatchInterval, readyStallTimeout;
   final PlaybackSession? _session;
   FadeDeck _active;
   FadeDeck? _spare;
@@ -68,7 +72,17 @@ class DeckMixer implements SmartOutput {
   AudioSource? _positionSource;
   Duration _fadeLength = Duration.zero;
   double _duck = 1;
-  Timer? _fadeTimer;
+  Timer? _fadeTimer, _clockTimer;
+  final _clock = Stopwatch()..start();
+  Duration? _progressPosition;
+  int _lastProgressMs = 0, _seekGraceUntil = 0;
+  bool _clockFailed = false;
+  String? _recoveryReason;
+  String? takeRecoveryReason() {
+    final reason = _recoveryReason;
+    _recoveryReason = null;
+    return reason;
+  }
   Future<void> _cleanup = Future.value(), _pauseWork = Future.value();
   Future<void>? _gainWrite;
   final _gainClock = Stopwatch()..start();
@@ -100,7 +114,9 @@ class DeckMixer implements SmartOutput {
     _subscriptions.add(deck.changes.listen((_) {
       if (_closed) return;
       if (deck == _active) {
-        if (_complete()) return;
+        // Once recovery is requested, suppress late events from the old
+        // decoder until the handler has loaded a new source.
+        if (_clockFailed || _complete()) return;
         _changes.add(null);
       }
       _tick();
@@ -125,31 +141,86 @@ class DeckMixer implements SmartOutput {
     }));
   }
 
-  // A decoder restart can look like a large backwards seek at the very
-  // end. If Smart has a next track armed, discard its standby and use the
-  // existing current-source recovery path rather than keep looping/blending.
-  // Normal explicit seeks, source changes and position corrections do not
-  // qualify. Never invent completion merely from an estimated duration.
+  // Media3's Dart position stream extrapolates between native anchors.
+  // A decoder flush may reset that anchor many seconds backwards without a
+  // completed state or error. This guard must cover *standalone* streams,
+  // not just Smart joins. It diagnoses recovery, never invents completion.
+  void _resetClock(AudioSource? source, Duration position, {bool seekGrace = false}) {
+    _positionSource = source;
+    _lastPosition = _progressPosition = position;
+    _lastProgressMs = _clock.elapsedMilliseconds;
+    _seekGraceUntil = seekGrace ? _lastProgressMs + 1200 : 0;
+  }
+
+  bool _clockFailure(String reason) {
+    if (_clockFailed) return true;
+    _clockFailed = true;
+    _recoveryReason = reason;
+    debugPrint('YamPlayback clock recovery: positionMs=${_active.position.inMilliseconds} '
+      'highWaterMs=${_lastPosition?.inMilliseconds} '
+      'decoderDurationMs=${_active.duration?.inMilliseconds} state=${_active.state.name}');
+    _clockTimer?.cancel();
+    unawaited(_cancelPlan());
+    _errors.add(null);
+    return true;
+  }
+
   bool _observePosition() {
     final source = _active.activeSource, position = _active.position;
+    if (_clockFailed) return true;
     if (source != _positionSource) {
-      _positionSource = source;
-      _lastPosition = position;
+      _resetClock(source, position);
+      _clockFailed = false;
       return false;
     }
-    final previous = _lastPosition, duration = _active.duration;
-    _lastPosition = position;
-    if (_plan == null || _seeking || !_wanted || !_active.playing ||
-        previous == null || duration == null) {
+    if (!enableSmart || source == null) return false;
+    final now = _clock.elapsedMilliseconds, duration = _active.duration;
+    if (_seeking || !_wanted || !_active.playing || now < _seekGraceUntil) {
+      _lastPosition = _progressPosition = position;
+      _lastProgressMs = now;
       return false;
     }
-    if (duration - previous <= const Duration(seconds: 2) &&
-        previous - position > const Duration(seconds: 2)) {
-      unawaited(_cancelPlan());
-      _errors.add(null);
-      return true;
+    if (_active.state != ProcessingState.ready) {
+      // A buffering/loading interruption is not completion or a stalled
+      // *ready* audio clock. Retain the high-water position to detect a real
+      // unrequested rewind when the decoder returns to ready.
+      _lastProgressMs = now;
+      return false;
+    }
+    final previous = _lastPosition;
+    if (previous != null) {
+      final rewind = previous - position;
+      final nearEnd = duration != null && duration > Duration.zero &&
+          duration - previous <= const Duration(seconds: 3);
+      if (rewind >= const Duration(seconds: 5) ||
+          nearEnd && rewind > const Duration(seconds: 2)) {
+        return _clockFailure('Playback unexpectedly rewound. Retrying the stream.');
+      }
+    }
+    // A small audio timestamp correction is normal. Use a high-water mark
+    // so a series of smaller regressions cannot hide a substantial rewind.
+    if (previous == null || position > previous) _lastPosition = position;
+    final progress = _progressPosition;
+    if (progress == null || position - progress >= const Duration(milliseconds: 150)) {
+      _progressPosition = position;
+      _lastProgressMs = now;
+    }
+    // positionStream is distinct: at a clamped end it can stop emitting.
+    // The independent timer detects a native ready/playing decoder stuck
+    // near its own known duration, without using estimated library duration.
+    if (duration != null && duration > Duration.zero &&
+        duration - position <= const Duration(seconds: 2) &&
+        now - _lastProgressMs >= readyStallTimeout.inMilliseconds) {
+      return _clockFailure('Playback stalled near the end. Retrying the stream.');
     }
     return false;
+  }
+
+  void _watchClock() {
+    _clockTimer?.cancel();
+    if (enableSmart && !_closed && _wanted && !_clockFailed) {
+      _clockTimer = Timer.periodic(clockWatchInterval, (_) => _observePosition());
+    }
   }
 
   static Future<void> _quiet(Future<void> task) async {
@@ -318,8 +389,8 @@ class DeckMixer implements SmartOutput {
     final old = _active;
     _active = spare;
     _spare = old;
-    _positionSource = spare.activeSource;
-    _lastPosition = spare.position;
+    _resetClock(spare.activeSource, spare.position);
+    _clockFailed = false;
     _generation++;
     _plan = null;
     _starting = _prepared = _preloading = false;
@@ -389,8 +460,9 @@ class DeckMixer implements SmartOutput {
     final generation = _generation;
     await cleanup;
     if (!_closed && generation == _generation) {
-      _positionSource = source;
-      _lastPosition = position;
+      _resetClock(source, position);
+      _clockFailed = false;
+      _recoveryReason = null;
       _seeking = false;
       await _active.open(source, position);
     }
@@ -424,11 +496,14 @@ class DeckMixer implements SmartOutput {
         if (generation == _generation) unawaited(_cancelPlan());
       }));
     }
+    _resetClock(_active.activeSource, _active.position);
+    _watchClock();
     await _active.play();
   }
 
   Future<void> _pauseBoth() async {
     _wanted = false;
+    _clockTimer?.cancel();
     _playRequest++;
     _fadeTimer?.cancel();
     _fadeTimer = null;
@@ -479,7 +554,7 @@ class DeckMixer implements SmartOutput {
       if (!_closed && generation == _generation) await _active.seek(position);
     } finally {
       if (generation == _generation) {
-        _lastPosition = _active.position;
+        _resetClock(_active.activeSource, position, seekGrace: true);
         _seeking = false;
         _preloading = false;
         _tick();
@@ -490,6 +565,7 @@ class DeckMixer implements SmartOutput {
   @override
   Future<void> stop() async {
     _wanted = false;
+    _clockTimer?.cancel();
     _resumeAfterInterruption = false;
     _playRequest++;
     _duck = 1;

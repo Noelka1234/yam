@@ -53,7 +53,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       if (_autoplayPending) {
         unawaited(stop().then((_) => save()));
       } else if (!_loading && _loaded) {
-        unawaited(_retryOrFail());
+        final engine = output;
+        unawaited(_retryOrFail(engine is DeckMixer ? engine.takeRecoveryReason() : null));
       }
     });
   }
@@ -240,7 +241,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         final incoming = local
             ? AudioSource.file(cached.path)
             : YamSource(_api!, song.id, convert: false, eq: false,
-                offset: Duration.zero);
+                offset: Duration.zero, onTransportFailure: _transportFailure);
         final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap);
         _prepared = prepared;
         _preparedReady = false;
@@ -582,6 +583,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       // end, so don't autoplay a successor if the output has been paused.
       final resume = _wantsPlay && output.playing;
       _finishing = true;
+      _playbackDiagnostic('native completion');
       _finishEvent('finish');
       final next = order.next(automatic: true);
       if (next == null) {
@@ -859,6 +861,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     if (song == null) return;
     _cancelAutoplay();
     final id = ++_serial;
+    _seekRequest++;
+    _nativeSeek = false;
     _timer?.cancel();
     _timer = null;
     _loading = true;
@@ -899,12 +903,14 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
               convert: _converted,
               eq: eq,
               offset: _offset,
+              onTransportFailure: _transportFailure,
             );
       await output.open(source, _converted ? Duration.zero : at);
       if (id != _serial) return;
       _nativeCurrent = source;
       _loading = false;
       _loaded = true;
+      _playbackDiagnostic('source loaded');
       _publish();
       unawaited(save());
       if (_wantsPlay) unawaited(_begin(id));
@@ -924,7 +930,27 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     }
   }
 
+  bool _nativeSeek = false;
+  int _seekRequest = 0;
+
+  // Support physical-device debugging without music names, IDs, paths,
+  // server addresses, profile data, session headers or other private media.
+  void _playbackDiagnostic(String event) {
+    debugPrint('YamPlayback event=$event positionMs=${position.inMilliseconds} '
+      'mode=${_local ? 'file' : _converted ? 'converted' : 'stream'} '
+      'state=${output.state.name} repeat=${order.repeat.name} '
+      'queueSlot=${order.index} queueLength=${order.songs.length}');
+  }
+
+  void _transportFailure(YamSource source, String reason) {
+    // A failed standby, cancelled old source or explicit seek must not
+    // restart the current recording. Only active wanted playback recovers.
+    if (_nativeCurrent != source || !_loaded || _loading || _nativeSeek || !_wantsPlay) return;
+    unawaited(_retryOrFail(reason));
+  }
+
   Future<void> _retryOrFail([String? reason]) async {
+    _playbackDiagnostic(reason == null ? 'decoder recovery' : 'stream/clock recovery');
     if (!_local && _converted && _files?.audio(current?.id ?? -1) != null) {
       message?.call('Playing the download without server EQ.');
       await _load(
@@ -934,6 +960,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         preferFile: true,
       );
     } else if (!_converted && _api != null && !_local) {
+      if (reason != null) message?.call('Playback stream interrupted. Retrying once as MP3.');
       await _load(
         at: position,
         resume: _wantsPlay,
@@ -1019,6 +1046,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         current!.duration.inMilliseconds / 1000,
       ),
     );
+    _playbackDiagnostic('explicit seek targetMs=${target.inMilliseconds}');
     if (_converted || !_loaded || _autoplayPending) {
       return _load(
         at: target,
@@ -1027,7 +1055,15 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         keepEvent: true,
       );
     }
-    await output.seek(target);
+    final source = _nativeCurrent;
+    if (source is YamSource) source.invalidateReads();
+    final request = ++_seekRequest;
+    _nativeSeek = true;
+    try {
+      await output.seek(target);
+    } finally {
+      if (request == _seekRequest) _nativeSeek = false;
+    }
     _publish();
     unawaited(save());
   }

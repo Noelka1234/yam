@@ -60,6 +60,7 @@ class YamClient {
     Json? data,
     String? range,
     bool authenticate = false,
+    bool media = false,
   }) async {
     final url = origin.resolve('/api/$path');
     if (url.origin != origin.origin || !url.path.startsWith('/api/')) {
@@ -74,6 +75,9 @@ class YamClient {
       if (token != null) req.cookies.add(Cookie('session', token));
       if (profileKey != null) req.headers.set('X-Yam-Profile', profileKey!);
       if (range != null) req.headers.set(HttpHeaders.rangeHeader, range);
+      // Byte offsets and lengths are for original media, not compressed HTTP
+      // representations. Avoid transformations by intermediaries.
+      if (media) req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       if (data != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(data)));
@@ -219,7 +223,7 @@ class YamClient {
     final range = mp3 || start == null
         ? null
         : 'bytes=$start-${end == null ? '' : end - 1}';
-    return _request('stream/$id$suffix', range: range);
+    return _request('stream/$id$suffix', range: range, media: true);
   }
 
   Future<Uint8List> artwork(String key) async {

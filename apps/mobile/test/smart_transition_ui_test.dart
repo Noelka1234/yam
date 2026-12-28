@@ -69,6 +69,10 @@ void main() {
     expect(player.smartTransitions, isTrue);
     expect(player.gapless, isFalse);
     expect(tester.widget<SwitchListTile>(smart).value, isTrue);
+    // The full Settings list is lazy: bringing Smart into view may unmount
+    // Gapless above it. Scroll back before inspecting or tapping that tile.
+    await tester.scrollUntilVisible(gapless, -120, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(gapless).value, isFalse);
     final reopened = DeviceStore();
     expect(await reopened.smartTransitions(key), isTrue);

@@ -4,6 +4,7 @@ import { icon } from './icons.js'
 import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
 import { replayReport } from './replay.js'
+import { openTransitionEditor } from './transition-editor.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -383,17 +384,29 @@ function cover(t) {
 }
 const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
+// The player also calls changed() for queue edits, restores and DJ refills.
+// Animate only when it actually moves to another song, not on those redraws.
+let displayedTrack
 function playerChanged() {
   const t = player.current()
+  const trackChanged = displayedTrack != null && t != null && displayedTrack !== t.id
+  displayedTrack = t?.id
   illuminate(t)
   $('#now').innerHTML =
-    `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${player.playing ? 'Now playing' : 'Paused'}</small>
+    `<button id="now-info" data-act="now" aria-label="Now playing" ${t ? '' : 'disabled'}>${cover(t)}<div class="text-reveal now-copy"><small id="play-status" class="${$('.playing') ? 'shine' : ''}">${player.playing ? 'Now playing' : 'Paused'}</small>
     <b>${esc(t?.title || 'Nothing playing')}</b><span>${esc(t?.artist || 'Choose a song')}</span><span id="custom-caption" hidden></span></div></button>${t ? likeButton(t.id) : ''}`
   const queue = $('.tools [data-act="queue"]')
   if (!$("#up-next").hidden) drawQueue()
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
   if (['queue', 'now', 'display'].includes(page)) render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
+  if (trackChanged && !reduced.matches) {
+    for (const art of all('#now-info > .cover, .listening-cover > .cover, .tv-art > .cover'))
+      art.classList.add('track-incoming-art')
+    for (const copy of all('#now-info > .now-copy, .listening h1, .listening .artist-link, .listening .record-link, .tv-copy > h1, .tv-copy > p'))
+      copy.classList.add('track-incoming-copy')
+    $('.tv-backdrop')?.classList.add('track-incoming-backdrop')
+  }
 }
 function go(next, id = null, clear = true, fromHistory = false) {
   closeQueue()
@@ -604,7 +617,8 @@ function listening() {
     <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
     <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
     ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}
-    ${btn('display', 'expand', 'Full-screen display')}</div></div></section>
+    ${btn('display', 'expand', 'Full-screen display')}
+    ${next && next.id !== song.id ? '<button class="secondary" data-act="transitionEditor">Edit transition</button>' : ''}</div></div></section>
     ${document.body.dataset.glass ? `<div class="glass-next">
       ${next ? cover(next) : ''}
       <div><small>${next ? 'UP NEXT' : 'END OF QUEUE'}</small>
@@ -639,6 +653,7 @@ function drawQueue(center = false) {
     </div>
     <div class="actions"><span>${counted(ids.length,'song')}</span>
       ${ids.length ? '<button data-act="findActive">Playing now</button><button data-act="clearQueue">Clear queue</button>' : ''}
+      ${player.nextTrack() && player.nextTrack().id !== player.current()?.id ? '<button data-act="transitionEditor">Edit transition</button>' : ''}
     </div>`
   drawer.querySelector('.drawer-list').scrollTop = center ? 0 : scroll
   if (focus?.act) {
@@ -741,9 +756,11 @@ function settings() {
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
     <div class="transitions">
       <label for="transition">Between songs</label>
-      <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option></select>
+      <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option><option value="smart">Smart transitions (adaptive)</option></select>
       <label id="fade-setting" hidden>Overlap <input id="fade" type="range" min="1" max="10" step="1"><output for="fade"></output></label>
       <p id="transition-note"></p>
+      <label><input id="autoplay" type="checkbox"> Autoplay similar songs</label>
+      <p>Continue with related tracks from your own library when your queue ends naturally. Repeat settings take priority.</p>
     </div><p class="shortcut-hint">Keyboard: <kbd>/</kbd> search · <kbd>Space</kbd> play/pause · <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> previous/next</p></article>
     <article>${heading('Library')}<p>${counted(tracks.size, 'song')} · ${counted(albums.length, 'album')}</p>
     <p id="analysis">${esc(analysisText())}</p>
@@ -1073,6 +1090,9 @@ async function action(b) {
           notify('Other devices signed out', true)
         },
       )
+      break
+    case 'transitionEditor':
+      openTransitionEditor({ dialog, player, profile: me.profileKey, notify })
       break
     case 'eq':
       player.equalizer.open()

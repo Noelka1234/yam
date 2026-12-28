@@ -1,16 +1,18 @@
 name: Build Yam beta container (publishing paused)
 on:
   push:
-    branches: [main]
+    branches: [main, review/ffprobe-metadata, review/yam-beta-improvements]
     paths:
       - Dockerfile
       - .dockerignore
       - requirements.txt
       - LICENSE
       - THIRD_PARTY_NOTICES.md
+      - docs/container-distribution.md
       - 'apps/server/**'
       - 'apps/web/**'
       - 'packages/library_scanner/**'
+      - 'scripts/collect_python_notices.py'
       - '.github/workflows/container.yml'
   workflow_dispatch:
 
@@ -23,7 +25,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/review/ffprobe-metadata' || github.ref == 'refs/heads/review/yam-beta-improvements'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -73,8 +75,16 @@ jobs:
             > "$RUNNER_TEMP/yam-container-notices/python-packages.json"
           docker run --rm --entrypoint ffmpeg "$image" -version \
             > "$RUNNER_TEMP/yam-container-notices/ffmpeg-build.txt"
+          docker run --rm --entrypoint ffprobe "$image" -version \
+            > "$RUNNER_TEMP/yam-container-notices/ffprobe-build.txt"
+          docker run --rm --entrypoint python "$image" -c 'import importlib.util; assert importlib.util.find_spec("mutagen") is None'
+          docker run --rm --user 0:0 \
+            -v "$PWD/scripts/collect_python_notices.py:/collect-python-notices.py:ro" \
+            -v "$RUNNER_TEMP/yam-container-notices:/notices" \
+            --entrypoint python "$image" /collect-python-notices.py /notices/python-notices.tar.gz \
+            > "$RUNNER_TEMP/yam-container-notices/python-license-inventory.json"
           docker image inspect "$image" > "$RUNNER_TEMP/yam-container-notices/image.json"
-          docker run --rm --entrypoint tar "$image" -czf - /usr/share/doc /app/LICENSE /app/THIRD_PARTY_NOTICES.md \
+          docker run --rm --entrypoint tar "$image" -czf - /usr/share/doc /app/LICENSE /app/THIRD_PARTY_NOTICES.md /app/docs/container-distribution.md \
             > "$RUNNER_TEMP/yam-container-notices/installed-notices.tar.gz"
           git archive --format=tar.gz HEAD > "$RUNNER_TEMP/yam-container-notices/yam-source.tar.gz"
       - uses: actions/upload-artifact@v4

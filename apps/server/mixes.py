@@ -14,10 +14,16 @@ from .library import connect
 WEIGHTS = dict(audio=0.40, behavior=0.30, preference=0.20, discovery=0.10)
 HALF_LIFE_DAYS = 21
 MAX_TRACKS = 25
+DAILY_BALANCE_TARGET = 10
+MIN_DAILY_AFFINITY = 0.35
+MAX_DAILY_REGRET = 0.20
 MAX_ANCHORS = 12
 DJ_MOODS = ("auto", "chill", "focus", "workout")
 DJ_BATCH = 6
 DJ_EXCLUSIONS = 1000
+AUTOPLAY_EXCLUSIONS = 100000
+AUTOPLAY_BATCH = 10
+MIN_AUTOPLAY_AFFINITY = 0.35
 # Keep the original ranking exactly for balanced. Familiar users get more
 # weight on positive history; discovery users get more weight on novelty.
 DJ_STYLES = {
@@ -195,6 +201,52 @@ class Sound:
         )
 
 
+def balance_daily_clusters(affinity, valid, seeds):
+    """Fill small clusters with still-related tracks from larger clusters.
+
+    Keep the closest-seed assignment by default. Move only a non-seed track
+    whose donor can spare it, whose audio affinity to the receiving seed is
+    meaningful, and whose loss of affinity is small. A cluster may honestly
+    remain short if the catalogue does not contain suitable alternatives.
+    At most three clusters and ten moves per cluster keep the work linear in
+    the catalogue size, without pairwise song comparisons.
+    """
+    affinity = np.asarray(affinity)
+    assigned = np.argmax(affinity, axis=0)
+    eligible = np.flatnonzero(valid)
+    sizes = np.bincount(assigned[eligible], minlength=len(affinity))
+    target = min(DAILY_BALANCE_TARGET, len(eligible) // len(affinity))
+    if sizes.min() >= target:
+        return assigned
+    # A seed defines its mix and must never be reassigned to another.
+    movable = valid.copy()
+    movable[seeds] = False
+    closest = affinity[assigned, np.arange(len(assigned))]
+    for i in np.argsort(sizes, kind="stable"):
+        if sizes[i] >= target:
+            continue
+        loss = closest - affinity[i]
+        while sizes[i] < target:
+            candidates = (
+                movable
+                & (assigned != i)
+                & (sizes[assigned] > target)
+                & (affinity[i] >= MIN_DAILY_AFFINITY)
+                & (loss <= MAX_DAILY_REGRET)
+            )
+            if not candidates.any():
+                break
+            # Prefer the smallest loss of fit; ties prefer the more related
+            # track, then catalogue/track ID order for deterministic mixes.
+            minimum = np.min(loss[candidates])
+            pick = np.argmax(np.where(candidates & (loss == minimum), affinity[i], -1))
+            sizes[assigned[pick]] -= 1
+            assigned[pick] = i
+            sizes[i] += 1
+            movable[pick] = False
+    return assigned
+
+
 class Recommendations:
     def __init__(self, data, uid, now):
         self.day = now.date().isoformat()
@@ -269,6 +321,7 @@ class Recommendations:
             return []
         base = self.score(self.match)
         affinity = []
+        seeds = []
         nearest = np.zeros(len(valid))
         for _ in range(count):
             priority = (0.18 + base) * (1 - nearest)
@@ -276,11 +329,12 @@ class Recommendations:
             if nearest[seed] > 0.86:
                 break
             match = self.sound.similar(seed)
+            seeds.append(seed)
             affinity.append(match)
             nearest = np.maximum(nearest, match)
-        # Each song belongs to only its closest cluster, even if the listener
-        # likes several of the seeds. Small libraries may have just one mix.
-        assigned = np.argmax(affinity, axis=0)
+        # Each song belongs to one cluster. Small or uneven groups can grow
+        # with related songs, but never by padding them with unrelated tracks.
+        assigned = balance_daily_clusters(affinity, valid, seeds)
         mixes = []
         for i, similarity in enumerate(affinity):
             mask = valid & (assigned == i)
@@ -425,19 +479,29 @@ class Recommendations:
         return {"mood": mood, "mode": "audio" if analyzed else "metadata",
                 "tracks": selected, "discovery": discovery, "reasons": reasons}
 
-    def radio(self, tid):
+    def radio(self, tid, exclude=(), continuation=False):
         indices = np.flatnonzero(self.ids == tid)
         if not len(indices):
             return None
         index = indices[0]
         others = (self.ids != tid) & self.eligible
+        if continuation:
+            # Exclude existing queue AND the seed's album, even when the
+            # user finished only some tracks from the album. Never pad with
+            # irrelevant candidates when the available library is exhausted.
+            others &= ~np.isin(self.ids, exclude)
+            if self.rows[index]["album"].casefold() not in ("unknown album", ""):
+                others &= self.albums != self.albums[index]
         analyzed = others & self.sound.valid
         if self.sound.valid[index] and analyzed.any():
             match = self.sound.similar(index)
             # Do not let a popular but sonically unrelated song displace a neighbor.
-            mask = analyzed & (match >= 0.75 * match[analyzed].max())
+            floor = 0.75 * match[analyzed].max()
+            if continuation:
+                floor = max(floor, MIN_AUTOPLAY_AFFINITY)
+            mask = analyzed & (match >= floor)
             mode = "audio"
-        else:
+        if not (self.sound.valid[index] and analyzed.any()) or (continuation and not mask.any()):
             seed = self.rows[index]
             match = np.zeros(len(self.rows))
             if self.artists[index] != "unknown artist":
@@ -450,11 +514,15 @@ class Recommendations:
             if seed["album"].casefold() != "unknown album":
                 match += 0.2 * (self.albums == self.albums[index])
             mask = others & (match > 0)
+            if continuation and self.sound.valid[index]:
+                # Known unrelated audio must not become eligible simply
+                # because it has the same broad genre tag.
+                mask &= ~self.sound.valid
             mode = "metadata"
         return {
             "seed": tid,
             "mode": mode,
-            "tracks": self.sequence(self.score(match), mask, MAX_TRACKS),
+            "tracks": self.sequence(self.score(match), mask, AUTOPLAY_BATCH if continuation else MAX_TRACKS),
         }
 
 
@@ -475,4 +543,10 @@ def song_radio(data, uid, tid):
 def dj_batch(data, uid, mood, seed=None, exclude=(), now=None, discovery="balanced"):
     return Recommendations(data, uid, now or datetime.now(timezone.utc)).dj(
         mood, seed, exclude, discovery
+    )
+
+
+def autoplay_batch(data, uid, tid, exclude=()):
+    return Recommendations(data, uid, datetime.now(timezone.utc)).radio(
+        tid, exclude, continuation=True
     )

@@ -72,7 +72,10 @@ def exercise(url):
             p.click("#next")
         assert len(requests) == calls
         p.set_viewport_size({"width": 375, "height": 812})
-        p.locator('[data-act="mixes"]:visible').first.click()
+        # The narrow navigation is an offscreen drawer; :visible alone
+        # can match its button even when it cannot be clicked.
+        p.get_by_role("button", name="Navigation", exact=True).click()
+        p.locator('#nav [data-act="mixes"]').click()
         p.wait_for_selector(".dj-section")
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors

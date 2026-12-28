@@ -10,7 +10,13 @@ import pytest
 
 from apps.server import audio
 from apps.server.main import DB, LIB, create_app
-from apps.server.mixes import Recommendations, daily_mixes, hybrid_score, taste_profile
+from apps.server.mixes import (
+    Recommendations,
+    balance_daily_clusters,
+    daily_mixes,
+    hybrid_score,
+    taste_profile,
+)
 from tests.test_server import ADMIN, OTHER, sample, wait_for_scan
 
 
@@ -242,3 +248,69 @@ async def test_personalization_and_song_radio(library_dir, aiohttp_client):
         db.execute("DELETE FROM audio_features WHERE track=1")
     fallback = await (await c.get("/api/radio/1")).json()
     assert fallback["mode"] == "metadata" and fallback["tracks"][0] == 7
+
+
+
+def test_daily_balance_never_forces_unrelated_or_ineligible_tracks():
+    # Three well-separated audio seeds: the third has only itself and two
+    # followers and the large first cluster has several weakly related songs.
+    # Absolute affinity and relative-loss gates forbid misleading padding.
+    affinity = np.array([
+        [1, *([.95] * 6), .44, .6, .95, *([.05] * 8), .04, .04, .04],
+        [*([.04] * 7), .05, .05, .05, 1, *([.95] * 7), .04, .04, .04],
+        [*([.04] * 7), .30, .38, .82, *([.04] * 8), 1, .95, .95],
+    ])
+    valid = np.ones(21, dtype=bool)
+    # This otherwise good candidate is excluded by listener eligibility.
+    valid[9] = False
+    original = affinity.argmax(axis=0)
+    assigned = balance_daily_clusters(affinity, valid, [0, 10, 18])
+    assert np.array_equal(assigned, original)
+    assert np.bincount(assigned[valid], minlength=3).tolist() == [9, 8, 3]
+
+
+async def test_daily_mixes_rebalance_related_tracks(library_dir, aiohttp_client):
+    c = await aiohttp_client(create_app())
+    await analyzed(c, 0)
+    await c.post("/api/setup", json=ADMIN)
+    db, data = c.app[DB], c.app[LIB].data
+    a = (72, .10, -36, "A minor", 410, .03, .22, 16, .10)
+    b = (150, .96, -8, "Eb major", 2900, .25, .67, 9, .60)
+    c_sound = (98, .41, -21, "C major", 690, .11, .32, 1, .15)
+    bridge = tuple(
+        x if isinstance(x, str) else .6 * x + .4 * y for x, y in zip(a, c_sound)
+    )
+    # Seed A/B each attracts many tracks, seed C only three. The intermediate
+    # bridge tracks are closest to A, but also plausibly fit C. Move only
+    # eligible bridge tracks, not pure A/B tracks or unanalyzed music.
+    sounds = [a] * 12 + [b] * 12 + [c_sound] * 3 + [bridge] * 8 + [None]
+    with db:
+        for i, sound in enumerate(sounds, 1):
+            db.execute(
+                """INSERT INTO tracks(root,path,stamp,title,artist,genre,album,album_artist,duration,format)
+                        VALUES ('root',?,'0',?,?,?,'Record','Various',180,'mp3')""",
+                (str(i), f"Song {i}", f"Artist {i}", str(i)),
+            )
+            if sound:
+                db.execute(
+                    "INSERT INTO audio_features VALUES (?,?,0,?,?,?,?,?,?,?,?,?)",
+                    (i, audio.VERSION, *sound),
+                )
+        db.execute("INSERT INTO likes(user,track) VALUES(1,1)")
+        db.execute("INSERT INTO history(user,track,outcome) VALUES(1,35,'skip')")
+    now = datetime.now(timezone.utc)
+    daily = daily_mixes(data, 1, now)["daily"]
+    assert daily == daily_mixes(data, 1, now)["daily"]
+    assert len(daily) == 3
+    assert min(len(mix["tracks"]) for mix in daily) >= 10
+    assert max(len(mix["tracks"]) for mix in daily) <= 25
+    by_group = [set(mix["tracks"]) for mix in daily]
+    third = next(mix for mix in by_group if 25 in mix)
+    assert third == set(range(25, 35))
+    assert set(range(13, 25)) in by_group
+    assert daily[0]["tracks"][0] == 1
+    assert set.union(*by_group) == set(range(1, 35))
+    assert sum(map(len, by_group)) == len(set.union(*by_group))
+    response = await (await c.get("/api/mixes")).json()
+    assert len(response["daily"]) == 3
+    assert min(len(mix["tracks"]) for mix in response["daily"]) >= 10

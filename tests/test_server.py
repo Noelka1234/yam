@@ -6,8 +6,7 @@ import wave
 from pathlib import Path
 
 import pytest
-from mutagen.id3 import APIC, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, TXXX
-from mutagen.wave import WAVE
+from tests.wav_tags import write_wav_id3
 
 from apps.server.main import LIB, create_app
 
@@ -21,21 +20,10 @@ def sample(path, tagged=False):
         file.setparams((1, 2, 16000, 0, "NONE", "NONE"))
         file.writeframes(bytes(32000))
     if tagged:
-        track = WAVE(path)
-        track.add_tags()
-        for frame, value in [
-            (TIT2, "Ember"),
-            (TPE1, "The Lakes"),
-            (TALB, "Dawn"),
-            (TDRC, "2024-01-02"),
-            (TRCK, "3/9"),
-            (TCON, "Rock"),
-        ]:
-            track.tags.add(frame(text=value))
-        track.tags.add(
-            APIC(mime="image/png", data=Path("apps/web/icon-192.png").read_bytes())
-        )
-        track.save()
+        write_wav_id3(path, {
+            "TIT2": "Ember", "TPE1": "The Lakes", "TALB": "Dawn",
+            "TDRC": "2024-01-02", "TRCK": "3/9", "TCON": "Rock",
+        }, cover=Path("apps/web/icon-192.png").read_bytes())
 
 
 async def wait_for_scan(library, after=0):
@@ -505,15 +493,10 @@ async def test_album_grouping_with_real_metadata_and_pagination(server):
     b = '41acb018-a569-4b69-88b6-4d72e77e2222'
     def tagged(path, title, artist, name, number, album_artist=None, release=None):
         sample(path)
-        audio = WAVE(path)
-        audio.add_tags()
-        for frame, value in [(TIT2,title),(TPE1,artist),(TALB,name),(TDRC,'2021'),(TRCK,str(number))]:
-            audio.tags.add(frame(text=value))
+        tags = {"TIT2": title, "TPE1": artist, "TALB": name, "TDRC": "2021", "TRCK": str(number)}
         if album_artist:
-            audio.tags.add(TPE2(text=album_artist))
-        if release:
-            audio.tags.add(TXXX(desc='MusicBrainz Album Id',text=release))
-        audio.save()
+            tags["TPE2"] = album_artist
+        write_wav_id3(path, tags, extra={"MusicBrainz Album Id": release} if release else None)
     paths = [album/'01 - One.wav',album/'Disc 2'/'02 - Two.wav',root/'Example'/'Other edition'/'01 - Other.wav']
     tagged(paths[0],'One','Example','Midnight',1,'Example',a)
     tagged(paths[1],'Two','EXAMPLE feat. Guest','midnight',2)

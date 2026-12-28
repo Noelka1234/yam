@@ -494,6 +494,8 @@ const learn = (act, label) => `<button class="learn" data-act="${act}">${label}$
 const heading = (title, action = '') => `<div class="heading"><h2>${esc(title)}</h2>${action}</div>`
 const counted = (n, word) => `<span class="pop">${n.toLocaleString()}</span> ${word}${n === 1 ? '' : 's'}`
 const fromIds = (ids) => ids.map((id) => tracks.get(id)).filter(Boolean)
+const mixKey = mix => mix.radioSeed ? 'mix:radio:' + mix.radioSeed : 'mix:' + mix.title
+const listKey = () => page === 'daily' ? mixKey(selected) : page === 'playlist' ? 'playlist:' + selected : null
 const featured = () => (daily.daily?.length ? daily.daily : daily.mixes.filter((m) => m.tracks.length))
 const mixArtists = (mix) => [...new Set(fromIds(mix.tracks).map((t) => t.artist))].slice(0, 3).join(' · ')
 const descriptions = {
@@ -828,19 +830,9 @@ function settings() {
       <button class="subtle" data-act="resetTheme">Reset to Transparent</button></article>
     <article>${heading('Playback', learn('eq', 'Equalizer'))}<div id="pref"></div><p>Use 192 kbps MP3 for formats this browser can’t play directly.</p>
     <div class="transitions">
-      <label for="transition">Between songs</label>
-      <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option><option value="smart">Smart transitions (adaptive)</option></select>
+      <label for="transition">Outside mixes and playlists</label>
+      <select id="transition"><option value="direct">Direct streaming</option><option value="gapless">Gapless</option><option value="crossfade">Crossfade</option></select>
       <label id="fade-setting" hidden>Overlap <input id="fade" type="range" min="1" max="10" step="1"><output for="fade"></output></label>
-      <div id="smart-settings" hidden>
-        <label for="smart-strength">Transition strength</label>
-        <select id="smart-strength">
-          <option value="gentle">Gentle · shorter blends</option>
-          <option value="balanced">Balanced · adaptive default</option>
-          <option value="strong">Strong · longer compatible blends</option>
-        </select>
-        <label for="smart-cap">Maximum overlap <input id="smart-cap" type="range" min="1" max="10" step="1"><output id="smart-cap-value" for="smart-cap"></output></label>
-        <p>Maximum is a ceiling, not a fixed fade. Poor matches stay short. Fixed and custom song-pair edits take priority; pair Auto follows these settings.</p>
-      </div>
       <p id="transition-note"></p>
       <label><input id="autoplay" type="checkbox"> Autoplay similar songs</label>
       <p>Continue with related tracks from your own library when your queue ends naturally. Repeat settings take priority.</p>
@@ -961,6 +953,11 @@ function render() {
       extra =
         btn('rename', 'edit', 'Rename playlist') +
         '<button class="subtle" data-act="delete">Delete playlist</button>'
+    }
+    if (listKey() && rows.length) {
+      const mode = player.listPolicy(listKey()).preset
+      const label = mode === 'smart' ? 'Auto' : mode[0].toUpperCase() + mode.slice(1)
+      extra = '<button class="secondary" data-act="listTransitions">Transitions · ' + label + '</button>' + extra
     }
     if (page === 'album') {
       const t = tracks.get(selected)
@@ -1176,6 +1173,11 @@ async function action(b) {
         },
       )
       break
+    case 'listTransitions':
+      openTransitionEditor({ dialog, player, profile: me.profileKey, notify,
+        list: { key: listKey(), songs: rows.slice(0, 2), title: page === 'playlist' ? lists().name : selected.title },
+        applied: render })
+      break
     case 'transitionEditor':
       openTransitionEditor({ dialog, player, profile: me.profileKey, notify })
       break
@@ -1209,7 +1211,7 @@ async function action(b) {
     case 'playStation':
     case 'playMix': {
       const mix = act === 'playMix' ? featured()[activeMix] : daily[b.dataset.group][id]
-      player.start(mix.tracks.filter((id) => tracks.has(id)))
+      player.start(mix.tracks.filter((id) => tracks.has(id)), 0, mixKey(mix))
       break
     }
     case 'radio': {
@@ -1218,7 +1220,7 @@ async function action(b) {
       if (!station.tracks.length) return notify('No similar tracks found in this library yet.')
       const source = station.mode === 'audio' ? 'Similar sound' : 'Matched by tags'
       go('daily', {
-        ...station,
+        ...station, radioSeed: id,
         title: 'Song Radio',
         subtitle: `${seed.title} by ${seed.artist} · ${source}`,
       })
@@ -1258,9 +1260,10 @@ async function action(b) {
       break
     }
     case 'play':
+      if (page === 'queue') { player.jump(at); break }
       player.start(
         rows.map((t) => t.id),
-        at,
+        at, listKey(),
       )
       break
     case 'playAlbum':

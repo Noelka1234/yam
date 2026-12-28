@@ -73,7 +73,7 @@ def exercise(url):
         assert len(waves) == 2, waves  # opening again served memory cache
         p.locator('input[name="join-mode"][value="custom"]').check()
         p.locator("#join-amount").fill("2.5")
-        p.get_by_role("button", name="Apply to next transition").click()
+        p.get_by_role("button", name="Apply to entire queue").click()
         p.wait_for_function("() => !document.querySelector('dialog').open")
         p.reload()
         p.click("#now-info")
@@ -81,26 +81,20 @@ def exercise(url):
         assert p.input_value("#join-amount") == "2.5"
         p.get_by_role("button", name="Close transition editor").click()
         p.evaluate("starts=[]")
-        # Global settings stay Direct, but this explicitly saved adjacent pair
-        # enters the actual timed engine. The third pair uses the default.
+        # Both adjacent joins use the duration saved for the queue.
         p.click("#toggle")
         p.wait_for_function("() => starts.length >= 2")
         first, second = p.evaluate("starts.slice(0,2)")
         assert abs(first[0]+first[2]-second[0]-2.5) < .02, (first, second)
         assert first[1] == second[1] == 0
         assert first[3] == second[3] == 1
-        print("Real saved pair overlap:", round(first[0]+first[2]-second[0],3))
+        print("Real saved queue overlap:", round(first[0]+first[2]-second[0],3))
         p.wait_for_function(
             "title => document.querySelector('#now-info b').textContent === title",
             arg=tracks[2]["title"],
         )
-        # The unedited B→C join is back on the direct media element. A pair
-        # override must not silently switch every subsequent track to PCM.
-        p.wait_for_function(
-            "id => document.querySelector('audio').src.endsWith('/api/stream/'+id)",
-            arg=ids[2],
-        )
-        assert p.evaluate("starts.length") == 2
+        third = p.evaluate('starts[2]')
+        assert abs(second[0]+second[2]-third[0]-2.5) < .02, (second, third)
         p.click("#toggle")
         # A device/media-key queue change during a modal edit must not
         # save its now stale pair or replace the active track.
@@ -110,9 +104,45 @@ def exercise(url):
         p.evaluate("document.getElementById('next').click()")
         p.locator('input[name="join-mode"][value="custom"]').check()
         p.locator("#join-amount").fill("1.5")
-        p.get_by_role("button", name="Apply to next transition").click()
+        p.get_by_role("button", name="Apply to entire queue").click()
         assert "next song changed" in p.locator("dialog .error").inner_text()
         p.keyboard.press("Escape")
+        # Identical track IDs in two lists must not transfer the policy.
+        p.reload()
+        playlists = []
+        for name in ('First list', 'Second list'):
+            pid = p.request.post(url + 'api/playlists', data={'name': name}).json()['id']
+            playlists.append(pid)
+            for track in ids:
+                assert p.request.put(url + f'api/playlists/{pid}/tracks/{track}', data={}).ok
+        p.reload()
+        def open_list(index):
+            p.click(f'[data-act=playlist][data-id="{playlists[index]}"]')
+            p.click('[data-act=listTransitions]')
+        open_list(0)
+        assert p.is_checked('[name=join-mode][value=off]')
+        p.check('[name=join-mode][value=fade]')
+        p.fill('#join-amount', '1.75')
+        p.get_by_role('button', name='Apply to entire playlist').click()
+        open_list(1)
+        assert p.is_checked('[name=join-mode][value=off]')
+        p.click('#join-close')
+        p.reload()
+        open_list(0)
+        assert p.input_value('#join-amount') == '1.75'
+        assert p.is_checked('[name=join-mode][value=fade]')
+        p.click('#join-close')
+        p.evaluate('starts=[]')
+        p.click('.collection [data-act=play]')
+        p.wait_for_function('() => starts.length >= 2')
+        a, b = p.evaluate('starts.slice(0,2)')
+        assert abs(a[0]+a[2]-b[0]-1.75) < .02
+        p.click('#toggle')
+        p.reload()
+        p.click('#now-info')
+        p.click('[data-act=transitionEditor]')
+        assert p.input_value('#join-amount') == '1.75'
+        assert p.get_by_role('button', name='Apply to entire playlist').is_visible()
         assert not failures, failures
         browser.close()
 

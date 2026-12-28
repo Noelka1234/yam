@@ -54,12 +54,18 @@ def exercise(url):
         p.goto(url)
         p.wait_for_selector("#now-info b")
         p.click('#people [data-act="settings"]')
-        p.select_option("#transition", "smart")
-        assert p.locator("#fade-setting").is_hidden()
-        assert "No speed changes or cuts" in p.inner_text("#transition-note")
+        assert p.locator('#transition option[value=smart]').count() == 0
+        p.click('#now-info')
+        p.click('[data-act=transitionEditor]')
+        p.check('[name=join-mode][value=smart]')
+        p.click('.transition-editor [type=submit]')
         p.reload()
-        p.click('#people [data-act="settings"]')
-        assert p.input_value("#transition") == "smart"
+        p.click("#now-info")
+        p.click('[data-act=transitionEditor]')
+        assert p.is_checked('[name=join-mode][value=smart]')
+        p.click('#join-close')
+        p.wait_for_function("() => !document.querySelector('dialog').open")
+        p.wait_for_timeout(250)
         calls.clear()
 
         # Start actual timed playback. The two 10s WAVs require exactly their
@@ -94,7 +100,6 @@ def exercise(url):
         print("Real Web Audio phase-adjusted overlap:", round(actual, 4), "seconds", flush=True)
 
         # Let the automatic join cross, then pause while both decks overlap.
-        p.click("#now-info")
         p.wait_for_selector(".listening")
         p.wait_for_function("name => document.querySelector('#now-info b').textContent === name", arg=b["title"])
         p.click("#toggle")
@@ -143,8 +148,10 @@ def exercise(url):
         }).ok
         q.goto(url)
         q.click('#people [data-act="settings"]')
-        q.select_option("#transition", "smart")
-        assert "only support preloading" in q.inner_text("#transition-note")
+        q.click('#now-info')
+        q.click('[data-act=transitionEditor]')
+        q.check('[name=join-mode][value=smart]')
+        q.click('.transition-editor [type=submit]')
         q.click("#toggle")
         q.wait_for_function("() => decks.length === 2 && decks[1].readyState >= 3")
         q.evaluate("decks[0].currentTime = 8.5")

@@ -144,34 +144,31 @@ stay on your own server and results are restricted to your signed-in profile.
 
 Click the current album cover in the transport bar, or open Now Playing and select its artwork or full-screen button. The display is designed for TVs and monitors, with large artwork, readable track details, a soft artwork backdrop and the same playback controls. It uses browser fullscreen where available, with a viewport-filling fallback. Exit with the button or Escape. No new player or queue is created.
 
-### Gapless playback and crossfade
+### Mix and playlist transitions
 
-Open **Profiles & settings → Playback → Between songs** in the web player. Yam remembers this choice for your profile in this browser.
+Open a mix's **Track list** or a playlist and choose **Transitions**. The two
+displayed songs illustrate one join. **Apply to entire mix** or **Apply to
+entire playlist** sets the policy for every consecutive song in that list.
 
-- **Direct streaming** is the default. Use it for original file playback and low server load.
-- **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
-- **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
-- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser. Open the Smart settings to
-choose **Gentle** (shorter compatible beat groups), **Balanced** (existing
-default), or **Strong** (longer compatible beat groups), and set a maximum
-overlap of 1–10 seconds (default 6). Unknown or poorly matching tracks use
-a conservative short fade regardless of strength. The maximum is a
-ceiling, not a guaranteed length. Fixed/custom pair edits take priority;
-pair Auto follows the stored global strength and ceiling even in Direct
-mode.
+- **Off** keeps songs separate. Gapless playback can still join them without a fade.
+- **Auto** evaluates each new join using cached tempo, pulse, energy, key and loudness. Choose Gentle, Balanced or Strong and a 1–10 second maximum. The default is Balanced with a six-second ceiling. Unknown or poorly matched tracks get a short fade. The browser may refine timing with measured onsets.
+- **Fade** sets a fixed duration in seconds.
+- **Custom** also accepts beats or four-beat bars. The editor converts those estimates to one duration using the outgoing preview tempo. Short recordings and late preparation can shorten an individual join.
 
-On Android, open **Profile → Settings → Playback transitions** to enable
-**Gapless playback** or **Smart transitions** (both off by default).
-Gapless prepares only pairs of existing downloaded files on one native player; streamed and mixed pairs use direct playback to avoid an observed end-of-track loop on older Android. Smart mode
-uses a bounded second native player near the song's end to overlap audio for
-up to six seconds, using existing local BPM, pulse, estimated key, energy and
-loudness to choose the fade. Uncertain analysis uses a gentle short fade.
-Both recordings retain their original speed and the outgoing track reaches
-native completion. This is adaptive crossfade, not beat-grid synchronization.
-Downloads work offline; converted streams and server EQ use direct playback.
-If a standby cannot be prepared or stalls, Yam keeps the original playback
-and rejoins normally. The two modes are exclusive, saved on this device,
-and the actual Android audio and timing still depend on device performance.
+Each profile on this device remembers its own list choices. A daily mix is
+identified by its named slot across refreshes. The queue remembers its source
+only while its saved revision still matches. Shuffle and repeat preserve the
+list. Replacing or manually editing the queue, accepting a handoff, or
+continuing with autoplay clears that association. Old song-pair edits and
+global Smart settings are ignored. **Now Playing → Edit transition** also
+works for an ordinary queue and applies only to that queue.
+
+Web playback settings retain Direct, Gapless and Crossfade for ordinary
+listening. On Android, the Gapless preference joins compatible local files.
+List fades use a second decoder when available. The playing song owns the
+queue until native completion. Android EQ uses a finite local MP3 prepared by
+your server. One successor can prepare during playback. A late or unavailable
+successor can still cause a pause. Neither platform changes playback speed.
 
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 
@@ -196,12 +193,8 @@ uses its own conservative-volume audio graph; it never replaces the
 queue, records listening history or changes the source files. Auto
 audition uses the estimated overlap before optional phase refinement.
 Closing the editor, changing the controls or resuming normal playback
-stops it. **Apply to next transition** saves the override for that
-adjacent pair and profile in this browser (up to 100 pairs). Other
-pairs retain the normal playback mode; **Use playback default** removes
-the override. Applying in Direct mode may briefly restart timed
-streaming at the current position. This is a browser feature, not yet
-a native mobile editor.
+stops it. Applying from Direct mode may briefly restart timed streaming at
+the current position. Independent audio audition is available on the web.
 
 ### Autoplay similar songs
 

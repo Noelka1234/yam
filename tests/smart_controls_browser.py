@@ -1,4 +1,4 @@
-"""Verify actual global Smart controls and fixed-pair priority in Chromium."""
+"""Verify actual queue Auto controls and fixed list overlap in Chromium."""
 import asyncio
 import os
 import tempfile
@@ -27,13 +27,20 @@ def exercise(url):
         assert p.request.put(url + "api/me", data={"playback": {"queue": ids, "position": 0, "index": 0}}).ok
         p.goto(url)
         p.click('#people [data-act="settings"]')
-        p.select_option("#transition", "smart")
+        assert p.locator('#smart-strength').count() == 0
+        p.click('#now-info')
+        p.click('[data-act=transitionEditor]')
+        p.check('[name=join-mode][value=smart]')
         assert p.input_value("#smart-strength") == "balanced"
         assert p.input_value("#smart-cap") == "6"
 
         def choose(strength, cap):
+            if not p.is_visible("dialog"):
+                p.click('[data-act=transitionEditor]')
             p.select_option("#smart-strength", strength)
             p.eval_on_selector("#smart-cap", f"e=>{{e.value={cap};e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}}")
+
+            p.click('.transition-editor [type=submit]')
 
         def measured():
             # The real player schedules both decoded diagnostic tracks; no
@@ -59,18 +66,20 @@ def exercise(url):
         choose("strong", 1)
         p.reload()
         p.click('#people [data-act="settings"]')
+        p.click('#now-info')
+        p.click('[data-act=transitionEditor]')
         assert p.input_value("#smart-strength") == "strong"
         assert p.input_value("#smart-cap") == "1"
+        p.click("#join-close")
         assert abs(measured() - 1) < .02
-        p.click("#now-info")
         p.get_by_role("button", name="Edit transition").click()
         p.locator('input[name="join-mode"][value="smart"]').check()
-        assert "1.00 s" in p.locator("#join-result").inner_text()  # pair Auto follows saved global cap
+        assert "1.00 s" in p.locator("#join-result").inner_text()  # Auto retains the queue cap
         p.locator('input[name="join-mode"][value="custom"]').check()
         p.locator("#join-amount").fill("2.5")
-        p.get_by_role("button", name="Apply to next transition").click()
-        assert abs(measured() - 2.5) < .02  # explicit fixed pair overrides 1s global cap
-        print("Smart settings actual overlaps: Gentle 1s, Strong", round(strong,3), "s, cap 1s, fixed pair 2.5s")
+        p.get_by_role("button", name="Apply to entire queue").click()
+        assert abs(measured() - 2.5) < .02  # fixed overlaps ignore the Auto cap
+        print("Smart settings actual overlaps: Gentle 1s, Strong", round(strong,3), "s, cap 1s, fixed list 2.5s")
         assert not errors, errors
         browser.close()
 

@@ -1,4 +1,4 @@
-import { SMART_TRANSITION, smartOverlap } from './smart-transition.js'
+import { SMART_TRANSITION, smartOverlap, smartSetting } from './smart-transition.js'
 
 const cache = new Map()
 const clip = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -111,18 +111,21 @@ async function audition(context, outgoing, incoming, overlap, profile, signal) {
   return into
 }
 
-export function openTransitionEditor({ dialog, player, profile, notify }) {
-  const outgoing = player.current(), incoming = player.nextTrack()
-  if (!outgoing || !incoming || outgoing.id === incoming.id)
-    return notify('Choose two different songs in your playback queue first.')
-  const limit = Math.min(10, outgoing.duration / 2, incoming.duration / 2)
-  if (!(limit >= .25)) return notify('These songs are too short for a custom overlap.')
-  const saved = player.pairOverride(outgoing.id, incoming.id)
+export function openTransitionEditor({ dialog, player, profile, notify, list, applied }) {
+  const { key, version } = list || player.transitionScope()
+  const [outgoing, second] = list?.songs ?? [player.current(), player.nextTrack()]
+  if (!outgoing || !list && !second) return notify('Choose two songs first.')
+  const incoming = second ?? outgoing
+  const hasPreview = !!second && Math.min(outgoing.duration, incoming.duration) >= .5
+  const limit = hasPreview ? Math.min(10, outgoing.duration / 2, incoming.duration / 2) : 10
+  const saved = player.listPolicy(key)
+  const target = key?.startsWith('playlist:') ? 'playlist' : key ? 'mix' : 'queue'
   const controller = new AbortController()
   dialog.classList.add('transition-editor')
   dialog.setAttribute('aria-labelledby', 'transition-editor-title')
   dialog.innerHTML = `<form>
-    <div class="heading"><h2 id="transition-editor-title">Edit transition</h2><button type="button" class="subtle" id="join-close" aria-label="Close transition editor">Close</button></div>
+    <div class="heading"><h2 id="transition-editor-title">Transitions</h2><button type="button" class="subtle" id="join-close" aria-label="Close transition editor">Close</button></div>
+    <p id="join-scope"></p>
     <div class="join-tracks">
       <div class="join-track"><small>OUTGOING · END</small><strong id="join-out-title"></strong><span id="join-out-meta"></span></div>
       <div class="join-track"><small>INCOMING · START</small><strong id="join-in-title"></strong><span id="join-in-meta"></span></div>
@@ -137,23 +140,28 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
     </div>
     <p id="join-wave-status" role="status">Loading local audio envelopes…</p>
     <fieldset class="join-presets"><legend>Transition</legend>
+      <label><input type="radio" name="join-mode" value="off"> Off</label>
       <label><input type="radio" name="join-mode" value="smart"> Auto</label>
       <label><input type="radio" name="join-mode" value="fade"> Fade</label>
       <label><input type="radio" name="join-mode" value="custom"> Custom</label>
     </fieldset>
+    <div id="smart-settings" hidden>
+      <label>Strength<select id="smart-strength"><option value="gentle">Gentle</option><option value="balanced">Balanced</option><option value="strong">Strong</option></select></label>
+      <label>Maximum overlap <output id="smart-cap-value"></output><input type="range" id="smart-cap" min="1" max="10" step="1"></label>
+    </div>
     <div class="join-controls">
       <label for="join-amount">Overlap length<input id="join-amount" type="number" step="any" min="0.01" value="4"></label>
       <label for="join-unit">Unit<select id="join-unit"><option value="seconds">Seconds</option><option value="beats">Beats</option><option value="bars">Bars (4 beats)</option></select></label>
     </div>
     <label class="join-range" for="join-range">Adjust overlap<input id="join-range" type="range" min="0.25" max="10" step=".05" value="4"></label>
     <p><output id="join-result" aria-live="polite"></output></p>
-    <p class="join-note">Original speed · local audio · saved for this song pair</p>
+    <p class="join-note">Auto adapts each join. Fade and Custom use one duration throughout.</p>
     <details class="join-note"><summary>About timing and preview</summary>
-      <p>The envelopes are a guide, not a detected beat grid. Pair Auto follows your saved Smart strength and maximum, even in Direct mode. It previews the estimated overlap before optional beat-phase refinement. Short tracks, buffering and browser support may shorten the join.</p>
+      <p>The envelopes are a guide, not a detected beat grid. Auto uses this list’s strength and maximum. It previews the estimated overlap before optional beat-phase refinement. Short tracks, buffering and browser support may shorten the join.</p>
       <p>Both songs stay intact. In direct mode, applying can briefly restart timed streaming at the same position; no files are edited. Pause playback before opening the editor to audition.</p>
     </details>
     <div class="error" role="alert"></div>
-    <div class="actions"><button type="button" id="join-preview" class="secondary">Preview transition</button><button type="button" id="join-reset" class="subtle">Use playback default</button><button type="submit" class="primary">Apply to next transition</button></div>
+    <div class="actions"><button type="button" id="join-preview" class="secondary">Preview transition</button><button type="submit" class="primary">Apply to entire ${target}</button></div>
   </form>`
   const $ = selector => dialog.querySelector(selector)
   const amount = $('#join-amount'), unit = $('#join-unit'), range = $('#join-range')
@@ -166,11 +174,14 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
   $('#join-out-meta').textContent = meta(outgoing)
   $('#join-in-meta').textContent = meta(incoming)
   unit.querySelector('[value="beats"]').disabled = unit.querySelector('[value="bars"]').disabled = !(bpm > 0)
-  const initialMode = saved === SMART_TRANSITION || saved === undefined && player.transitionSetting() === SMART_TRANSITION
-    ? 'smart' : saved === undefined ? 'fade' : 'custom'
-  $(`input[value="${initialMode}"]`).checked = true
-  amount.value = saved && saved !== SMART_TRANSITION ? saved : 4
-  range.max = String(limit)
+  $('#join-scope').textContent = (list?.title ? list.title + ' · ' : '') +
+    'Applies to every join in this ' + target + '. ' + (hasPreview ? 'Previewing two songs.' : 'Add another song to preview.')
+  $('input[value="' + saved.preset + '"]').checked = true
+  const strength = $('#smart-strength'), cap = $('#smart-cap')
+  strength.value = saved.strength
+  cap.value = saved.maxOverlap
+  amount.value = saved.seconds
+  if (!hasPreview) for (const sel of ['.join-tracks', '.join-chart', '#join-wave-status', '#join-preview']) $(sel).hidden = true
   let a, b, preview = null
   let seconds = 4
   const previewButton = $('#join-preview')
@@ -214,7 +225,7 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
   const onPlayer = () => { if (player.playing) stopPreview() }
   document.addEventListener('yam:player', onPlayer)
   const requested = () => mode() === SMART_TRANSITION
-    ? smartOverlap(outgoing, incoming, player.smartPolicy())
+    ? smartOverlap(outgoing, incoming, smartSetting(strength.value, Number(cap.value)))
     : overlapSeconds(amount.valueAsNumber, unit.value, bpm)
   function drawWave(target, data, start, end, center) {
     const group = $(target)
@@ -235,17 +246,20 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
   function draw(stop = true) {
     if (stop !== false) stopPreview()
     const estimate = requested()
-    const valid = Number.isFinite(estimate) && estimate >= .25
-    seconds = valid ? clip(estimate, .25, limit) : 0
+    const off = mode() === 'off'
     const smart = mode() === SMART_TRANSITION
-    amount.disabled = range.disabled = smart
+    const valid = off || smart || Number.isFinite(estimate) && estimate >= .25 && estimate <= 10
+    seconds = valid && !off ? clip(estimate, 0, limit) : 0
+    $('#smart-settings').hidden = !smart
+    $('#smart-cap-value').value = cap.value + ' s'
+    amount.disabled = range.disabled = smart || off
     unit.disabled = mode() !== 'custom'
-    if (valid) range.value = String(seconds)
-    $('#join-result').textContent = valid
+    if (valid) range.value = String(estimate)
+    $('#join-result').textContent = off ? 'No overlap' : valid
       ? (smart ? 'Estimated auto overlap: ' : 'Planned overlap: ') + seconds.toFixed(2) + ' s' +
         (estimate > limit ? ' (shortened to fit both songs)' : '') +
         (unit.value !== 'seconds' && !smart ? ' · estimated from outgoing BPM' : '')
-      : 'Choose at least 0.25 seconds.'
+      : 'Choose 0.25 to 10 seconds.'
     const layout = previewGeometry(a?.duration || Math.min(12, outgoing.duration),
       b?.duration || Math.min(12, incoming.duration), seconds)
     const overlay = $('.join-overlap')
@@ -254,7 +268,7 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
     drawWave('.join-out', a, 0, layout.outgoing, 53)
     drawWave('.join-in', b, layout.incoming, 1000, 167)
     $('button[type="submit"]').disabled = !valid
-    previewButton.disabled = !valid
+    previewButton.disabled = !valid || off || !hasPreview
   }
   for (const button of dialog.querySelectorAll('input[name="join-mode"]')) {
     button.onchange = () => {
@@ -262,29 +276,30 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
       draw()
     }
   }
+  strength.onchange = cap.oninput = cap.onchange = draw
   amount.oninput = draw
   unit.onchange = () => {
-    amount.value = Number((seconds / overlapSeconds(1, unit.value, bpm)).toFixed(3))
+    amount.value = Number((requested() / overlapSeconds(1, unit.value, bpm)).toFixed(3))
     draw()
   }
   range.oninput = () => {
     amount.value = Number((range.valueAsNumber / overlapSeconds(1, unit.value, bpm)).toFixed(3))
     draw()
   }
-  function finish(setting) {
-    try {
-      player.savePair(outgoing.id, incoming.id, setting)
-      dialog.close()
-      notify(setting == null ? 'Playback default restored.' : 'Transition saved for this song pair.', true)
-    } catch (error) {
-      $('.error').textContent = error.message
-    }
-  }
-  $('#join-reset').onclick = () => finish(null)
   $('#join-close').onclick = () => dialog.close()
   $('form').onsubmit = event => {
     event.preventDefault()
-    if (seconds >= .25) finish(mode() === SMART_TRANSITION ? SMART_TRANSITION : seconds)
+    try {
+      player.savePolicy(key, version, outgoing.id, incoming.id, {
+        preset: mode(), strength: strength.value, maxOverlap: Number(cap.value),
+        seconds: mode() === 'smart' || mode() === 'off' ? saved.seconds : requested(),
+      })
+      dialog.close()
+      applied?.()
+      notify('Transitions updated for this ' + target + '.', true)
+    } catch (error) {
+      $('.error').textContent = error.message
+    }
   }
   dialog.addEventListener('close', () => {
     controller.abort()
@@ -295,6 +310,7 @@ export function openTransitionEditor({ dialog, player, profile, notify }) {
   }, { once: true })
   dialog.showModal()
   draw()
+  if (!hasPreview) return
   // Sequential requests respect the dedicated single waveform worker.
   void (async () => {
     try {

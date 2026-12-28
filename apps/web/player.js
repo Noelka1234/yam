@@ -2,7 +2,7 @@ import { createEqualizer } from './equalizer.js'
 import { createMediaTimeline } from './media-timeline.js'
 import { createTimeline } from './timeline.js'
 import { icon } from './icons.js'
-import { SMART_TRANSITION, smartSetting } from './smart-transition.js'
+import { smartSetting } from './smart-transition.js'
 
 export const clock = (seconds) => {
   const t = Math.max(0, Math.floor(seconds || 0))
@@ -48,6 +48,7 @@ export function createPlayer({
   const queueChanged = (keepDj = false) => {
     cancelAutoplay()
     if (!keepDj) stopDj()
+    setScope(null)
     generation++
     following = false
     interacted = true
@@ -124,62 +125,75 @@ export function createPlayer({
   const preference = 'yam.transitions.' + profile
   let mode = 'direct',
     fade = 4,
-    smart = smartSetting(),
     timed = false,
     timeline
   const supported = !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
-    if (['gapless', 'crossfade', SMART_TRANSITION].includes(saved?.mode)) mode = saved.mode
-    smart = smartSetting(saved?.strength, saved?.maxOverlap)
+    if (['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
     if (Number.isInteger(saved?.fade) && saved.fade >= 1 && saved.fade <= 10) fade = saved.fade
   } catch {
     /* Start in direct mode if storage is unavailable. */
   }
-  const overlap = () => (mode === SMART_TRANSITION ? smart : mode === 'crossfade' ? fade : 0)
-  // Device-local profile preference. Pair overrides are independent of
-  // queue ordering and are consulted only when that pair is adjacent.
-  const pairPreference = 'yam.transition-pairs.' + profile
-  const pairs = new Map()
-  try {
-    const savedPairs = JSON.parse(localStorage.getItem(pairPreference))
-    for (const [key, value] of Object.entries(savedPairs || {}).slice(-100)) {
-      if (/^\d+:\d+$/.test(key) && (value === SMART_TRANSITION ||
-          Number.isFinite(value) && value >= 0.25 && value <= 10)) pairs.set(key, value)
+  // The server issues a new revision for every queue replacement. Matching
+  // song IDs alone cannot distinguish playlists with identical contents.
+  const storage = 'yam.list-policies.' + profile
+  let scope = null, temporary = null
+  const policies = new Map()
+  const normalize = value => {
+    const { strength, maxOverlap } = smartSetting(value?.strength, value?.maxOverlap)
+    const seconds = value?.seconds
+    return {
+      preset: ['smart', 'fade', 'custom'].includes(value?.preset) ? value.preset : 'off',
+      seconds: Number.isFinite(seconds) && seconds >= .25 && seconds <= 10 ? seconds : 4,
+      strength, maxOverlap,
     }
-  } catch {}
-  const pairKey = (from, to) => String(from) + ':' + String(to)
-  const pairOverride = (from, to) => from === to ? undefined : pairs.get(pairKey(from, to))
-  const pairOverlap = (from, to, setting) => {
-    const override = pairOverride(from, to)
-    // An explicit Auto pair enables Smart even in Direct mode, using the
-    // stored adaptive preferences. Fixed/custom pair overlaps remain exact.
-    return override === SMART_TRANSITION ? smart : override ?? setting
   }
-  const useTimed = () => mode !== 'direct' ||
-    pairOverride(current()?.id, nextChoice()?.id) !== undefined
-  // In Direct mode, an edited pair borrows timed playback only for that
-  // join. Finish the incoming track in the same graph so its audible
-  // overlap is preserved; its next unedited join returns to direct mode.
-  const scheduledNext = () => useTimed() ? nextChoice() : null
-  function savePair(from, to, setting) {
-    if (from !== current()?.id || to !== nextChoice()?.id || from === to)
+  const validKey = key => typeof key === 'string' && /^(playlist:\d+|mix:.{1,160})$/.test(key)
+  const listPolicy = key => normalize(key ? policies.get(key) : temporary)
+  const setScope = key => {
+    scope = validKey(key) ? key : null
+    temporary = null
+  }
+  try {
+    const data = JSON.parse(localStorage.getItem(storage))
+    for (const [key, value] of Object.entries(data?.lists || {}))
+      if (validKey(key)) policies.set(key, normalize(value))
+    if (revision && revision === data?.revision) {
+      setScope(data.scope)
+      if (!scope && data.temporary) temporary = normalize(data.temporary)
+    }
+  } catch { /* Missing or malformed preferences start with Off. */ }
+  function persistPolicy() {
+    try {
+      localStorage.setItem(storage, JSON.stringify({
+        lists: Object.fromEntries(policies), scope, temporary,
+        revision: saved === generation ? revision : null,
+      }))
+    } catch { notify('Transitions apply until this tab closes.') }
+  }
+  function savePolicy(key, version, from, to, policy) {
+    if (version != null && (generation !== version || scope !== key ||
+        from !== current()?.id || to !== nextChoice()?.id))
       throw Error('The next song changed. Reopen the editor for the current queue.')
-    if (setting !== null && setting !== SMART_TRANSITION &&
-        !(Number.isFinite(setting) && setting >= 0.25 && setting <= 10))
-      throw Error('Choose an overlap between 0.25 and 10 seconds.')
-    const key = pairKey(from, to)
-    pairs.delete(key)
-    if (setting !== null) pairs.set(key, setting)
-    if (pairs.size > 100) pairs.delete(pairs.keys().next().value)
-    try { localStorage.setItem(pairPreference, JSON.stringify(Object.fromEntries(pairs))) }
-    catch { notify('This transition applies until this tab closes.') }
-    replan()
+    if (validKey(key)) policies.set(key, normalize(policy))
+    else if (!key && !scope) temporary = normalize(policy)
+    else throw Error('Reopen the list to apply changes.')
+    persistPolicy()
+    if (scope === key) replan()
   }
-
+  const activePolicy = () => scope ? policies.get(scope) : temporary
+  const overlap = () => {
+    const value = activePolicy()
+    if (!value) return !scope && mode === 'crossfade' ? fade : 0
+    if (value.preset === 'smart') return smartSetting(value.strength, value.maxOverlap)
+    return value.preset === 'off' ? 0 : value.seconds
+  }
+  const useTimed = () => scope || temporary ? !!overlap() || mode === 'gapless' : mode !== 'direct'
+  const scheduledNext = () => useTimed() ? nextChoice() : null
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
-    if (!timed && current() && useTimed() && mode === 'direct') {
+    if (!timed && current() && useTimed()) {
       source(position(), isPlaying(), converting)
     } else timeline?.replan(overlap())
     if (el('content')?.querySelector('.listening')) changed()
@@ -198,24 +212,14 @@ export function createPlayer({
     }
     select.value = mode
     slider.value = fade
-    const strength = el('smart-strength'), cap = el('smart-cap')
-    strength.value = smart.strength
-    cap.value = smart.maxOverlap
     function draw() {
       label.hidden = mode !== 'crossfade'
-      el('smart-settings').hidden = mode !== SMART_TRANSITION
-      el('smart-cap-value').value = cap.value + ' s'
-      cap.setAttribute('aria-valuetext', cap.value + ' seconds')
-      cap.style.setProperty('--progress', ((cap.value - 1) / 9) * 100 + '%')
       const value = slider.value + ' s'
       label.querySelector('output').value = value
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
       slider.style.setProperty('--progress', ((slider.value - 1) / 9) * 100 + '%')
       el('transition-note').textContent =
-        mode === SMART_TRANSITION
-          ? 'Adapt end-of-song fades to your local library’s tempo, rhythm, key and energy. Stable rhythms can align near the join; otherwise Yam uses a conservative fade. No speed changes or cuts. No internet service is needed.' +
-            (!supported ? ' This browser may only support preloading and a direct join.' : '')
-          : !supported && mode !== 'direct'
+        !supported && mode !== 'direct'
             ? 'This browser preloads songs. Precise timing and fades depend on media support.'
             : mode === 'direct'
               ? 'Play each file as a separate stream. Saved for this profile on this device.'
@@ -228,20 +232,18 @@ export function createPlayer({
       const wasDirect = mode === 'direct'
       mode = select.value
       fade = Number(slider.value)
-      const nextSmart = smartSetting(strength.value, Number(cap.value))
-      if (nextSmart.strength !== smart.strength || nextSmart.maxOverlap !== smart.maxOverlap) smart = nextSmart
       draw()
       try {
-        localStorage.setItem(preference, JSON.stringify({ mode, fade, strength: smart.strength, maxOverlap: smart.maxOverlap }))
+        localStorage.setItem(preference, JSON.stringify({ mode, fade }))
       } catch {
         notify('Playback settings apply until this tab closes.')
       }
-      if (current() && (wasDirect !== (mode === 'direct') || timed !== useTimed()))
+      if (!scope && !temporary && current() && (wasDirect !== (mode === 'direct') || timed !== useTimed()))
         source(position(), isPlaying(), converting)
       else replan()
     }
-    select.onchange = slider.onchange = strength.onchange = cap.onchange = update
-    slider.oninput = cap.oninput = draw
+    select.onchange = slider.onchange = update
+    slider.oninput = draw
     draw()
   }
   let playEvent
@@ -276,7 +278,7 @@ export function createPlayer({
         if (version !== saved) {
           const result = await api('me', 'PUT', { playback: { queue: snapshot, ...cursor } })
           revision = result.revision
-          if (revision) saved = version
+          if (revision && version === generation) { saved = version; persistPolicy() }
         } else {
           await api('playback', 'PATCH', { revision, ...cursor })
         }
@@ -362,7 +364,6 @@ export function createPlayer({
       profile,
       next: scheduledNext,
       queueNext: nextChoice,
-      pairOverlap,
       tick,
       fallback,
       started: beginHistory,
@@ -674,6 +675,7 @@ export function createPlayer({
     }
     stopDj()
     pause()
+    setScope(null)
     const { playback } = transfer
     const original = playback.queue
     const target = original[playback.index]
@@ -708,6 +710,7 @@ export function createPlayer({
     queue = queue.filter((id) => tracks.has(id))
     index = Math.min(before, Math.max(0, queue.length - 1))
     if (oldLength !== queue.length) {
+      setScope(null)
       generation++
       if (order) shuffle()
     }
@@ -735,10 +738,8 @@ export function createPlayer({
       return tracks.get(nextChoice()?.id)
     },
     current,
-    pairOverride,
-    savePair,
-    transitionSetting: () => mode === SMART_TRANSITION ? SMART_TRANSITION : overlap(),
-    smartPolicy: () => smart,
+    listPolicy, savePolicy,
+    transitionScope: () => ({ key: scope, version: generation }),
     startDj,
     djStatus() { return dj ? { mood: dj.mood, discovery: dj.discovery, tracks: queue.slice(index), exhausted: dj.exhausted } : null },
     djReason(id = current()?.id) {
@@ -761,7 +762,7 @@ export function createPlayer({
       volume()
       const ids = state.queue || []
       queue = ids.filter((id) => tracks.has(id))
-      if (ids.length !== queue.length) generation++
+      if (ids.length !== queue.length) { generation++; setScope(null) }
       index = ids.slice(0, state.index).filter((id) => tracks.has(id)).length
       if (index >= queue.length) index = 0
       load(false, queue[index] === ids[state.index] ? state.position || 0 : 0)
@@ -772,7 +773,7 @@ export function createPlayer({
       index = at
       load()
     },
-    start(ids, at = 0) {
+    start(ids, at = 0, key = null) {
       if (!ids.length) return
       if (ids.length > 100000) return notify('Choose up to 100,000 songs for the queue')
       if (queue[index] !== ids[at]) skip()
@@ -780,6 +781,7 @@ export function createPlayer({
       index = at
       if (order) shuffle()
       queueChanged()
+      setScope(key)
       load()
     },
     add(id, next = false) {

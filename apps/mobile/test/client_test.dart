@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart' show UriAudioSource;
 import 'package:yam/data/client.dart';
 import 'package:yam/data/device.dart';
 import 'package:yam/data/models.dart';

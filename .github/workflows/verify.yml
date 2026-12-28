@@ -58,7 +58,9 @@ jobs:
           node tests/dj_player.mjs
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
+          node --test tests/smart_transition.test.mjs
           node --test website/demo/demo.test.cjs
+          python -m tests.smart_transition_browser
           python -m tests.dj_browser
           python -m tests.setup_browser
           python -m tests.handoff_browser

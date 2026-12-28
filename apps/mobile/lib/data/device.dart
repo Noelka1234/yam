@@ -133,14 +133,20 @@ class DeviceStore {
 /// A completed, finite converted recording used only by the active player.
 /// No download sidecar is published; disposal removes this private temp file.
 class TemporaryConversion {
-  const TemporaryConversion(this.folder, this.file);
+  TemporaryConversion(this.folder, this.file, this._release);
   final Directory folder;
   final File file;
+  final void Function() _release;
+  bool _disposed = false;
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     try {
       if (await folder.exists()) await folder.delete(recursive: true);
     } on FileSystemException {
       // The next profile cache load reaps interrupted playback conversions.
+    } finally {
+      _release();
     }
   }
 }
@@ -161,6 +167,11 @@ class DeviceFiles {
   final _jobs = <String, Future<File?>>{};
   final _conversionJobs = <MediaCancellation>{};
   Directory get _conversionFolder => Directory('${folder.path}/playback-conversion');
+  // A fresh cache load may follow reconnect or refresh, including via a
+  // second DeviceFiles instance for the same profile. Never reap an active
+  // conversion or its currently decoded finite file in this process.
+  static final _conversionLeases = <String, int>{};
+  static final _conversionReaps = <String, Future<void>>{};
   bool _closed = false;
   static const formats = {'mp3', 'm4a', 'flac', 'ogg', 'opus', 'wav'};
   File _file(String name) => File('${folder.path}/$name');
@@ -170,9 +181,7 @@ class DeviceFiles {
     if (!await folder.exists()) return;
     // A force-killed app may have left an incomplete converted temp file.
     // These are never offline downloads and must not survive a fresh session.
-    try {
-      if (await _conversionFolder.exists()) await _conversionFolder.delete(recursive: true);
-    } on FileSystemException { /* An OS cache eviction may already have removed it. */ }
+    await _reapConversions();
     await for (final entity in folder.list(followLinks: false)) {
       if (entity is! File) continue;
       if (entity.path.endsWith('.part')) {
@@ -193,6 +202,25 @@ class DeviceFiles {
         }
       }
     }
+  }
+
+  Future<void> _reapConversions() async {
+    final root = _conversionFolder, key = _conversionFolder.path;
+    if ((_conversionLeases[key] ?? 0) > 0) return;
+    if (_conversionReaps.containsKey(key)) {
+      await _conversionReaps[key];
+      return;
+    }
+    final work = () async {
+      try {
+        if (await root.exists() && (_conversionLeases[key] ?? 0) == 0) {
+          await root.delete(recursive: true);
+        }
+      } on FileSystemException { /* The OS may already have evicted it. */ }
+    }();
+    _conversionReaps[key] = work;
+    try { await work; }
+    finally { if (_conversionReaps[key] == work) _conversionReaps.remove(key); }
   }
 
   Future<File?> cover(YamClient? api, String? art) {
@@ -255,13 +283,33 @@ class DeviceFiles {
     Duration timeout = const Duration(seconds: 120),
   }) async {
     if (_closed) throw const Failure('Signed out.');
+    // Existing server conversion is 192 kbps. Avoid waiting for a clearly
+    // oversize song; retain a minute of tolerance for imprecise tags and
+    // enforce the actual transferred byte limit independently below.
+    if (song.duration.inSeconds > maxBytes ~/ 24000 + 60) {
+      throw const Failure('This track is too long for temporary converted playback.');
+    }
     _conversionJobs.add(cancellation);
+    final leaseKey = _conversionFolder.path;
+    _conversionLeases.update(leaseKey, (count) => count + 1, ifAbsent: () => 1);
+    void release() {
+      final count = _conversionLeases[leaseKey] ?? 0;
+      if (count <= 1) {
+        _conversionLeases.remove(leaseKey);
+      } else {
+        _conversionLeases[leaseKey] = count - 1;
+      }
+    }
     final deadline = Timer(timeout, () => cancellation.cancel('Audio conversion timed out.'));
     Directory? staging;
     RandomAccessFile? sink;
     StreamIterator<List<int>>? iterator;
     bool complete = false;
     try {
+      cancellation.check();
+      // A stale-cache reap already in progress must finish before this job
+      // creates a new file under the same root.
+      await _conversionReaps[leaseKey];
       cancellation.check();
       await _conversionFolder.create(recursive: true);
       cancellation.check();
@@ -312,7 +360,7 @@ class DeviceFiles {
       await part.rename(ready.path);
       cancellation.check();
       complete = true;
-      return TemporaryConversion(staging, ready);
+      return TemporaryConversion(staging, ready, release);
     } catch (error) {
       cancellation.check();
       rethrow;
@@ -322,8 +370,11 @@ class DeviceFiles {
       _conversionJobs.remove(cancellation);
       try { await iterator?.cancel(); } catch (_) {}
       try { await sink?.close(); } catch (_) {}
-      if (!complete && staging != null) {
-        try { await staging.delete(recursive: true); } on FileSystemException { /* Reaped at next profile load. */ }
+      if (!complete) {
+        if (staging != null) {
+          try { await staging.delete(recursive: true); } on FileSystemException { /* Reaped at next profile load. */ }
+        }
+        release();
       }
     }
   }

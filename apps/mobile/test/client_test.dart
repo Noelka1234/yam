@@ -287,6 +287,39 @@ void main() {
       expect(player.order.songs.map((t) => t.id), plan.songs.map((t) => t.id));
       expect(player.djReason(plan.songs.first.id), plan.reasons(plan.songs.first.id));
       await player.detach();
+      // The exact existing server emits unknown-length chunked MP3 with EQ.
+      // Android now opens a fully materialized, seekable private temp file
+      // rather than passing this pipe to the native StreamAudioSource proxy.
+      final finiteOut = TestOutput();
+      final finitePlayer = YamPlayer(finiteOut, finiteConvertedPlayback: true);
+      addTearDown(() { finitePlayer.dispose(); finiteOut.dispose(); });
+      final listener = await api.profile();
+      expect(listener.eq.enabled, isTrue);
+      finitePlayer.attach(api, restored, listener, songs);
+      await finitePlayer.start([first, picks[1]]);
+      expect(finitePlayer.converted, isTrue);
+      expect(finiteOut.source, isA<UriAudioSource>());
+      final temporaryMp3 = File.fromUri((finiteOut.source as UriAudioSource).uri);
+      expect(temporaryMp3.path, isNot(songFile.path));
+      final probe = await Process.run('ffprobe', [
+        '-v', 'error', '-show_entries', 'format=duration',
+        '-of', 'default=noprint_wrappers=1:nokey=1', temporaryMp3.path,
+      ]);
+      expect(probe.exitCode, 0);
+      expect(double.parse((probe.stdout as String).trim()),
+        closeTo(first.duration.inMilliseconds / 1000, .3));
+      await finitePlayer.seek(first.duration - const Duration(seconds: 1));
+      expect((finiteOut.source as UriAudioSource).uri, temporaryMp3.uri);
+      expect(finitePlayer.position, first.duration - const Duration(seconds: 1));
+      finiteOut.complete();
+      for (int i = 0; i < 500 && (finitePlayer.busy || finitePlayer.current?.id == first.id); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(finitePlayer.current?.id, picks[1].id);
+      expect(finitePlayer.playing, isTrue);
+      expect(await temporaryMp3.exists(), isFalse);
+      expect((await api.profile()).eq.enabled, isTrue);
+      await finitePlayer.detach();
       await restored.clear();
       expect(await songFile.exists(), isFalse);
       await api.send('logout');

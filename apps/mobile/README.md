@@ -51,3 +51,18 @@ This native editor does not yet independently audition the join: apply
 the setting and allow the current track to finish naturally to hear the
 transition. No song is retimed, truncated, uploaded or modified. Bars are
 tempo-based estimates, not measured meter or synchronized beat grids.
+
+
+### Android converted audio and EQ
+
+Original tracks continue to stream normally; downloaded originals still play
+offline. When Android needs server-side EQ or an MP3 conversion, Yam prepares
+one finite 192 kbps MP3 in the private profile cache before starting playback.
+This avoids unknown-duration live MP3 decoder loops on some devices. Seeking
+uses the same finite file, and no offline download or original file is
+created or changed. Skip, stop, logout and the next track release temporary
+audio; abandoned files are removed at the next cache load.
+
+A converted transfer is capped at 64 MiB and two minutes; unusually long
+tracks or interrupted conversion show a clear error without silently disabling
+EQ or skipping the song. The existing Yam server MP3 endpoint is sufficient.

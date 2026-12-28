@@ -271,6 +271,21 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(out.source, isNot(isA<YamSource>()));
       expect(player.playing, isTrue);
+      // Preview with the real local API without touching playback or history.
+      await player.save();
+      final beforeDj = await api.profile();
+      final beforeQueue = player.order.songs.map((t) => t.id).toList();
+      final plan = await player.previewDj('focus', songs, discovery: 'discover');
+      expect(plan.songs, hasLength(6));
+      expect(plan.reasons(plan.songs.first.id), isNotEmpty);
+      expect(player.order.songs.map((t) => t.id), beforeQueue);
+      expect(player.playing, isTrue);
+      final afterPreview = await api.profile();
+      expect(afterPreview.history, beforeDj.history);
+      expect(afterPreview.resume, beforeDj.resume);
+      await player.startDj('focus', songs, discovery: 'discover', preview: plan);
+      expect(player.order.songs.map((t) => t.id), plan.songs.map((t) => t.id));
+      expect(player.djReason(plan.songs.first.id), plan.reasons(plan.songs.first.id));
       await player.detach();
       await restored.clear();
       expect(await songFile.exists(), isFalse);

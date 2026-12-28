@@ -244,61 +244,203 @@ Widget _offline(BuildContext context) => Notice(
   ),
 );
 
-Widget _djControls(BuildContext context) {
-  final library = context.library;
-  return ListenableBuilder(
-    listenable: library.player,
-    builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Heading('Yam DJ'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: gutter),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('A session that learns as you listen. Choose a mood or let Yam decide.',
-                  style: context.note),
-              const SizedBox(height: 12),
-              Text('Listening style for the next session', style: context.note),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final (style, title) in const [
-                    ('familiar', 'More familiar'), ('balanced', 'Balanced'),
-                    ('discover', 'Discover more'),
-                  ])
-                    ChoiceChip(
-                      label: Text(title),
-                      selected: library.player.djDiscovery == style,
-                      onSelected: (_) => library.player.selectDjDiscovery(style),
+Widget _djControls(BuildContext context) => const _DjCard();
+
+class _DjCard extends StatefulWidget {
+  const _DjCard();
+  @override
+  State<_DjCard> createState() => _DjCardState();
+}
+
+class _DjCardState extends State<_DjCard> {
+  String mood = 'auto', style = 'balanced';
+  DjPlan? plan;
+  String? error;
+  bool loading = false, live = false, all = false, started = false, playing = false;
+  Library? _library;
+  Object? _identity;
+  int _request = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final library = context.library;
+    final identity = (library.api, library.profile?.key, library.offline);
+    if (_identity == identity) return;
+    _identity = identity;
+    _library = library;
+    _request++;
+    final player = library.player;
+    mood = player.djMood ?? 'auto';
+    style = player.djStyle ?? player.djDiscovery;
+    live = player.djMood != null;
+    plan = null; error = null; loading = false; started = false; all = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !live && !started) unawaited(_preview());
+    });
+  }
+
+  Future<void> _preview() async {
+    final library = _library!;
+    final request = ++_request;
+    setState(() {
+      loading = true; live = false; plan = null; error = null; all = false; started = true;
+    });
+    try {
+      final result = await library.player.previewDj(mood, library.catalogue, discovery: style);
+      if (mounted && request == _request) setState(() => plan = result);
+    } catch (e) {
+      if (mounted && request == _request) setState(() => error = describeFailure(e));
+    } finally {
+      if (mounted && request == _request) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _play() async {
+    final library = _library!;
+    final current = plan;
+    if (current == null || current.songs.isEmpty || playing) return;
+    setState(() => playing = true);
+    try {
+      await library.player.startDj(mood, library.catalogue, discovery: style, preview: current);
+      if (mounted && library.player.djMood != null) {
+        setState(() { plan = null; live = true; all = false; });
+      }
+    } catch (e) {
+      if (mounted) setState(() { error = describeFailure(e); plan = null; });
+    } finally {
+      if (mounted) setState(() => playing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library, player = library.player;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final active = live && player.djMood != null;
+        if (live && !active && !loading) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && live && player.djMood == null) unawaited(_preview());
+          });
+        }
+        final songs = active ? player.djUpcoming : plan?.songs ?? const <Song>[];
+        final visible = all ? songs : songs.take(3);
+        final control = Theme.of(context).colorScheme;
+        final mark = context.glassEnabled ? context.glassControlFill : control.primary;
+        final markText = context.glassEnabled ? context.glassControlForeground : control.onPrimary;
+        final ready = !loading && !playing && plan != null && songs.isNotEmpty;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(gutter, 20, gutter, 12),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: control.surface.withValues(alpha: .76),
+              border: Border.all(color: control.outlineVariant),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 52, height: 52,
+                    decoration: BoxDecoration(color: mark, borderRadius: BorderRadius.circular(14)),
+                    child: Icon(Icons.sensors, size: 28, color: markText),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('YOUR LIBRARY, IN THE MIX', style: context.label),
+                    Text('Yam DJ', style: context.display(29)),
+                  ])),
+                ]),
+                const SizedBox(height: 12),
+                Text('Made for the moment. A personal session that adapts as you listen.', style: context.note),
+                const SizedBox(height: 14),
+                _choice('Mood', mood, const [
+                  ('auto', 'For me'), ('chill', 'Chill'), ('focus', 'Focus'), ('workout', 'Workout'),
+                ], (v) { mood = v; unawaited(_preview()); }),
+                const SizedBox(height: 10),
+                _choice('Listening style', style, const [
+                  ('familiar', 'More familiar'), ('balanced', 'Balanced'), ('discover', 'Discover more'),
+                ], (v) {
+                  style = v;
+                  player.selectDjDiscovery(v);
+                  unawaited(_preview());
+                }),
+                const SizedBox(height: 12),
+                if (active) ...[
+                  Text(player.playing ? 'DJ session playing' : 'DJ session paused',
+                      style: context.label),
+                  TextButton(onPressed: playing ? null : () => unawaited(_preview()),
+                      child: const Text('Preview a new session')),
+                ] else
+                  SizedBox(width: double.infinity, child: GlassAction.icon(
+                    onPressed: ready ? () => unawaited(_play()) : null,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Play DJ'),
+                  )),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(active ? 'In this session' : 'Your first tracks',
+                      style: Theme.of(context).textTheme.titleMedium)),
+                  if (!active) TextButton(
+                    onPressed: loading || playing ? null : () => unawaited(_preview()),
+                    child: const Text('Refresh picks'),
+                  ),
+                ]),
+                if (loading) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Choosing your tracks…'))
+                else if (error != null && !active) Text(error!, style: context.note)
+                else if (songs.isEmpty) Text('No eligible tracks yet. Scan or add songs, then refresh.', style: context.note)
+                else ...[
+                  for (final (i, song) in visible.indexed)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(children: [
+                        Cover(song, size: 46),
+                        const SizedBox(width: 10),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.note),
+                          Text((active ? player.djReason(song.id) : plan?.reasons(song.id) ?? const <String>[])
+                              .firstOrNull ?? 'Selected for this session',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: context.muted, fontSize: 11)),
+                        ])),
+                        const SizedBox(width: 6),
+                        Text(active && i == 0 ? 'Current' : '${i + (active ? 0 : 1)}', style: context.note),
+                      ]),
                     ),
+                  if (songs.length > 3) TextButton(
+                    onPressed: () => setState(() => all = !all),
+                    child: Text(all ? 'Show less' : 'See all ${songs.length} tracks'),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (mood, title) in const [
-                    ('auto', 'For me'), ('chill', 'Chill'),
-                    ('focus', 'Focus'), ('workout', 'Workout'),
-                  ])
-                    ActionChip(
-                      avatar: const Icon(Icons.play_arrow, size: 18),
-                      label: Text(title),
-                      onPressed: () => library.guard(() =>
-                          library.player.startDj(mood, library.catalogue,
-                              discovery: library.player.djDiscovery)),
-                    ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                Text(active ? 'Yam chooses more tracks as you listen.'
+                    : 'These are your starting tracks. Nothing plays until you press Play DJ.',
+                    style: context.note),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        );
+      },
+    );
+  }
+
+  Widget _choice(String label, String selected, List<(String, String)> options, void Function(String) change) =>
+      DropdownButtonFormField<String>(
+        key: ValueKey('dj-$label-$selected'),
+        initialValue: selected,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+        items: [for (final (value, title) in options) DropdownMenuItem(value: value, child: Text(title))],
+        onChanged: playing ? null : (value) { if (value != null && value != selected) change(value); },
+      );
 }
 
 class _Mixes extends StatelessWidget {

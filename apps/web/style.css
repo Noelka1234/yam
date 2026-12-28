@@ -2144,3 +2144,49 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 /* Read-only playback status from another signed-in device. */
 #remote-presence { margin: 0 0 8px; padding: 8px 14px; font-size: .82rem; opacity: .8; overflow-wrap: anywhere; }
 #remote-presence[hidden] { display: none; }
+/* A calm, artwork-first DJ module, independent from the ordinary mix list. */
+.dj-section {
+  display: grid;
+  grid-template-columns: minmax(230px, .8fr) minmax(0, 1.2fr);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  margin: 28px 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+.dj-hero, .dj-preview { padding: clamp(18px, 3vw, 30px); min-width: 0; }
+.dj-hero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--text) 7%, var(--panel)), var(--panel));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+}
+.dj-head { display:flex; align-items:center; gap:14px; }
+.dj-mark { display: grid; place-items:center; width: 54px; height: 54px; flex:none; border-radius:15px; border: 1px solid var(--line); background: var(--text); color: var(--panel); }
+.dj-kicker { font-size: 10px; font-weight: 750; letter-spacing: .12em; color: var(--dim); }
+.dj-head h2 { margin: 4px 0 0; font-size: 32px; line-height: 1.05; }
+.dj-hero p, .dj-preview p { margin: 0; font-size: 14px; line-height: 1.5; }
+.dj-preferences { width:100%; gap:10px; }
+.dj-select { display:grid; gap:5px; font-size:12px; font-weight:650; color: var(--dim); }
+.dj-preferences select { width:100%; min-height:44px; font-size:14px; }
+.dj-play { width:100%; justify-content:center; min-height:48px; }
+.dj-live { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:650; }
+.dj-live > span { width:8px; height:8px; border-radius:50%; background:currentColor; }
+.dj-preview { border-inline-start:1px solid var(--line); display:flex; flex-direction:column; gap:12px; }
+.dj-preview-head { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.dj-preview-head h3 { margin:0; font-size:17px; }
+.dj-refresh, .dj-more { min-height:40px; font-size:13px; white-space:nowrap; }
+.dj-tracks { list-style:none; padding:0; margin:0; display:grid; gap:0; }
+.dj-track { display:grid; grid-template-columns:48px minmax(0,1fr) auto; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); }
+.dj-track .cover { display:block; width:48px; height:48px; border-radius:6px; flex:none; }
+.dj-track div { min-width:0; display:grid; gap:2px; }
+.dj-track b, .dj-track span, .dj-track small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dj-track span, .dj-track small, .dj-track i { color:var(--dim); font-size:12px; }
+.dj-track small { letter-spacing:normal; font-weight:400; line-height:1.35; }
+.dj-track b { font-size:14px; }
+.dj-track i { font-style:normal; }
+.dj-current b { color: var(--text); }
+.dj-caption { color:var(--dim); font-size:12px!important; }
+.dj-more { align-self:flex-start; }
+@media (max-width: 720px) {
+  .dj-section { grid-template-columns:minmax(0,1fr); margin:22px 0; }
+  .dj-preview { border-inline-start:0; border-top:1px solid var(--line); }
+}

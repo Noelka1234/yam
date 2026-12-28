@@ -98,8 +98,12 @@ Choose **Yam DJ** on Home or Mixes and select **For me**, **Chill**, **Focus**, 
 **Workout**. Before launching a session, select **More familiar** for a stronger
 preference toward songs you already enjoy, **Balanced** for the original
 blend, or **Discover more** to prioritize songs outside your recent rotation.
-Choose a style and start any mood. It changes the ranking for that session's
-future batches without changing ordinary mixes or your saved music library.
+The DJ card shows your initial tracks, with artwork and selection evidence.
+Change the mood or listening style, or select **Refresh picks**, to preview
+a new plan without changing your queue or listening history. **Play DJ** starts
+the exact preview. Once playing, the card updates to show the current and
+upcoming tracks directly; future batches adapt to how you listen.
+These choices do not change ordinary mixes or your saved music library.
 Open Now Playing and select **Why this song?** to see the actual local
 recommendation evidence, such as a saved like, sound similarity, or a match to
 the selected mood. Reasons belong to the DJ session and are not invented by a

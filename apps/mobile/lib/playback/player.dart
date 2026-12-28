@@ -22,6 +22,21 @@ class _DjSession {
   bool pending = false, exhausted = false;
 }
 
+/// A read-only recommendation batch. The current queue changes only if the
+/// listener explicitly starts this exact plan.
+class DjPlan {
+  DjPlan._(this.mood, this.discovery, this._client, this._profile, this.songs, this._result);
+  final String mood, discovery, _profile;
+  final YamClient _client;
+  final List<Song> songs;
+  final Json _result;
+  List<String> reasons(int id) {
+    final values = _result['reasons'];
+    final reasons = values is Map ? values[id.toString()] : null;
+    return reasons is List ? reasons.whereType<String>().toList() : const [];
+  }
+}
+
 class _PreparedTrack {
   const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap);
 
@@ -294,6 +309,21 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     notifyListeners();
   }
 
+  String? get djMood => _dj?.mood;
+  String? get djStyle => _dj?.discovery;
+  List<Song> get djUpcoming => _dj == null
+      ? const [] : List.unmodifiable(order.songs.skip(order.index));
+
+  Future<DjPlan> previewDj(String mood, Catalogue catalogue, {String discovery = 'balanced'}) async {
+    final client = _api;
+    final profile = _profile?.key;
+    if (client == null || profile == null) throw const Failure('Reconnect to your server first.');
+    final result = await client.send('dj', data: {'mood': mood, 'discovery': discovery});
+    if (client != _api || profile != _profile?.key) throw const Failure('Your account changed. Refresh the preview.');
+    return DjPlan._(mood, discovery, client, profile,
+        List.unmodifiable(catalogue.resolve(ids(result['tracks']))), result);
+  }
+
   List<String> djReason(int song) =>
       List.unmodifiable(_dj?.reasons[song] ?? const <String>[]);
 
@@ -315,14 +345,22 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     String mood,
     Catalogue catalogue, {
     String discovery = 'balanced',
+    DjPlan? preview,
   }) async {
     final client = _api;
     if (client == null) throw const Failure('Reconnect to your server first.');
     _cancelAutoplayOnEdit();
     final request = ++_djRequest;
-    final result = await client.send('dj', data: {'mood': mood, 'discovery': discovery});
+    if (preview != null && (preview._client != client || preview._profile != _profile?.key ||
+        preview.mood != mood || preview.discovery != discovery)) {
+      throw const Failure('Your session changed. Refresh the DJ preview.');
+    }
+    final result = preview?._result ?? await client.send('dj', data: {'mood': mood, 'discovery': discovery});
     if (request != _djRequest || _api != client) return;
-    final picks = catalogue.resolve(ids(result['tracks']));
+    final picks = catalogue.resolve(preview?.songs.map((s) => s.id) ?? ids(result['tracks']));
+    if (preview != null && picks.length != preview.songs.length) {
+      throw const Failure('Your library changed. Refresh the DJ preview.');
+    }
     if (picks.isEmpty) throw const Failure('No eligible songs for Yam DJ yet.');
     _stopDj();
     _cancelAutoplay();

@@ -263,6 +263,17 @@ Open your server URL directly in Safari or Chrome. Use **Add to Home Screen** or
 
 For installations and service workers, serve over HTTPS or use localhost. Plain HTTP on a LAN exposes credentials and music in transit. For remote use, terminate TLS in front of the server, forward the original Host and WebSocket upgrade headers, and enable secure cookies. The web app expects the root path. The offline cache only stores UI files. Music requires a connection. Media Session controls and background playback depend on the device and browser.
 
+#### Playback status across devices
+
+On the browser and native app, Yam displays **Playing on another device**,
+**Paused on another device**, or **Buffering on another device** with the track
+and device type when another instance is active on the same server and profile.
+Updates usually arrive within 15 seconds. The server discards stale status after
+45 seconds without a heartbeat, and revoked sessions are excluded. This temporary
+status is kept in server memory, not listening history; it does not start audio
+or take over the queue. Fully offline listening remains local. Use the explicit
+move action below to transfer playback when you choose.
+
 #### Move playback between devices
 
 On the device you are listening on, open **Profiles & settings → Move playback

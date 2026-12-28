@@ -1289,7 +1289,7 @@ async function action(b) {
       notify('Scanning music folders…')
       break
     case 'logout':
-      await presence?.stop()
+      void presence?.stop()
       player.pause()
       await player.save()
       await api('logout', 'POST')

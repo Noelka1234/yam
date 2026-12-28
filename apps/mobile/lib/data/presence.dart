@@ -11,8 +11,13 @@ class PlaybackPresence {
     required this.show,
     required this.label,
     this.interval = const Duration(seconds: 15),
-  }) : device = List.generate(16, (_) => Random.secure().nextInt(256))
-            .map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+  }) : device = _deviceId();
+
+  static String _deviceId() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256))
+        .map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+  }
 
   final Future<Json> Function(Json) send;
   final Json Function() snapshot;

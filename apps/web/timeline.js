@@ -351,6 +351,10 @@ export function createTimeline({
     get running() {
       return !!active && !paused
     },
+    get audible() {
+      return !!active && !paused && active.start != null && active.through != null &&
+        now() >= active.start && now() < active.through && context.state === 'running'
+    },
     pause() {
       if (!active || paused) return
       paused = true

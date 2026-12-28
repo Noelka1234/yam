@@ -31,6 +31,10 @@ HASH_SLOTS = web.AppKey("hash_slots", asyncio.Semaphore)
 ENCODERS = web.AppKey("encoders", asyncio.Semaphore)
 WAVEFORM_SLOT = web.AppKey("waveform_slot", asyncio.Semaphore)
 WAVEFORMS = web.AppKey("waveforms", dict)
+PRESENCE = web.AppKey("playback_presence", dict)
+PRESENCE_TTL = 45
+PRESENCE_PER_PROFILE = 16
+PRESENCE_MAX = 1024
 BODY = web.RequestKey("body", dict)
 USER = web.RequestKey("user", sqlite3.Row)
 UID = web.RequestKey("uid", int)
@@ -437,6 +441,62 @@ async def checkpoint(request):
         )
     require(result.rowcount, "Playback moved to another device", 409)
     return reply({})
+
+
+@routes.put("/api/presence")
+async def playback_presence(request):
+    """Ephemeral, authenticated status only; never alters the resume queue."""
+    uid, body = request[UID], request[BODY]
+    require(request.headers.get("X-Yam-Profile") == request[USER]["profileKey"],
+            "Profile required", 403)
+    device, label, state = (body.get(k) for k in ("device", "label", "state"))
+    require(isinstance(device, str) and re.fullmatch(r"[a-f0-9]{32}", device))
+    require(label in ("Browser", "Android", "iPhone", "Desktop"))
+    require(state in ("idle", "playing", "paused", "buffering"))
+    song = None
+    if state != "idle":
+        track, position = body.get("track"), body.get("position")
+        require(type(track) is int and 0 < track < 2**53)
+        require(type(position) in (float, int) and math.isfinite(position) and 0 <= position < 1e7)
+        song = request.app[DB].execute(
+            "SELECT id,title,artist,duration FROM available_tracks WHERE id=?",
+            (track,),
+        ).fetchone()
+        require(song, "Track unavailable", 404)
+    now = time.monotonic()
+    records = request.app[PRESENCE]
+    for key, value in list(records.items()):
+        if now - value["seen"] >= PRESENCE_TTL:
+            del records[key]
+    # Revoked sessions cannot be observed, even during the heartbeat TTL.
+    active = {r[0] for r in request.app[DB].execute(
+        "SELECT digest FROM sessions WHERE user=? AND expires>unixepoch()", (uid,))}
+    for key in list(records):
+        if key[0] == uid and key[1] not in active:
+            del records[key]
+    own = (uid, session_id(request), device)
+    if state == "idle":
+        records.pop(own, None)
+    else:
+        if own not in records:
+            own_keys = [key for key in records if key[0] == uid]
+            if len(own_keys) >= PRESENCE_PER_PROFILE:
+                records.pop(min(own_keys, key=lambda key: records[key]["seen"]))
+            if len(records) >= PRESENCE_MAX:
+                records.pop(min(records, key=lambda key: records[key]["seen"]))
+        records[own] = {
+            "seen": now, "label": label, "state": state,
+            "track": dict(song), "position": min(position, song["duration"]),
+        }
+    # Exclude this exact instance; several browser tabs may share a cookie.
+    others = sorted(
+        (value for key, value in records.items() if key[0] == uid and key != own),
+        key=lambda value: (value["state"] == "playing", value["seen"]), reverse=True,
+    )
+    return reply({"devices": [
+        {key: value for key, value in record.items() if key != "seen"}
+        for record in others
+    ]})
 
 
 HANDOFF_TTL = 24 * 60 * 60
@@ -1149,6 +1209,7 @@ def create_app():
     app[ENCODERS] = asyncio.Semaphore(3)
     app[WAVEFORM_SLOT] = asyncio.Semaphore(1)
     app[WAVEFORMS] = {}
+    app[PRESENCE] = {}
     app.add_routes(routes)
     app.on_response_prepare.append(headers)
     app.on_shutdown.append(shutdown)

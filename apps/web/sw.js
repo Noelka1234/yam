@@ -12,6 +12,7 @@ const shell = [
   '/timeline.js',
   '/smart-transition.js',
   '/transition-editor.js',
+  '/presence.js',
   '/media-timeline.js',
   '/customize.js',
   '/art.js',

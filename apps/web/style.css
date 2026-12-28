@@ -2141,3 +2141,6 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 #smart-cap { min-width:85px; flex:1; }
 #smart-settings p { grid-column:1 / -1; }
 @media(max-width:520px) { #smart-settings:not([hidden]) { grid-template-columns:1fr; } }
+/* Read-only playback status from another signed-in device. */
+#remote-presence { margin: 0 0 8px; padding: 8px 14px; font-size: .82rem; opacity: .8; overflow-wrap: anywhere; }
+#remote-presence[hidden] { display: none; }

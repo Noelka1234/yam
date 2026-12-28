@@ -334,6 +334,7 @@ export function createPlayer({
   function beginHistory() {
     if (current() && !started) {
       started = true
+      document.dispatchEvent(new Event('yam:player'))
       playEvent = { track: current().id, duration: current().duration, promise: played(current().id) }
       // Later skips may not be marked as early skips; a new play still
       // provides a weak signal and another chance to fill the queue.
@@ -583,8 +584,12 @@ export function createPlayer({
     if (!timed) controls()
   }
   audio.onplaying = () => {
-    if (!timed && !audio.paused) beginHistory()
+    if (!timed && !audio.paused) {
+      beginHistory()
+      document.dispatchEvent(new Event('yam:player'))
+    }
   }
+  audio.onwaiting = () => document.dispatchEvent(new Event('yam:player'))
   audio.onpause = () => {
     if (timed || !audio.paused) return
     if (!audio.ended) requestedPlay = false
@@ -716,6 +721,12 @@ export function createPlayer({
     bindTransitions,
     get playing() {
       return isPlaying()
+    },
+    get presenceState() {
+      if (!current()) return 'idle'
+      if (!isPlaying()) return started ? 'paused' : 'idle'
+      return (timed ? timeline?.audible : audio.readyState >= 3 && !audio.ended)
+        ? 'playing' : 'buffering'
     },
     nextTrack() {
       return tracks.get(nextChoice()?.id)

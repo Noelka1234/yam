@@ -160,6 +160,29 @@ void main() {
     expect(f.player.converted, isTrue);
   });
 
+  test('skip completes without waiting for the following prefetch', () async {
+    final f = _Fixture(long: true);
+    await f.start();
+    addTearDown(f.close);
+    f.blockSecond = true;
+    final second = f.hold = Completer<void>();
+    f.firstChunk = Completer<void>();
+    await f.player.start([...f.songs, f.songs.first]);
+    await f.firstChunk!.future.timeout(const Duration(seconds: 5));
+    final skip = f.player.skipToNext();
+    f.blockFirst = true;
+    f.firstChunk = Completer<void>();
+    f.hold = Completer<void>();
+    second.complete();
+    await f.firstChunk!.future.timeout(const Duration(seconds: 5));
+    await skip.timeout(const Duration(seconds: 2));
+    expect(f.player.current!.id, 2);
+    expect(f.player.playing, isTrue);
+    expect(f.requests, hasLength(3));
+    f.hold!.complete();
+    await settle();
+  });
+
   test('converted local next file arms actual pair Custom mix and retires outgoing only at EOF', () async {
     final f = _Fixture(long: true, smartOutput: true);
     await f.start();

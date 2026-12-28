@@ -1003,6 +1003,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     if (song == null) return;
     _cancelAutoplay();
     final previous = _takeConversion();
+    // Cleanup must wait only for the transfer we claim here. Once open,
+    // _planNext can start another transfer that must never block this skip.
+    final preparation = _preparing;
     final pending = !fallback && !preferFile && _matchesPending(song) ? _pending : null;
     if (pending != null) {
       pending.claimed = true;
@@ -1040,7 +1043,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         await previous?.dispose();
         await staleNext?.dispose();
       }
-      await _preparing;
+      await preparation;
       await _retiringConversion;
       if (id != _serial) return;
       final cached = _files?.audio(song.id);
@@ -1104,7 +1107,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       await _retryOrFail(e is Failure ? e.message : null);
     } finally {
       if (pending != null) {
-        await _preparing;
+        await preparation;
         if (_conversionRequest == pending.cancellation) _conversionRequest = null;
         if (staging != pending.file) await pending.file?.dispose();
       }

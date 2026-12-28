@@ -400,6 +400,8 @@ function playerChanged() {
   queue.innerHTML = icon('queue') + `<sup class="pop">${player.queue.length}</sup>`
   if (['queue', 'now', 'display'].includes(page)) render()
   else all('.row').forEach((row) => row.classList.toggle('current', +row.dataset.id === t?.id))
+  if (djLive && !player.djStatus()) { djLive = false; djPlan = null; queueMicrotask(() => requestDjPreview()) }
+  updateDjCard()
   if (trackChanged && !reduced.matches) {
     for (const art of all('#now-info > .cover, .listening-cover > .cover, .tv-art > .cover'))
       art.classList.add('track-incoming-art')
@@ -505,14 +507,68 @@ function analysisText() {
   const retry = failed && me.admin ? ' Scan the library to retry.' : ''
   return `${done - failed} of ${total} songs analyzed.${failed ? ' Failed to analyze ' + failed + '.' + retry : ''}`
 }
-let djDiscovery = 'balanced'
+let djDiscovery = 'balanced', djMood = 'auto', djPlan, djError, djLoading = false, djRequest = 0, djLive = false, djShowAll = false, djPaintKey
+const djMoods = [['auto', 'For me'], ['chill', 'Chill'], ['focus', 'Focus'], ['workout', 'Workout']]
+const djStyles = [['familiar', 'More familiar'], ['balanced', 'Balanced'], ['discover', 'Discover more']]
+const djLiveStatus = () => djLive && player?.djStatus()
 function djControls() {
-  const moods = [['auto', 'For me'], ['chill', 'Chill'], ['focus', 'Focus'], ['workout', 'Workout']]
-  return `<section class="mix-section dj-section"><div><h2>Yam DJ</h2><p>A session that learns as you listen. Choose a mood or let Yam decide.</p></div><div class="dj-preferences"><label for="dj-discovery">Listening style for the next session</label>
-    <select id="dj-discovery">${[['familiar', 'More familiar'], ['balanced', 'Balanced'], ['discover', 'Discover more']].map(([value, title]) => `<option value="${value}" ${djDiscovery === value ? 'selected' : ''}>${title}</option>`).join('')}</select>
-    <div class="actions">${moods.map(([mood, title]) =>
-    `<button class="${mood === 'auto' ? 'primary' : 'secondary'}" data-act="startDj" data-mood="${mood}" aria-label="Play Yam DJ: ${title}">${icon('play', 16)} ${title}</button>`
-  ).join('')}</div></div></section>`
+  const active = djLiveStatus()
+  const picks = fromIds(active?.tracks || djPlan?.tracks || [])
+  const visible = djShowAll ? picks : picks.slice(0, 3)
+  const ready = !!djPlan && !djLoading && picks.length > 0
+  const reason = (song) => active ? player.djReason(song.id)[0] : djPlan?.reasons?.[song.id]?.[0]
+  const select = (id, label, options, chosen) => `<label class="dj-select">${label}<select id="${id}" aria-label="${label}">${options.map(([value, name]) =>
+    `<option value="${value}" ${chosen === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+  return `<section class="dj-section" aria-label="Yam DJ">
+    <div class="dj-hero">
+      <div class="dj-head"><div class="dj-mark">${icon('radio', 29)}</div><div><span class="dj-kicker">YOUR LIBRARY, IN THE MIX</span><h2>Yam DJ</h2></div></div>
+      <p>Made for the moment. A personal session that adapts as you listen.</p>
+      <div class="dj-preferences">${select('dj-mood', 'Mood', djMoods, djMood)}
+      ${select('dj-discovery', 'Listening style for the next session', djStyles, djDiscovery)}</div>
+      ${active
+        ? `<div class="dj-live"><span></span>${player.playing ? 'DJ session playing' : 'DJ session paused'}</div><button class="secondary" data-act="refreshDj">Preview a new session</button>`
+        : `<button class="primary dj-play" data-act="startDj" ${ready ? '' : 'disabled'}>${icon('play', 18)} Play DJ</button>`}
+    </div>
+    <div class="dj-preview"><div class="dj-preview-head"><h3>${active ? 'In this session' : 'Your first tracks'}</h3>
+      ${active ? '' : `<button class="subtle dj-refresh" data-act="refreshDj" ${djLoading ? 'disabled' : ''}>Refresh picks</button>`}</div>
+      ${djLoading && !active ? '<p role="status">Choosing your tracks…</p>' :
+        djError && !active ? `<p role="status">${esc(djError)}</p>` :
+        !picks.length ? '<p role="status">No eligible tracks yet. Scan or add songs to your library, then refresh.</p>' :
+        `<ol class="dj-tracks">${visible.map((song, i) => `<li class="dj-track ${active && i === 0 ? 'dj-current' : ''}">${cover(song)}<div><b>${esc(song.title)}</b><span>${esc(song.artist)}</span><small>${esc(reason(song) || (active && i === 0 ? 'Current song' : 'Selected for this session'))}</small></div><i>${active && i === 0 ? 'Current' : String(i + (active ? 0 : 1)).padStart(2, '0')}</i></li>`).join('')}</ol>
+        ${picks.length > 3 ? `<button class="subtle dj-more" data-act="moreDj" aria-expanded="${djShowAll}">${djShowAll ? 'Show less' : 'See all ' + picks.length + ' tracks'}</button>` : ''}`}
+      <p class="dj-caption">${active ? 'Yam chooses more tracks as you listen.' : 'These are the tracks you’ll start with. Nothing plays until you press Play DJ.'}</p>
+    </div></section>`
+}
+function updateDjCard() {
+  const card = $('.dj-section')
+  if (!card) return
+  const active = djLiveStatus()
+  const key = JSON.stringify([djMood, djDiscovery, djLoading, djError, djShowAll, djPlan?.tracks, djRequest, active, active && player.playing])
+  if (key === djPaintKey) return
+  djPaintKey = key
+  const focus = document.activeElement?.closest('.dj-section') ? document.activeElement : null
+  const selector = focus?.id ? '#' + focus.id : focus?.dataset.act ? '[data-act="' + focus.dataset.act + '"]' : null
+  card.outerHTML = djControls()
+  if (selector) $('.dj-section')?.querySelector(selector)?.focus({ preventScroll: true })
+}
+async function requestDjPreview(force = false) {
+  if (!player || !$('.dj-section')) return
+  if (force) {
+    djLive = false; djPlan = null; djLoading = false; djError = null; djShowAll = false
+  }
+  if (djLiveStatus() || djLoading || djPlan || djError) return
+  const request = ++djRequest
+  djLoading = true
+  updateDjCard()
+  try {
+    const plan = await api('dj', 'POST', { mood: djMood, discovery: djDiscovery })
+    if (request !== djRequest) return
+    djPlan = { ...plan, tracks: plan.tracks.filter(id => tracks.has(id)) }
+  } catch (error) {
+    if (request === djRequest) djError = error.message
+  } finally {
+    if (request === djRequest) { djLoading = false; updateDjCard() }
+  }
 }
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
@@ -909,6 +965,8 @@ function render() {
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
   target.innerHTML = html
+  djPaintKey = null
+  if ($('.dj-section')) queueMicrotask(() => requestDjPreview())
   if (page === 'display') syncLyrics()
   syncAppearance()
   if ($('#pref')) {
@@ -1107,8 +1165,19 @@ async function action(b) {
     case 'openMix':
       go('daily', daily[b.dataset.group][id])
       break
-    case 'startDj':
-      await player.startDj(b.dataset.mood, djDiscovery)
+    case 'startDj': {
+      if (!djPlan || djLoading || !djPlan.tracks.length) break
+      const plan = djPlan
+      await player.startDj(djMood, djDiscovery, plan)
+      if (player.djStatus()) { djLive = true; djPlan = null; djShowAll = false; updateDjCard() }
+      break
+    }
+    case 'refreshDj':
+      await requestDjPreview(true)
+      break
+    case 'moreDj':
+      djShowAll = !djShowAll
+      updateDjCard()
       break
     case 'playStation':
     case 'playMix': {
@@ -1301,8 +1370,10 @@ document.addEventListener('click', (e) => {
   else if (!e.target.closest('.quick')) quick(false)
 })
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'dj-discovery') {
-    djDiscovery = e.target.value
+  if (e.target.id === 'dj-discovery' || e.target.id === 'dj-mood') {
+    if (e.target.id === 'dj-discovery') djDiscovery = e.target.value
+    else djMood = e.target.value
+    requestDjPreview(true)
     return
   }
   if (!sortablePage() || !['library-sort', 'library-genre'].includes(e.target.id)) return

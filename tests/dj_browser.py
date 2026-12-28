@@ -35,18 +35,32 @@ def exercise(url):
             const {analysis} = await response.json();
             return analysis.done === 18 && !analysis.failed
         }""", timeout=60000, polling=500)
-        p.get_by_label("Listening style for the next session").select_option("discover")
+        # Planning is read-only. Changing a selector requests a preview;
+        # Play DJ starts exactly the displayed batch, without another plan.
+        p.get_by_text("Your first tracks", exact=True).wait_for()
+        p.get_by_role("button", name="Play DJ", exact=True).wait_for()
+        original = p.request.get(url + "api/me").json()
         with p.expect_response(lambda r: r.url.endswith("/api/dj") and r.ok) as initial:
-            p.get_by_role("button", name="Play Yam DJ: For me").click()
-        first = initial.value.json()["tracks"]
-        assert initial.value.json()["discovery"] == "discover"
-        assert requests[0]["discovery"] == "discover"
+            p.get_by_label("Listening style for the next session").select_option("discover")
+        plan = initial.value.json()
+        first = plan["tracks"]
+        assert plan["discovery"] == "discover"
+        assert requests[-1]["discovery"] == "discover"
         assert len(first) == 6
+        p.get_by_text("See all 6 tracks", exact=True).click()
+        assert p.locator(".dj-tracks li").count() == 6
+        assert p.request.get(url + "api/me").json()["playback"] == original["playback"]
+        assert p.request.get(url + "api/me").json()["history"] == original["history"]
+        calls = len(requests)
+        p.get_by_role("button", name="Play DJ", exact=True).click()
+        p.get_by_text("In this session", exact=True).wait_for()
+        assert len(requests) == calls
+        assert p.locator(".dj-tracks li").count() >= 3
         p.wait_for_selector("body.playing")
         p.wait_for_function("""async () => (await (await fetch('/api/me')).json()).history.length >= 1""")
         p.locator("#now-info b").click()
         p.get_by_text("Why this song?", exact=True).click()
-        assert p.locator(".dj-reason li").first.inner_text() in initial.value.json()["reasons"][str(first[0])]
+        assert p.locator(".dj-reason li").first.inner_text() in plan["reasons"][str(first[0])]
         for i in range(3):
             with p.expect_response(lambda r: "/api/history/" in r.url and r.request.method == "POST" and r.ok):
                 p.click("#next")
@@ -61,6 +75,10 @@ def exercise(url):
         assert set(requests[-1]["exclude"]) == set(first)
         state = p.request.get(url + "api/me").json()["playback"]
         assert state["queue"][:6] == first
+        p.locator('#nav [data-act="mixes"]').click()
+        p.get_by_text("In this session", exact=True).wait_for()
+        assert p.locator(".dj-tracks li").count() >= 2
+        assert p.locator(".dj-current i").inner_text() == "Current"
         assert len(state["queue"]) == len(set(state["queue"]))
 
         # Leaving DJ for ordinary browsing resets the adaptive session.

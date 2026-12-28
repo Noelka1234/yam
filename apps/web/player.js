@@ -85,12 +85,13 @@ export function createPlayer({
       }
     } finally { session.pending = false }
   }
-  async function startDj(mood, discovery = 'balanced') {
+  async function startDj(mood, discovery = 'balanced', preview = null) {
     cancelAutoplay()
     const request = ++djRequest
-    const result = await api('dj', 'POST', { mood, discovery })
+    const result = preview ?? await api('dj', 'POST', { mood, discovery })
     if (request !== djRequest) return
     const picks = result.tracks.filter((id) => tracks.has(id))
+    if (preview && picks.length !== result.tracks.length) throw Error('Your library changed. Refresh the DJ preview first.')
     if (!picks.length) return notify('No eligible songs for Yam DJ yet.')
     if (current()?.id !== picks[0]) skip()
     order = null
@@ -709,6 +710,7 @@ export function createPlayer({
     savePair,
     transitionSetting: overlap,
     startDj,
+    djStatus() { return dj ? { mood: dj.mood, discovery: dj.discovery, tracks: queue.slice(index), exhausted: dj.exhausted } : null },
     djReason(id = current()?.id) {
       return dj?.reasons?.[id]?.slice() || []
     },

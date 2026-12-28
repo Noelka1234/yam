@@ -263,13 +263,19 @@ void main() {
     out.at(28);
     await settle();
     expect(into.playing, isTrue);
-    player.setPairTransition(1, 2, f.profile.key, null);
+    // Already-started overlap must finish safely even if the user resets
+    // the saved pair while listening. The preference is removed for later.
+    expect(player.setPairTransition(1, 2, f.profile.key, null), isFalse);
     await settle();
-    expect(out.playing, isTrue);
-    expect(into.playing, isFalse);
-    expect(out.level, 1);
+    expect(out.playing && into.playing, isTrue);
     expect(player.pairTransition(1, 2), isNull);
     expect(player.current!.id, 1);
+    into.at(2);
+    out.complete();
+    await settle();
+    expect(player.current!.id, 2);
+    expect(into.playing, isTrue);
+    expect(into.level, 1);
   });
 
   test('A true dual-deck overlap keeps position/history until native outgoing completion', () async {

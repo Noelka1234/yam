@@ -3,7 +3,7 @@
 The Flutter client connects directly to your Yam server. Start with the server address (for example `192.168.0.202:8040` on a trusted LAN) and your own Yam login. Use HTTPS on shared networks. A public address requires HTTPS. On iOS, allow local network access when prompted.
 
 - Browse mixes and Song Radio, search the library and edit playlists. The queue supports shuffle, repeat, reordering and duplicate songs.
-- Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Use the web player for timed gapless and crossfade transitions.
+- Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Android supports optional native gapless and Smart transitions; the visual editor customizes individual song pairs. The web player also offers timed transitions and an independent join preview.
 - Download songs for offline listening. Downloads are private to the profile and live in the app cache, which the OS may reclaim. Logging out removes the downloads. If server EQ fails, a downloaded copy can play without EQ. Offline playback does not sync history.
 - Appearance shares profile preferences with the web player. Transparent uses a blurred local artwork backdrop and translucent native controls, with a solid accessibility fallback. CSS and JavaScript customization stays in the web player.
 
@@ -24,3 +24,30 @@ For the full integration suite, install the server development requirements and 
 Android builds need the Android SDK and Java 17. To install an isolated testing copy alongside the existing app, set `YAM_TEST_INSTALL=1` when building a debug APK; it uses a separate package and storage. Run `flutter build apk --debug` for a test APK. For distribution, set YAM_KEYSTORE to an absolute path outside this repository and supply YAM_STORE_PASSWORD, YAM_KEY_ALIAS and YAM_KEY_PASSWORD privately.
 
 iOS builds require macOS and Xcode. Use `flutter build ios --simulator` for a simulator. For hardware, select your signing team and a unique bundle identifier in `ios/Runner.xcworkspace` before running on the device.
+
+
+### Android visual transition editor
+
+Open Now Playing and tap **Edit transition** (the waveform icon), or open the
+Play Queue and tap **Edit transition**, with two distinct adjacent tracks.
+The editor requests bounded intro/outro peak envelopes from your own Yam
+server only while open. Previously requested envelopes stay in a small
+profile-scoped memory cache; without an available envelope, the editor
+shows an honest offline/unavailable state and the overlap controls still
+work. Update your server if it does not yet support the waveform endpoint.
+
+Choose **Auto** for Yam's local adaptive planner, **Fade** for fixed seconds,
+or **Custom** for seconds, estimated beats or four-beat bars. The slider
+and number field adjust the planned overlap, up to 10 seconds (and at most
+half the shorter track). Auto stays at its conservative six-second maximum.
+The saved preference is local to this profile/device and this ordered song
+pair, with other joins retaining the normal Direct, Gapless or Smart mode.
+Repeat-one cannot overlap a song with itself. Saving an edit after a join
+has already begun affects the next time that pair plays, without cutting
+the current fade. Converted playback, server EQ, unavailable tracks and late
+preloading fall back safely to the established playback behavior.
+
+This native editor does not yet independently audition the join: apply
+the setting and allow the current track to finish naturally to hear the
+transition. No song is retimed, truncated, uploaded or modified. Bars are
+tempo-based estimates, not measured meter or synchronized beat grids.

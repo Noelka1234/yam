@@ -78,6 +78,9 @@ class DeckMixer implements SmartOutput {
   bool get supportsGapless => _active.supportsGapless;
   @override
   bool get supportsSmartTransitions => enableSmart;
+  // Once standby playback is requested the native boundary owns this join.
+  // Editor-only changes must not cut or restart an already committed fade.
+  bool get transitionInProgress => _starting;
   @override
   AudioSource? get activeSource => _active.activeSource;
   @override

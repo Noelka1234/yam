@@ -115,7 +115,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     notifyListeners();
   }
 
-  void setPairTransition(int from, int to, String profileKey, PairTransition? value) {
+  bool setPairTransition(int from, int to, String profileKey, PairTransition? value) {
     if (!isTransitionPair(from, to, profileKey)) {
       throw const Failure('The next song changed. Reopen the editor for the current queue.');
     }
@@ -127,8 +127,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _pairTransitions.remove(key);
     if (value != null) _pairTransitions[key] = value;
     if (_pairTransitions.length > 100) _pairTransitions.remove(_pairTransitions.keys.first);
-    _planNext();
+    final engine = output;
+    final committed = engine is DeckMixer && engine.transitionInProgress;
+    if (!committed) _planNext();
     notifyListeners();
+    return !committed;
   }
 
   // Direct is the default. Do not reload or seek the current track when the

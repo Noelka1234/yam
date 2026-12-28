@@ -44,14 +44,17 @@ class Library extends ChangeNotifier {
   Json? scan;
   Timer? _monitor;
   String? _day;
-  final _waveforms = <String, WaveformEnvelope>{};
+  final _waveforms = <String, (DateTime, WaveformEnvelope)>{};
   final _waveformJobs = <String, Future<WaveformEnvelope?>>{};
   Future<void> _pairWrites = Future.value();
 
   Future<WaveformEnvelope?> waveform(Song song, String edge, String profileKey) async {
     if (profile?.key != profileKey || !const ['intro', 'outro'].contains(edge)) return null;
     final key = '$profileKey:${song.id}:${song.duration.inMilliseconds}:$edge';
-    if (_waveforms.containsKey(key)) return _waveforms[key];
+    final cached = _waveforms[key];
+    if (cached != null && (offline || DateTime.now().difference(cached.$1) < const Duration(minutes: 5))) {
+      return cached.$2;
+    }
     final client = api;
     if (client == null || offline) return null;
     if (_waveformJobs.containsKey(key)) return _waveformJobs[key];
@@ -62,7 +65,7 @@ class Library extends ChangeNotifier {
         final data = WaveformEnvelope.parse(raw, edge);
         if (data == null || epoch != _epoch || profile?.key != profileKey || api != client) return null;
         if (_waveforms.length >= 24) _waveforms.remove(_waveforms.keys.first);
-        _waveforms[key] = data;
+        _waveforms[key] = (DateTime.now(), data);
         return data;
       } catch (_) {
         return null;
@@ -76,9 +79,9 @@ class Library extends ChangeNotifier {
     }
   }
 
-  Future<void> savePairTransition(int from, int to, String key, PairTransition? value) async {
+  Future<bool> savePairTransition(int from, int to, String key, PairTransition? value) async {
     if (profile?.key != key) throw const Failure('Profile changed. Reopen the editor.');
-    player.setPairTransition(from, to, key, value);
+    final ready = player.setPairTransition(from, to, key, value);
     final pairs = player.pairTransitions;
     // Serialize device writes so quick repeated edits cannot overwrite a
     // newer setting with the completion of an older storage operation.
@@ -87,6 +90,7 @@ class Library extends ChangeNotifier {
       catch (_) { show('Transition applies until the app closes.'); }
     });
     await _pairWrites;
+    return ready;
   }
   void Function(String message)? message;
 

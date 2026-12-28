@@ -91,12 +91,14 @@ class _TransitionEditorState extends State<_TransitionEditor> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { saving = true; error = null; });
     try {
-      await widget.library.savePairTransition(
+      final ready = await widget.library.savePairTransition(
         widget.outgoing.id, widget.incoming.id, widget.profileKey,
         reset ? null : PairTransition(preset, seconds(overlap)),
       );
       if (!mounted) return;
-      widget.library.show(reset ? 'Playback default restored.' : 'Transition saved for this song pair.');
+      widget.library.show(!ready
+        ? 'Saved for the next time this pair plays. The current join has already begun.'
+        : reset ? 'Playback default restored.' : 'Transition saved for this song pair.');
       Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() { saving = false; error = describeFailure(e); });
@@ -129,7 +131,8 @@ class _TransitionEditorState extends State<_TransitionEditor> {
       final colors = context.colors;
       return _Screen(
         'Edit transition',
-        ListView(
+        Column(children: [
+          Expanded(child: ListView(
           padding: const EdgeInsets.all(gutter),
           children: [
             _track(context, widget.outgoing, 'OUTGOING · END'),
@@ -159,12 +162,12 @@ class _TransitionEditorState extends State<_TransitionEditor> {
             Text(
               loading ? 'Loading local audio envelopes…'
                 : first != null && second != null ? 'Local peaks · shaded region is the planned overlap'
-                : 'Some waveforms are unavailable. Reconnect for local envelopes; overlap controls still work.',
+                : 'Some waveforms are unavailable. Reconnect or update your Yam server; overlap controls still work.',
               key: const ValueKey('waveform-status'),
               style: context.note,
             ),
             const SizedBox(height: 16),
-            const Heading('Transition'),
+            Text('Transition', style: context.display(19)),
             Wrap(
               spacing: 8, runSpacing: 4,
               children: [
@@ -189,10 +192,10 @@ class _TransitionEditorState extends State<_TransitionEditor> {
                 )),
                 const SizedBox(width: 12),
                 Expanded(child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Unit'),
+                  decoration: const InputDecoration(labelText: 'Unit', isDense: true),
                   child: DropdownButtonHideUnderline(child: DropdownButton<TransitionUnit>(
                     key: const ValueKey('transition-unit'),
-                    value: unit, isExpanded: true,
+                    value: unit, isExpanded: true, isDense: true,
                     onChanged: preset == TransitionPreset.custom && !saving
                         ? (value) { if (value != null) _changeUnit(value); } : null,
                     items: [
@@ -233,21 +236,32 @@ class _TransitionEditorState extends State<_TransitionEditor> {
                   style: context.note),
               ],
             ),
-            if (!activePair)
-              Text('The next song changed. Reopen the editor for the current queue.',
-                style: TextStyle(color: colors.error)),
-            if (error != null) Text(error!, style: TextStyle(color: colors.error)),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: activePair && validLength && !saving ? () => _apply() : null,
-              child: const Text('Apply to next transition'),
-            ),
-            TextButton(
-              onPressed: activePair && !saving ? () => _apply(reset: true) : null,
-              child: const Text('Use playback default'),
-            ),
           ],
-        ),
+        )),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!activePair)
+                  Text('The next song changed. Reopen the editor for the current queue.',
+                    style: TextStyle(color: colors.error)),
+                if (error != null) Text(error!, style: TextStyle(color: colors.error)),
+                Row(children: [
+                  Expanded(flex: 2, child: TextButton(
+                    onPressed: activePair && !saving ? () => _apply(reset: true) : null,
+                    child: const Text('Use playback default', textAlign: TextAlign.center),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 3, child: FilledButton(
+                    onPressed: activePair && validLength && !saving ? () => _apply() : null,
+                    child: const Text('Apply to next transition', textAlign: TextAlign.center),
+                  )),
+                ]),
+              ],
+            ),
+          ),
+        ]),
         player: false,
       );
     },

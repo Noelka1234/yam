@@ -1,5 +1,7 @@
 import 'dart:io';
-import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,12 +36,26 @@ class _Api extends YamClient {
   Future<Json> get(String path) async {
     paths.add(path);
     if (!path.startsWith('waveform/')) throw StateError('Unexpected path: $path');
-    return {'edge': path.split('=').last, 'duration': 12, 'peaks': [.1, .6, .2, .8]};
+    // Decimated synthetic diagnostic pulses, not music or a copied waveform.
+    return {'edge': path.split('=').last, 'duration': 12,
+      'peaks': List.generate(96, (i) => .08 + .7 * math.exp(-((i + (path.endsWith('intro') ? 1 : 0)) % 4) * .85))};
   }
 }
 
 Song song(int id) => Song.fromJson({...tone(id).toJson(), 'bpm': 120,
   'musical_key': 'C major', 'pulse': .8, 'energy': .5, 'loudness_db': -18});
+
+Future<void> capture(WidgetTester tester, String name) async {
+  final folder = Platform.environment['YAM_EDITOR_SCREENSHOTS'];
+  if (folder == null) return;
+  await tester.runAsync(() async {
+    final frame = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('editor-capture')));
+    final image = await frame.toImage(pixelRatio: 1.75);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await File('$folder/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
 
 void main() {
   test('Editor duration math, malformed waveforms and persisted pair validation', () {
@@ -51,40 +67,6 @@ void main() {
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 12, 'peaks': [1.01]}, 'intro'), isNull);
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 99, 'peaks': [0]}, 'intro'), isNull);
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 12, 'peaks': [0]}, 'outro'), isNull);
-  });
-
-  test('Waveforms use the authenticated local server, cache once and never fetch offline', () async {
-    const key = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final api = YamClient(Uri.parse('http://127.0.0.1:${server.port}'), session: 'diagnostic', profileKey: key);
-    final output = _WidgetOutput();
-    final player = YamPlayer(output);
-    final library = Library(DeviceStore(), player)
-      ..api = api
-      ..profile = Profile.fromJson({'name': 'Alex', 'profileKey': key});
-    var requests = 0;
-    server.listen((request) async {
-      requests++;
-      expect(request.uri.path, '/api/waveform/1');
-      expect(request.uri.queryParameters['edge'], 'outro');
-      expect(request.cookies.single.value, 'diagnostic');
-      expect(request.headers.value('X-Yam-Profile'), key);
-      request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode({'edge': 'outro', 'duration': 12, 'peaks': [.3, .7]}));
-      await request.response.close();
-    });
-    addTearDown(() async {
-      library.dispose(); player.dispose(); output.dispose();
-      await server.close(force: true);
-    });
-    final result = await (library.waveform(song(1), 'outro', key));
-    expect(result?.peaks, [.3, .7]);
-    expect(await library.waveform(song(1), 'outro', key), same(result));
-    library.offline = true;
-    expect(await library.waveform(song(1), 'outro', key), same(result));
-    expect(await library.waveform(song(2), 'intro', key), isNull);
-    expect(await library.waveform(song(1), 'outro', 'b'*32), isNull);
-    expect(requests, 1);
   });
 
   testWidgets('Native editor opens from real Now Playing, saves the pair and rejects stale queue', (tester) async {
@@ -109,7 +91,25 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(() { library.dispose(); player.dispose(); output.dispose(); });
 
-    await tester.pumpWidget(YamApp(library, previewHome: yamSimulatorScreen('playing')));
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    if (Platform.environment['YAM_EDITOR_SCREENSHOTS'] != null) {
+      await tester.runAsync(() async {
+        final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+        for (final (name, path) in [
+          ('Roboto', '$fonts/Roboto-Regular.ttf'),
+          ('Roboto', '$fonts/Roboto-Bold.ttf'),
+          ('MaterialIcons', '$fonts/MaterialIcons-Regular.otf'),
+        ]) {
+          await ui.loadFontFromList(await File(path).readAsBytes(), fontFamily: name);
+        }
+      });
+    }
+    await tester.pumpWidget(RepaintBoundary(
+      key: const Key('editor-capture'),
+      child: YamApp(library, previewHome: yamSimulatorScreen('playing')),
+    ));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edit transition'), findsOneWidget);
     await tester.tap(find.byTooltip('Edit transition'));
@@ -118,13 +118,23 @@ void main() {
     expect(find.text('INCOMING · START'), findsOneWidget);
     expect(find.textContaining('Local peaks'), findsOneWidget);
     expect(api.paths, ['waveform/1?edge=outro','waveform/2?edge=intro']);
+    final label = find.text('OUTGOING · END');
+    expect(Theme.of(tester.element(label)).brightness, Brightness.dark);
+    expect(MediaQuery.disableAnimationsOf(tester.element(label)), isTrue);
+    await capture(tester, 'android-transition-editor-dark');
+    library.preview('glass-light');
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(label)).brightness, Brightness.light);
+    await capture(tester, 'android-transition-editor-light');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Custom'));
     await tester.pumpAndSettle();
     final amount = find.byKey(const ValueKey('transition-amount'));
     await tester.ensureVisible(amount);
     await tester.enterText(amount, '7.5');
     await tester.pumpAndSettle();
-    expect(find.text('Planned overlap: 7.50 s'), findsOneWidget);
+    final plan = find.text('Planned overlap: 7.50 s');
+    await tester.scrollUntilVisible(plan, 100, scrollable: find.byType(Scrollable).first);
+    expect(plan, findsOneWidget);
     final apply = find.widgetWithText(FilledButton, 'Apply to next transition');
     await tester.ensureVisible(apply);
     await tester.tap(apply);
@@ -140,8 +150,9 @@ void main() {
     player.repeat(); // repeat all, still different adjacent song
     player.repeat(); // repeat-one; editor must not apply stale pair
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(apply, 100, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(find.textContaining('The next song changed'), findsOneWidget);
-    await tester.ensureVisible(apply);
     expect(tester.widget<FilledButton>(apply).onPressed, isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

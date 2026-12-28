@@ -4,6 +4,7 @@ import { icon } from './icons.js'
 import { sleeve } from './art.js'
 import { clock, createPlayer } from './player.js'
 import { replayReport } from './replay.js'
+import { openTransitionEditor } from './transition-editor.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -616,7 +617,8 @@ function listening() {
     <div class="actions">${likeButton(song.id)}${btn('enqueue', 'queue', 'Add to queue', `data-id="${song.id}"`)}
     <button class="secondary" data-act="radio" data-id="${song.id}">${icon('radio', 16)}Song Radio</button>
     ${btn('more', 'more', 'Song options', `data-id="${song.id}" data-index="${player.index}"`)}
-    ${btn('display', 'expand', 'Full-screen display')}</div></div></section>
+    ${btn('display', 'expand', 'Full-screen display')}
+    ${next && next.id !== song.id ? '<button class="secondary" data-act="transitionEditor">Edit transition</button>' : ''}</div></div></section>
     ${document.body.dataset.glass ? `<div class="glass-next">
       ${next ? cover(next) : ''}
       <div><small>${next ? 'UP NEXT' : 'END OF QUEUE'}</small>
@@ -651,6 +653,7 @@ function drawQueue(center = false) {
     </div>
     <div class="actions"><span>${counted(ids.length,'song')}</span>
       ${ids.length ? '<button data-act="findActive">Playing now</button><button data-act="clearQueue">Clear queue</button>' : ''}
+      ${player.nextTrack() && player.nextTrack().id !== player.current()?.id ? '<button data-act="transitionEditor">Edit transition</button>' : ''}
     </div>`
   drawer.querySelector('.drawer-list').scrollTop = center ? 0 : scroll
   if (focus?.act) {
@@ -1087,6 +1090,9 @@ async function action(b) {
           notify('Other devices signed out', true)
         },
       )
+      break
+    case 'transitionEditor':
+      openTransitionEditor({ dialog, player, profile: me.profileKey, notify })
       break
     case 'eq':
       player.equalizer.open()

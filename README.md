@@ -166,6 +166,32 @@ With Web Audio, Yam schedules both songs on the same clock through the same EQ. 
 
 Yam retries interrupted downloads while buffered audio plays. If you lose the network for longer than the buffer lasts or the browser suspends audio, playback may pause. Without Web Audio, Yam preloads a second media element. Timing then depends on the browser, and crossfade requires volume control on each element.
 
+### Visual transition editor
+
+Open **Now Playing → Edit transition** (also available from the Transparent
+queue drawer) when there are two different consecutive songs. Yam requests
+only small local audio peak envelopes on demand, not full waveforms during
+ordinary playback. Compare the outgoing tail and incoming beginning, with
+cached BPM and key labels. Choose **Auto** for the existing adaptive Smart
+planner, **Fade** for a fixed overlap, or **Custom** for a fixed overlap
+expressed as seconds, estimated beats or four-beat bars. The ten-second
+ceiling and short-song limit keep both recordings intact. The visual
+shading estimates the plan; actual timing can be shortened by buffering,
+browser support and adaptive phase alignment.
+
+Pause playback before opening the editor if you want to audition the
+join. The preview decodes at most three bounded local PCM windows and
+uses its own conservative-volume audio graph; it never replaces the
+queue, records listening history or changes the source files. Auto
+audition uses the estimated overlap before optional phase refinement.
+Closing the editor, changing the controls or resuming normal playback
+stops it. **Apply to next transition** saves the override for that
+adjacent pair and profile in this browser (up to 100 pairs). Other
+pairs retain the normal playback mode; **Use playback default** removes
+the override. Applying in Direct mode may briefly restart timed
+streaming at the current position. This is a browser feature, not yet
+a native mobile editor.
+
 ### Autoplay similar songs
 
 When an album or ordinary playback queue ends naturally, Yam can continue

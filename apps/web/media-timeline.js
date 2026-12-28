@@ -2,7 +2,7 @@ import { plannedOverlap } from './smart-transition.js'
 
 // Best effort for browsers without Web Audio. Only move the queue when
 // the incoming element actually plays. The media clock drives both gains.
-export function createMediaTimeline({ tracks, serverEq, next, advance, ended, started, tick, fallback }) {
+export function createMediaTimeline({ tracks, serverEq, next, queueNext = next, pairOverlap = (_from, _to, setting) => setting, advance, ended, started, tick, fallback }) {
   let active,
     upcoming,
     tail,
@@ -91,7 +91,7 @@ export function createMediaTimeline({ tracks, serverEq, next, advance, ended, st
       if (choice) {
         upcoming = make(choice.id)
         upcoming.index = choice.index
-        upcoming.plannedOverlap = plannedOverlap(fade, tracks.get(active.id), tracks.get(choice.id))
+        upcoming.plannedOverlap = plannedOverlap(pairOverlap(active.id, choice.id, fade), tracks.get(active.id), tracks.get(choice.id))
       }
     }
     if (active.audio.ended && (!upcoming || upcoming.failed)) {
@@ -157,11 +157,17 @@ export function createMediaTimeline({ tracks, serverEq, next, advance, ended, st
     replan(seconds) {
       fade = seconds
       if (upcoming) {
+        const adjacent = queueNext()
+        if (upcoming.requested && !upcoming.audio.paused &&
+            upcoming.audio.currentTime > 0 && adjacent?.id === upcoming.id) {
+          upcoming.index = adjacent.index
+          return // onplaying owns the already audible handoff
+        }
         const choice = next()
         if (choice?.id === upcoming.id && !upcoming.failed) {
           upcoming.index = choice.index
           if (!upcoming.requested)
-            upcoming.plannedOverlap = plannedOverlap(fade, tracks.get(active.id), tracks.get(upcoming.id))
+            upcoming.plannedOverlap = plannedOverlap(pairOverlap(active.id, upcoming.id, fade), tracks.get(active.id), tracks.get(upcoming.id))
         } else {
           release(upcoming)
           upcoming = null

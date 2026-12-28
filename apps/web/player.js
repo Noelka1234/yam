@@ -134,9 +134,46 @@ export function createPlayer({
     /* Start in direct mode if storage is unavailable. */
   }
   const overlap = () => (mode === SMART_TRANSITION ? SMART_TRANSITION : mode === 'crossfade' ? fade : 0)
+  // Device-local profile preference. Pair overrides are independent of
+  // queue ordering and are consulted only when that pair is adjacent.
+  const pairPreference = 'yam.transition-pairs.' + profile
+  const pairs = new Map()
+  try {
+    const savedPairs = JSON.parse(localStorage.getItem(pairPreference))
+    for (const [key, value] of Object.entries(savedPairs || {}).slice(-100)) {
+      if (/^\d+:\d+$/.test(key) && (value === SMART_TRANSITION ||
+          Number.isFinite(value) && value >= 0.25 && value <= 10)) pairs.set(key, value)
+    }
+  } catch {}
+  const pairKey = (from, to) => String(from) + ':' + String(to)
+  const pairOverride = (from, to) => from === to ? undefined : pairs.get(pairKey(from, to))
+  const pairOverlap = (from, to, setting) => pairOverride(from, to) ?? setting
+  const useTimed = () => mode !== 'direct' ||
+    pairOverride(current()?.id, nextChoice()?.id) !== undefined
+  // In Direct mode, an edited pair borrows timed playback only for that
+  // join. Finish the incoming track in the same graph so its audible
+  // overlap is preserved; its next unedited join returns to direct mode.
+  const scheduledNext = () => useTimed() ? nextChoice() : null
+  function savePair(from, to, setting) {
+    if (from !== current()?.id || to !== nextChoice()?.id || from === to)
+      throw Error('The next song changed. Reopen the editor for the current queue.')
+    if (setting !== null && setting !== SMART_TRANSITION &&
+        !(Number.isFinite(setting) && setting >= 0.25 && setting <= 10))
+      throw Error('Choose an overlap between 0.25 and 10 seconds.')
+    const key = pairKey(from, to)
+    pairs.delete(key)
+    if (setting !== null) pairs.set(key, setting)
+    if (pairs.size > 100) pairs.delete(pairs.keys().next().value)
+    try { localStorage.setItem(pairPreference, JSON.stringify(Object.fromEntries(pairs))) }
+    catch { notify('This transition applies until this tab closes.') }
+    replan()
+  }
+
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
-    timeline?.replan(overlap())
+    if (!timed && current() && useTimed() && mode === 'direct') {
+      source(position(), isPlaying(), converting)
+    } else timeline?.replan(overlap())
     if (el('content')?.querySelector('.listening')) changed()
   }
   function bindTransitions() {
@@ -182,7 +219,7 @@ export function createPlayer({
       } catch {
         notify('Playback settings apply until this tab closes.')
       }
-      if (current() && (wasDirect !== (mode === 'direct') || timed !== (mode !== 'direct')))
+      if (current() && (wasDirect !== (mode === 'direct') || timed !== useTimed()))
         source(position(), isPlaying(), converting)
       else replan()
     }
@@ -305,7 +342,9 @@ export function createPlayer({
       serverEq: !graph && eq.enabled,
       ...graph,
       profile,
-      next: nextChoice,
+      next: scheduledNext,
+      queueNext: nextChoice,
+      pairOverlap,
       tick,
       fallback,
       started: beginHistory,
@@ -322,8 +361,9 @@ export function createPlayer({
       },
       ended(failed) {
         report('finish')
-        if (failed) {
-          index = nextChoice().index
+        const choice = nextChoice()
+        if (failed && choice) {
+          index = choice.index
           load(true, 0, true)
           notify('Could not prepare the next track. Using direct streaming.')
         } else step(1, true)
@@ -366,7 +406,7 @@ export function createPlayer({
     cancelAutoplay()
     soughtToEnd = false
     timeline?.stop()
-    timed = mode !== 'direct' && !direct
+    timed = useTimed() && !direct
     requestedPlay = resume
     converting = mp3
     offset = timed || mp3 ? seconds : 0
@@ -665,6 +705,9 @@ export function createPlayer({
       return tracks.get(nextChoice()?.id)
     },
     current,
+    pairOverride,
+    savePair,
+    transitionSetting: overlap,
     startDj,
     djReason(id = current()?.id) {
       return dj?.reasons?.[id]?.slice() || []

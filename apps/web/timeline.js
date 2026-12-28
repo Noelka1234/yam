@@ -12,6 +12,8 @@ export function createTimeline({
   input,
   tracks,
   next,
+  queueNext = next,
+  pairOverlap = (_from, _to, setting) => setting,
   advance,
   ended,
   started,
@@ -183,14 +185,14 @@ export function createTimeline({
     if (deck === upcoming && deck.through === null) {
       // Short recordings cannot have intersecting fade-in and fade-out.
       const limit = Math.max(0, Math.floor(Math.min(
-        bufferOverlap(fade) * rate,
+        bufferOverlap(deck.setting) * rate,
         (active.end - active.start) / 2,
         active.end - (active.soloAt ?? active.start),
         block.last ? length / 2 : Infinity,
         active.end - ready,
       )))
       let overlap = Math.min(limit, Math.floor(deck.plannedOverlap * rate))
-      if (fade === SMART_TRANSITION && deck.plannedOverlap >= 1.5 && active.endingBeat) {
+      if (deck.setting === SMART_TRANSITION && deck.plannedOverlap >= 1.5 && active.endingBeat) {
         const incoming = tracks.get(deck.id)
         const leadLength = Math.min(length, PHASE_WINDOW * rate)
         // The incoming deck always begins at zero. Inspect the decoded buffer
@@ -231,7 +233,9 @@ export function createTimeline({
     node.start(start / rate, (block.offset + skip) / rate, length / rate)
     if (block.last) {
       const song = tracks.get(deck.id)
-      if (fade === SMART_TRANSITION && song?.pulse >= .25 && !song.analysis_failed) {
+      if ((fade === SMART_TRANSITION ||
+          (deck === active && pairOverlap(deck.id, next()?.id, fade) === SMART_TRANSITION)) &&
+          song?.pulse >= .25 && !song.analysis_failed) {
         const count = Math.min(length, PHASE_WINDOW * rate)
         // Relative to the decoded final sample, not the rounded catalogue duration.
         // Schedule the audio first: measuring the ending never delays its start.
@@ -294,7 +298,8 @@ export function createTimeline({
       if (choice) {
         upcoming = make(choice.id)
         upcoming.index = choice.index
-        upcoming.plannedOverlap = plannedOverlap(fade, tracks.get(active.id), tracks.get(choice.id))
+        upcoming.setting = pairOverlap(active.id, choice.id, fade)
+        upcoming.plannedOverlap = plannedOverlap(upcoming.setting, tracks.get(active.id), tracks.get(choice.id))
       }
       if (upcoming) void fill(upcoming)
       if (time >= active.end && (!upcoming || upcoming.failed)) {
@@ -308,12 +313,21 @@ export function createTimeline({
   }
 
   function replan(seconds) {
-    const unchanged = fade === seconds
     fade = seconds
     if (!active) return
+    const adjacent = queueNext()
+    if (upcoming?.start != null && now() >= upcoming.start && adjacent?.id === upcoming.id) {
+      // The join has already begun on the render clock; never retire its
+      // audible deck just because the editor was saved on this pump tick.
+      // An actual queue replacement still cancels the obsolete deck.
+      upcoming.index = adjacent.index
+      if (!paused) pump()
+      return
+    }
     if (upcoming) {
       const choice = next()
-      if (unchanged && choice?.id === upcoming.id && !upcoming.failed) {
+      if (choice?.id === upcoming.id && !upcoming.failed &&
+          upcoming.setting === pairOverlap(active.id, choice.id, fade)) {
         upcoming.index = choice.index
         return
       }

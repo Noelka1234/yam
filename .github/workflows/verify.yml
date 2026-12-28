@@ -62,9 +62,11 @@ jobs:
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
+          node --test tests/transition_editor.test.mjs
           node --test website/demo/demo.test.cjs
           python -m tests.albums_browser
           python -m tests.smart_transition_browser
+          python -m tests.transition_editor_browser
           python -m tests.dj_browser
           python -m tests.autoplay_browser
           python -m tests.setup_browser

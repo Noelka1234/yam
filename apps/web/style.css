@@ -2098,3 +2098,40 @@ kbd { font: inherit; border: 1px solid var(--line); padding: 1px 5px; border-rad
     to { opacity: .34; }
   }
 }
+
+/* The waveform editor belongs to Yam's neutral theme surfaces; no motion
+   or interactive canvas is required to edit it with mouse or keyboard. */
+dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: none; }
+.transition-editor form { width: 100%; }
+.transition-editor form p { margin: 8px 0; }
+.transition-editor form label { margin: 4px 0; }
+.transition-editor .join-tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.transition-editor .join-track { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 12px 0; }
+.transition-editor .join-track small, .join-track span, .join-note, #join-wave-status { color: var(--dim); font-size: 13px; }
+.transition-editor .join-chart { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.join-chart svg { display: block; width: 100%; height: 160px; }
+.join-chart .join-axis { stroke: currentColor; stroke-opacity: .18; }
+.join-chart .join-overlap { fill: currentColor; opacity: .13; }
+.join-chart .join-out { fill: #b97c51; }
+.join-chart .join-in { fill: #658f9b; }
+.join-presets { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 6px 0; }
+.join-presets legend { font-weight: 600; }
+.join-presets label { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); padding: 8px 12px; border-radius: 20px; }
+ .transition-editor .join-presets input { width: auto; min-height: 0; margin: 0; padding: 0; }
+.join-presets label:has(input:checked) { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.join-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.join-controls label { display: grid; gap: 5px; min-width: 0; }
+.join-controls input, .join-controls select { width: 100%; min-width: 0; min-height: 40px; margin: 0; font: inherit; }
+.join-range { display: grid; gap: 4px; margin-top: 12px; }
+.join-range input { width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; margin: 0; }
+.transition-editor .actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.transition-editor .actions .primary { width: auto; margin: 0; padding-inline: 16px; min-height: 38px; height: auto; }
+@media (max-width: 520px) {
+  dialog.transition-editor { padding: 16px; }
+  .transition-editor .join-tracks { grid-template-columns: 1fr; gap: 0; }
+  .transition-editor .join-track { margin: 5px 0; }
+  .transition-editor .actions .primary { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transition-editor *, .transition-editor *::before, .transition-editor *::after { animation: none !important; transition: none !important; }
+}

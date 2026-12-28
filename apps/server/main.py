@@ -29,6 +29,8 @@ LIB = web.AppKey("library", Library)
 ATTEMPTS = web.AppKey("attempts", dict)
 HASH_SLOTS = web.AppKey("hash_slots", asyncio.Semaphore)
 ENCODERS = web.AppKey("encoders", asyncio.Semaphore)
+WAVEFORM_SLOT = web.AppKey("waveform_slot", asyncio.Semaphore)
+WAVEFORMS = web.AppKey("waveforms", dict)
 BODY = web.RequestKey("body", dict)
 USER = web.RequestKey("user", sqlite3.Row)
 UID = web.RequestKey("uid", int)
@@ -949,6 +951,70 @@ async def audio_window(request, path):
     )
 
 
+# Only a small peak envelope leaves the server. Decode on demand, never
+# during scanning or playback; one low-rate worker cannot exhaust the
+# normal playback encoders. Cache at most 64 tiny envelopes in memory.
+@routes.get("/api/waveform/{id}")
+async def waveform(request):
+    import array
+    import sys
+
+    edge = request.query.get("edge")
+    require(edge in ("intro", "outro"), "Choose intro or outro")
+    row = request.app[DB].execute(
+        "SELECT root,path,duration FROM available_tracks WHERE id=?",
+        (item_id(request),),
+    ).fetchone()
+    require(row, "Track unavailable", 404)
+    root, path = Path(row["root"]), Path(row["path"])
+    require(root in request.app[LIB].roots and path.resolve() == path
+            and path.is_relative_to(root) and path.is_file(), "File unavailable", 404)
+    stat = path.stat()
+    key = (str(path), stat.st_mtime_ns, stat.st_size, edge)
+    cache = request.app[WAVEFORMS]
+    if key in cache:
+        return reply(cache[key], headers={"Cache-Control": "private, no-store"})
+    slot = request.app[WAVEFORM_SLOT]
+    require(not slot.locked(), "Waveform worker busy; try again", 503)
+    async with slot:
+        rate, window = 4000, 12
+        start = max(0, row["duration"] - window) if edge == "outro" else 0
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                "-threads", "1", "-ss", str(start), "-i", str(path),
+                "-t", str(window), "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(rate),
+                "-f", "s16le", "pipe:1", stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            raise Problem("FFmpeg unavailable", 503)
+        try:
+            raw, _ = await asyncio.wait_for(proc.communicate(), timeout=12)
+        except TimeoutError:
+            raise Problem("Waveform conversion timed out", 504)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        require(proc.returncode == 0 and len(raw) >= 2, "Cannot read waveform", 422)
+        samples = array.array("h")
+        samples.frombytes(raw)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        count = min(96, len(samples))
+        peaks = [
+            round(max(abs(value) for value in samples[i*len(samples)//count:
+                  (i+1)*len(samples)//count]) / 32768, 3)
+            for i in range(count)
+        ]
+        data = {"edge": edge, "start": start, "duration": len(samples) / rate, "peaks": peaks}
+        if len(cache) >= 64:
+            del cache[next(iter(cache))]
+        cache[key] = data
+    return reply(data, headers={"Cache-Control": "private, no-store"})
+
+
 @routes.get("/api/lyrics/{id}")
 async def track_lyrics(request):
     row = request.app[DB].execute(
@@ -1081,6 +1147,8 @@ def create_app():
     app[ATTEMPTS] = {}
     app[HASH_SLOTS] = asyncio.Semaphore(2)
     app[ENCODERS] = asyncio.Semaphore(3)
+    app[WAVEFORM_SLOT] = asyncio.Semaphore(1)
+    app[WAVEFORMS] = {}
     app.add_routes(routes)
     app.on_response_prepare.append(headers)
     app.on_shutdown.append(shutdown)

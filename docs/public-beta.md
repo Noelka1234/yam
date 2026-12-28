@@ -1,32 +1,27 @@
-# Yam 0.1.0 Public Beta
+# Yam 0.1.0 Beta 2
 
-Yam is an independent, self-hosted music player for your own music library. This is an early **source-only prerelease** for people who want to try Yam on their own Linux Docker host and help improve it.
+Run a private music server from your own files. This is a **source-only prerelease** for Linux Docker hosts. It includes the server, web player, standalone silent demo and native client source. No prebuilt container, APK or music is distributed.
 
-## Install
+## What changed since beta 1
 
-1. Download the `Source code (tar.gz)` archive from this GitHub release.
-2. On a Linux filesystem, extract it into a stable directory named `yam`. Install Docker Engine and Docker Compose v2 first.
-3. From inside that directory, run `bash yam.sh setup` and choose your existing music directory.
-4. Open the printed local address and use the private setup key in `.env` to create your administrator account.
+- Set Off, Auto, Fade or Custom once for a playlist or mix. Auto adjusts each join. The waveform editor previews one example. Timing still depends on the tracks and the device.
+- Android can prepare the next converted file during playback and use local EQ on compatible devices. Slow conversions can still leave a gap.
+- The scanner now uses FFprobe and FFmpeg for local tags and artwork. Please report missing or incorrect metadata with a description of the tag layout.
+- Fresh setup can detect a busy port before creating a configuration when host Python 3 is available. Run `bash yam.sh status` in a managed installation for the address and first sign-in guidance.
+- Try the [silent demo](https://github.com/Noelka1234/yam/tree/v0.1.0-beta.2/website/demo) or the [disposable test player](https://github.com/Noelka1234/yam/blob/v0.1.0-beta.2/CONTRIBUTING.md) without pointing Yam at personal music.
 
-See the [installation and upgrade guide](https://github.com/Noelka1234/yam/blob/v0.1.0-beta.1/README.md#quick-start). Yam builds locally, so the first build needs internet access to obtain dependencies. No registry login is needed. The music mount is read-only and the library database persists across restarts.
+## First install
 
-## What to try
+1. Download **Source code (tar.gz)** below and extract it to a new directory on a Linux filesystem. Install Docker Engine and Compose with support for startup health checks.
+2. Run `bash yam.sh setup` from that directory and enter the absolute path to your existing music folder. Music is mounted read-only. The first build needs internet to download dependencies.
+3. Open the printed address on the server. Use the private setup key in `.env` to create the administrator. The [install guide](https://github.com/Noelka1234/yam/blob/v0.1.0-beta.2/docs/install.md) covers SSH, LAN access, ports and OpenMediaVault.
 
-- Personalized mixes, Yam DJ styles and explanations, and track discovery from your own library.
-- Replay listening reports, smart album and artist grouping, playlists and search.
-- Web player on desktop and phone, device handoff, equalizer, and optional crossfade.
-- First setup, library scanning, safe upgrades, and preserving settings and playlists.
+## Upgrading from beta 1
 
-## Beta limitations
+Keep the original project name, installation path, private `.env` and data volume. Back up the configuration and library first. Follow the [Git or archive upgrade instructions](https://github.com/Noelka1234/yam/blob/v0.1.0-beta.2/README.md#upgrading-an-existing-installation) for your installation. The managed upgrade builds before stopping the service and checks a private library backup before starting the new code. Never remove the data volume to upgrade.
 
-- This release includes source code, not a prebuilt Docker image or a publicly distributed native APK.
-- iPhone users can access their own Yam server with Safari; native iOS builds and real-device Safari behavior have not been verified for this release.
-- DJ and Replay are still being refined. Recommendations depend on your library and listening history. Replay excludes offline events not recorded by the server.
-- Keep backups and do not expose an unconfigured server to the internet. Use HTTPS for remote access. No public music catalogue is included.
+## Limitations and feedback
 
-## Feedback
+Browser playback and DJ need access to your server, even on an offline LAN. Only the native client can save songs for disconnected listening. Locally cached downloads may be reclaimed by the OS. Physical iOS playback has not been verified for this release.
 
-Please use [GitHub Issues](https://github.com/Noelka1234/yam/issues/new/choose) for bugs and feedback. Include your version, device/browser or Docker host, steps to reproduce, and what you expected versus what happened. Issues are public: do not post passwords, setup keys, private server addresses, music files or unredacted logs.
-
-Thank you for trying Yam!
+[Report a problem](https://github.com/Noelka1234/yam/issues/new/choose) with your version, platform, steps and expected result. Keep real music, private addresses, setup keys and unredacted logs out of public reports.

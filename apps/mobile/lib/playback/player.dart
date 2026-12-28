@@ -238,6 +238,43 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Optional cached edge loader owned by the active Library/profile.
+  Future<WaveformEnvelope?> Function(Song, String, String)? transitionWaveform;
+
+  Future<Duration> _qualityOverlap(Duration base, Song outgoing, Song incoming,
+      TransitionPolicy selected, bool Function() valid) async {
+    final loader = transitionWaveform, key = _profile?.key;
+    if (selected.preset != TransitionPreset.auto || loader == null || key == null ||
+        outgoing.duration - position <
+            Duration(seconds: selected.preferences.maxSeconds + 4)) {
+      return base;
+    }
+    var timedOut = false;
+    try {
+      // Only one server waveform worker is permitted. A bounded optional
+      // refinement must not delay playback; if the next source is prepared
+      // late, use the existing timing. The Library validates profile/epoch.
+      final pair = await (() async {
+        final a = await loader(outgoing, 'outro', key);
+        if (timedOut || !valid() || a?.timing == null) return (a, null);
+        final b = await loader(incoming, 'intro', key);
+        return (a, b);
+      })().timeout(const Duration(milliseconds: 1500), onTimeout: () {
+        timedOut = true;
+        return (null, null);
+      });
+      if (!valid()) return base;
+      final refined = refineSmartOverlap(base, outgoing, incoming,
+          pair.$1?.timing, pair.$2?.timing, selected.preferences);
+      if (refined != base) {
+        _playbackDiagnostic('smart timing baseMs=${base.inMilliseconds} refinedMs=${refined.inMilliseconds}');
+      }
+      return refined;
+    } catch (_) {
+      return base;
+    }
+  }
+
   // This method is deliberately not on the position tick or playback hot
   // path. Only a queue/mode/source change prepares the next original source.
   void _planNext() {
@@ -341,8 +378,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           final prepared = _PreparedTrack(incoming, song, false, useSmart, overlap,
               conversion: conversion);
           _prepared = prepared;
+          final refined = useSmart && outgoing != null
+              ? await _qualityOverlap(overlap, outgoing, song, selected, valid) : overlap;
+          if (!valid()) return;
           final ready = useSmart
-              ? await engine.prepareSmart(source, incoming, overlap)
+              ? await engine.prepareSmart(source, incoming, refined)
               : await engine.prepareNext(source, incoming);
           if (_prepared == prepared && valid()) {
             _preparedReady = ready;
@@ -360,8 +400,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap);
         _prepared = prepared;
         _preparedReady = false;
+        final refined = useSmart && outgoing != null
+            ? await _qualityOverlap(overlap, outgoing, song, selected, valid) : overlap;
+        if (!valid()) return;
         final ready = useSmart
-            ? await engine.prepareSmart(source, incoming, overlap)
+            ? await engine.prepareSmart(source, incoming, refined)
             : await engine.prepareNext(source, incoming);
         if (_prepared == prepared) {
           if (ready) {

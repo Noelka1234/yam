@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../data/client.dart';
 import '../data/models.dart';
+import 'smart_transition.dart' show blendGains;
 
 part 'deck_mixer.dart';
 

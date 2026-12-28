@@ -21,6 +21,7 @@ String describeFailure(Object error) => switch (error) {
 
 class Library extends ChangeNotifier {
   Library(this.device, this.player) {
+    player.transitionWaveform = waveform;
     player.storePolicies = (key, data) {
       _policyWrites = _policyWrites.then((_) async {
         try {
@@ -615,6 +616,7 @@ class Library extends ChangeNotifier {
   @override
   void dispose() {
     player.storePolicies = null;
+    player.transitionWaveform = null;
     _stopPresence();
     _monitor?.cancel();
     api?.close();

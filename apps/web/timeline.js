@@ -2,7 +2,7 @@
 // the UI and retire finished tracks. All scheduling math uses integer frames.
 import {
   isSmartSetting, PHASE_WINDOW, bufferOverlap, plannedOverlap,
-  measureBeatPhase, alignOverlap,
+  measureBeatPhase, alignOverlap, measureQuietEdge, scheduleBlend,
 } from './smart-transition.js'
 
 const secondsPerPart = 16
@@ -192,25 +192,30 @@ export function createTimeline({
         active.end - ready,
       )))
       let overlap = Math.min(limit, Math.floor(deck.plannedOverlap * rate))
-      if (isSmartSetting(deck.setting) && deck.plannedOverlap >= 1.5 && active.endingBeat) {
+      if (isSmartSetting(deck.setting) && deck.plannedOverlap > 0) {
         const incoming = tracks.get(deck.id)
         const leadLength = Math.min(length, PHASE_WINDOW * rate)
-        // The incoming deck always begins at zero. Inspect the decoded buffer
-        // once, before scheduling it, rather than analyze audio in the pump.
-        const firstBeat = measureBeatPhase(block.buffer, block.offset + skip,
-          leadLength, 0, incoming?.bpm)
-        const aligned = alignOverlap(deck.plannedOverlap, limit / rate, active.endingBeat, firstBeat, bufferOverlap(deck.setting))
-        if (aligned != null) overlap = Math.min(limit, Math.floor(aligned * rate))
+        const introQuiet = measureQuietEdge(block.buffer, block.offset + skip, leadLength, 'intro')
+        const quietSum = (active.endingQuiet ?? 0) + introQuiet
+        // A normal inter-beat gap is not a silent outro/intro.
+        const quietFloor = Math.min(limit / rate, quietSum >= 1 ? quietSum + .6 : .6)
+        const target = Math.min(limit / rate, Math.max(deck.plannedOverlap, quietFloor))
+        overlap = Math.min(limit, Math.floor(target * rate))
+        if (deck.plannedOverlap >= 1.5 && active.endingBeat) {
+          // The incoming deck begins at zero. Inspect the decoded first
+          // window once before scheduling, not during the playback pump.
+          const firstBeat = measureBeatPhase(block.buffer, block.offset + skip,
+            leadLength, 0, incoming?.bpm)
+          const aligned = alignOverlap(target, limit / rate, active.endingBeat, firstBeat, bufferOverlap(deck.setting), quietFloor)
+          if (aligned != null) overlap = Math.min(limit, Math.floor(aligned * rate))
+        }
       }
       start = Math.max(ready, active.end - overlap)
       deck.soloAt = active.end
       if (overlap > 0) {
         const out = active.gain.gain,
           into = deck.gain.gain
-        out.setValueAtTime(1, start / rate)
-        out.linearRampToValueAtTime(0, active.end / rate)
-        into.setValueAtTime(0, start / rate)
-        into.linearRampToValueAtTime(1, active.end / rate)
+        scheduleBlend(out, into, start / rate, active.end / rate)
       }
     }
     // A stalled connection may miss the render deadline. Resume from the
@@ -233,14 +238,17 @@ export function createTimeline({
     node.start(start / rate, (block.offset + skip) / rate, length / rate)
     if (block.last) {
       const song = tracks.get(deck.id)
-      if ((isSmartSetting(fade) ||
-          (deck === active && isSmartSetting(pairOverlap(deck.id, next()?.id, fade)))) &&
-          song?.pulse >= .25 && !song.analysis_failed) {
+      if (isSmartSetting(fade) ||
+          (deck === active && isSmartSetting(pairOverlap(deck.id, next()?.id, fade)))) {
         const count = Math.min(length, PHASE_WINDOW * rate)
+        deck.endingQuiet = measureQuietEdge(block.buffer, block.offset + skip + length - count,
+          count, 'outro')
         // Relative to the decoded final sample, not the rounded catalogue duration.
         // Schedule the audio first: measuring the ending never delays its start.
-        deck.endingBeat = measureBeatPhase(block.buffer, block.offset + skip + length - count,
-          count, -count / rate, song.bpm)
+        if (song?.pulse >= .25 && !song.analysis_failed) {
+          deck.endingBeat = measureBeatPhase(block.buffer, block.offset + skip + length - count,
+            count, -count / rate, song.bpm)
+        }
       }
     }
   }

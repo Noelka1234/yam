@@ -355,9 +355,10 @@ class DeckMixer implements SmartOutput {
     if (_gainWrite != null || _spare == null || now - _lastGainMs < 50) return;
     _lastGainMs = now;
     final active = _active, spare = _spare!, generation = _generation;
+    final (outGain, inGain) = blendGains(incoming);
     final work = Future.wait([
-      active.gain(_duck * (1 - incoming)),
-      spare.gain(_duck * incoming),
+      active.gain(_duck * outGain),
+      spare.gain(_duck * inGain),
     ]).then<void>((_) {}, onError: (Object _, StackTrace _) {
       if (_generation == generation) {
         // Do not await cleanup from within the gain future it waits for.

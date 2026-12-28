@@ -1,4 +1,4 @@
-import { plannedOverlap } from './smart-transition.js'
+import { plannedOverlap, blendGains } from './smart-transition.js'
 
 // Best effort for browsers without Web Audio. Only move the queue when
 // the incoming element actually plays. The media clock drives both gains.
@@ -83,8 +83,9 @@ export function createMediaTimeline({ tracks, serverEq, next, queueNext = next, 
     }
     if (tail) {
       const mix = Math.min(1, active.audio.currentTime / active.overlap)
-      level(active, mix)
-      level(tail, 1 - mix)
+      const [out, into] = blendGains(mix)
+      level(active, into)
+      level(tail, out)
     } else level(active, 1)
     if (!tail && !upcoming) {
       const choice = next()

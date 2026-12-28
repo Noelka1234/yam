@@ -33,6 +33,8 @@ async def test_waveform(library_dir, aiohttp_client):
     assert intro["duration"] == outro["duration"] == 12
     assert intro["start"] == 0 and outro["start"] == 3
     assert len(intro["peaks"]) == len(outro["peaks"]) == 96
+    assert intro["timing"]["quiet"] == 0 and outro["timing"]["quiet"] == 0
+    assert intro["timing"]["beat"] is None and outro["timing"]["beat"] is None
     assert max(intro["peaks"][:10]) < .3
     assert min(outro["peaks"]) > .5
     assert len(client.app[WAVEFORMS]) == 2

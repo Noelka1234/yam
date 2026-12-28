@@ -38,6 +38,11 @@ Auto adapts every join to local analysis, with Gentle, Balanced or Strong
 and a 1–10 second ceiling. Fade and Custom use one duration throughout.
 Estimated beats and four-beat bars convert to seconds at the preview tempo.
 Fades shorten to fit the recordings. A fade that already started can finish.
+Auto can use measured quiet lead-in/outro and confident compatible beat phase
+from the updated local server. Bounded preparation and missing/older server
+fallback preserve ordinary playback, including offline files. Both decks use
+a power-shaped, peak-guarded fade. There is no tempo stretching or audio
+analysis on the Android playback thread.
 
 Each profile stores policies locally by playlist ID, named mix slot or radio
 seed. A saved queue restores the policy only for a matching server revision.

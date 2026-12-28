@@ -1018,11 +1018,13 @@ async def audio_window(request, path):
 async def waveform(request):
     import array
     import sys
+    from .transition_timing import edge_timing
 
     edge = request.query.get("edge")
     require(edge in ("intro", "outro"), "Choose intro or outro")
     row = request.app[DB].execute(
-        "SELECT root,path,duration FROM available_tracks WHERE id=?",
+        "SELECT t.root,t.path,t.duration,CASE WHEN f.failed=0 THEN f.bpm END AS bpm "
+        "FROM available_tracks t LEFT JOIN audio_features f ON f.track=t.id WHERE t.id=?",
         (item_id(request),),
     ).fetchone()
     require(row, "Track unavailable", 404)
@@ -1030,7 +1032,7 @@ async def waveform(request):
     require(root in request.app[LIB].roots and path.resolve() == path
             and path.is_relative_to(root) and path.is_file(), "File unavailable", 404)
     stat = path.stat()
-    key = (str(path), stat.st_mtime_ns, stat.st_size, edge)
+    key = (str(path), stat.st_mtime_ns, stat.st_size, edge, row["bpm"])
     cache = request.app[WAVEFORMS]
     if key in cache:
         return reply(cache[key], headers={"Cache-Control": "private, no-store"})
@@ -1068,7 +1070,8 @@ async def waveform(request):
                   (i+1)*len(samples)//count]) / 32768, 3)
             for i in range(count)
         ]
-        data = {"edge": edge, "start": start, "duration": len(samples) / rate, "peaks": peaks}
+        data = {"edge": edge, "start": start, "duration": len(samples) / rate, "peaks": peaks,
+                "timing": edge_timing(samples, rate, edge, row["bpm"])}
         if len(cache) >= 64:
             del cache[next(iter(cache))]
         cache[key] = data

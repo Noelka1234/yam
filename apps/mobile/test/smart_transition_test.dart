@@ -175,6 +175,58 @@ class _Fixture {
 }
 
 void main() {
+  test('Measured beat phase adjusts Auto and quiet edges without changing Custom', () {
+    final a = _song(1), b = _song(2);
+    const settings = SmartPreferences(maxSeconds: 6);
+    final base = smartOverlap(a, b, preferences: settings);
+    const outgoing = EdgeTiming(0, EdgeBeat(.5, .04, .9));
+    const incoming = EdgeTiming(0, EdgeBeat(.5, .25, .94));
+    expect(refineSmartOverlap(base, a, b, outgoing, incoming, settings),
+      const Duration(milliseconds: 4210));
+    // Timing data is optional; a mismatched/invalid grid never masquerades
+    // as synchronized playback.
+    expect(refineSmartOverlap(base, a, b, null, incoming, settings), base);
+    expect(refineSmartOverlap(base, a, b, outgoing,
+      const EdgeTiming(0, EdgeBeat(.6, .25, .9)), settings), base);
+    expect(refineSmartOverlap(const Duration(milliseconds: 650), a, b,
+      const EdgeTiming(1, null), const EdgeTiming(2, null), settings),
+      const Duration(milliseconds: 3600));
+    expect(refineSmartOverlap(base, a, b,
+      const EdgeTiming(4, null), const EdgeTiming(4, null), settings),
+      const Duration(seconds: 6));
+    expect(EdgeTiming.parse({'quiet': 1, 'beat': {'period': .5, 'phase': .2, 'confidence': .2}})?.beat,
+      isNull);
+    expect(blendGains(0).$1, 1);
+    expect(blendGains(.5).$1, closeTo(.625, .00001));
+    expect(blendGains(.5).$2, closeTo(.625, .00001));
+    expect(blendGains(1).$2, 1);
+    for (var i=0; i<=100; i++) {
+      final (x,y) = blendGains(i/100);
+      expect(x+y, lessThanOrEqualTo(1.25000001));
+    }
+  });
+
+  test('Real planner uses a measured Auto edge without affecting list-wide Custom', () async {
+    final f = _Fixture();
+    f.player.transitionWaveform = (song, edge, key) async =>
+        WaveformEnvelope.parse({'edge': edge, 'duration': 12, 'peaks': [.3],
+          'timing': {'quiet': 0, 'beat': {'period': .5,
+            'phase': edge == 'outro' ? .04 : .25, 'confidence': .94}}}, edge);
+    await f.start();
+    addTearDown(f.close);
+    final out = f.decks.first;
+    out.at(19.9);
+    await settle();
+    expect(f.decks, hasLength(2));
+    final into = f.decks.last;
+    out.at(25.7);
+    await settle();
+    expect(into.playing, isFalse);
+    out.at(25.8);
+    await settle();
+    expect(into.playing, isTrue); // 4.21s, not metadata-only 4s
+  });
+
   test('Smart planner preserves cached precision and matches the web fallback rules', () {
     final a = _song(1);
     Song b(Json changes) => _song(2, changes: changes);
@@ -274,8 +326,8 @@ void main() {
     out.at(26.1);
     await Future<void>.delayed(const Duration(milliseconds: 60));
     await settle();
-    expect(out.level, closeTo(.49, .08));
-    expect(into.level, closeTo(.51, .08));
+    expect(out.level, closeTo(.625, .08));
+    expect(into.level, closeTo(.625, .08));
     expect(player.current!.id, 1);
     into.at(8);
     out.complete();
@@ -341,9 +393,9 @@ void main() {
     await f.beginMix();
     final a = f.decks.first, b = f.decks.last;
     expect(a.playing && b.playing, isTrue);
-    expect(a.level, closeTo(.49, .08));
-    expect(b.level, closeTo(.51, .08));
-    expect(a.level + b.level, closeTo(1, .001));
+    expect(a.level, closeTo(.625, .08));
+    expect(b.level, closeTo(.625, .08));
+    expect(a.level + b.level, closeTo(1.25, .001));
     expect(f.player.current!.id, 1);
     expect(f.player.position.inMilliseconds, 28100);
     expect(f.player.mediaItem.value?.id, '1');

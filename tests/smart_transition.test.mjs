@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   SMART_TRANSITION, SMART_MAX_OVERLAP, smartOverlap, smartSetting,
-  plannedOverlap, bufferOverlap, measureBeatPhase, alignOverlap,
+  plannedOverlap, bufferOverlap, measureBeatPhase, alignOverlap, blendGains, measureQuietEdge, scheduleBlend,
 } from '../apps/web/smart-transition.js'
 
 const base = {id: 1, bpm: 120, pulse: .8, energy: .5, loudness_db: -18, musical_key: 'C major'}
@@ -99,4 +99,27 @@ test('Bounded work benchmark on two channels of 48kHz PCM', () => {
   // Scheduler can opt out on overloaded devices; no arbitrary CPU-speed
   // assumption in CI. The input bound and deadline are enforced in the code.
   assert.ok(confident >= 1)
+})
+
+test('Power-shaped gains and quiet edge detection stay bounded', () => {
+  assert.deepEqual(blendGains(0), [1,0])
+  assert.ok(Math.abs(blendGains(.5)[0] - .625) < .000001)
+  assert.ok(Math.abs(blendGains(.5)[1] - .625) < .000001)
+  for(let i=0;i<=100;i++) assert.ok(blendGains(i/100).reduce((a,b)=>a+b) <= 1.25000001)
+  const pcm = new Float32Array(count)
+  pcm.fill(.2, rate*2, rate*5)
+  const fixture = {sampleRate:rate, numberOfChannels:1, getChannelData:()=>pcm}
+  let intro=0, outro=0
+  for(let i=0;i<5;i++){
+    intro ||= measureQuietEdge(fixture,0,count,'intro')
+    outro ||= measureQuietEdge(fixture,0,count,'outro')
+  }
+  assert.ok(intro>1.8 && intro<2.1, String(intro))
+  assert.ok(outro>2.8 && outro<3.1, String(outro))
+  const events = []
+  const param = id => ({setValueAtTime:(v,t)=>events.push([id,v,t]),linearRampToValueAtTime:(v,t)=>events.push([id,v,t])})
+  scheduleBlend(param('out'),param('in'),10,20)
+  assert.ok(events.some(([id,v,t])=>id==='out' && t===15 && Math.abs(v-.625)<.00001))
+  assert.ok(events.some(([id,v,t])=>id==='in' && t===15 && Math.abs(v-.625)<.00001))
+  assert.deepEqual(events.slice(-2),[['out',0,20],['in',1,20]])
 })

@@ -1,4 +1,4 @@
-import { SMART_TRANSITION, smartOverlap, smartSetting } from './smart-transition.js'
+import { SMART_TRANSITION, smartOverlap, smartSetting, scheduleBlend } from './smart-transition.js'
 
 const cache = new Map()
 const clip = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -88,7 +88,7 @@ async function audition(context, outgoing, incoming, overlap, profile, signal) {
   const join = start + outCount/rate - mix
   const endTime = start + outCount/rate
   const master = context.createGain()
-  master.gain.value = .35 // conservative preview gain; equal-gain linear fade
+  master.gain.value = .35 // conservative preview gain
   master.connect(context.destination)
   const out = context.createBufferSource(), into = context.createBufferSource()
   out.buffer = outBuffer
@@ -99,10 +99,11 @@ async function audition(context, outgoing, incoming, overlap, profile, signal) {
   // Tiny fades at the edges of the audition avoid artificial preview clicks.
   outGain.gain.setValueAtTime(0, start)
   outGain.gain.linearRampToValueAtTime(1, Math.min(start+.025, join))
-  outGain.gain.setValueAtTime(1, join)
-  outGain.gain.linearRampToValueAtTime(0, endTime)
-  inGain.gain.setValueAtTime(0, join)
-  inGain.gain.linearRampToValueAtTime(1, endTime)
+  if (endTime > join) scheduleBlend(outGain.gain, inGain.gain, join, endTime)
+  else {
+    outGain.gain.setValueAtTime(0, join)
+    inGain.gain.setValueAtTime(1, join)
+  }
   const final = join + inCount/rate
   inGain.gain.setValueAtTime(1, Math.max(endTime, final-.025))
   inGain.gain.linearRampToValueAtTime(0, final)

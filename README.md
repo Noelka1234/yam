@@ -151,7 +151,7 @@ displayed songs illustrate one join. **Apply to entire mix** or **Apply to
 entire playlist** sets the policy for every consecutive song in that list.
 
 - **Off** keeps songs separate. Gapless playback can still join them without a fade.
-- **Auto** evaluates each new join using cached tempo, pulse, energy, key and loudness. Choose Gentle, Balanced or Strong and a 1–10 second maximum. The default is Balanced with a six-second ceiling. Unknown or poorly matched tracks get a short fade. The browser may refine timing with measured onsets.
+- **Auto** evaluates each new join using cached tempo, pulse, energy, key and loudness. Choose Gentle, Balanced or Strong and a 1–10 second maximum. The default is Balanced with a six-second ceiling. Unknown or poorly matched tracks get a short fade. On compatible tracks, the browser measures onsets from buffered audio; Android may use the server’s small, locally measured edge timing. Quiet intros/outros can extend Auto up to its cap. Weak or incompatible beat grids fall back instead of stretching tempo.
 - **Fade** sets a fixed duration in seconds.
 - **Custom** also accepts beats or four-beat bars. The editor converts those estimates to one duration using the outgoing preview tempo. Short recordings and late preparation can shorten an individual join.
 
@@ -168,7 +168,9 @@ listening. On Android, the Gapless preference joins compatible local files.
 List fades use a second decoder when available. The playing song owns the
 queue until native completion. Android EQ uses a finite local MP3 prepared by
 your server. One successor can prepare during playback. A late or unavailable
-successor can still cause a pause. Neither platform changes playback speed.
+successor can still cause a pause. Both use a power-shaped fade with limited
+joint gain to reduce the midpoint volume dip. Neither platform changes playback
+speed or guarantees beat matching for unrelated tempos.
 
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 
@@ -178,8 +180,9 @@ Yam retries interrupted downloads while buffered audio plays. If you lose the ne
 
 Open **Now Playing → Edit transition** (also available from the Transparent
 queue drawer) when there are two different consecutive songs. Yam requests
-only small local audio peak envelopes on demand, not full waveforms during
-ordinary playback. Compare the outgoing tail and incoming beginning, with
+small local audio peak envelopes and timing summaries, never complete audio
+waveforms. Android Auto can request the same bounded, cached summaries in
+advance. An older or unreachable server uses the ordinary fade. Compare the outgoing tail and incoming beginning, with
 cached BPM and key labels. Choose **Auto** for the existing adaptive Smart
 planner, **Fade** for a fixed overlap, or **Custom** for a fixed overlap
 expressed as seconds, estimated beats or four-beat bars. The ten-second

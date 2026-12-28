@@ -44,7 +44,8 @@ class _TransitionEditorState extends State<_TransitionEditor> {
        widget.scope == player.listKey && player.current == widget.outgoing && player.nextTrack == widget.incoming);
   bool get preview => widget.outgoing.id != widget.incoming.id && limit >= .25;
   double? get requested => preset == TransitionPreset.auto
-      ? smartOverlap(widget.outgoing, widget.incoming, preferences: preferences).inMilliseconds / 1000
+      ? refineSmartOverlap(smartOverlap(widget.outgoing, widget.incoming, preferences: preferences),
+          widget.outgoing, widget.incoming, first?.timing, second?.timing, preferences).inMilliseconds / 1000
       : transitionSeconds(double.tryParse(input.text) ?? double.nan, unit, bpm);
   bool get validLength => preset == TransitionPreset.off || preset == TransitionPreset.auto ||
       requested != null && requested! >= .25 && requested! <= 10;
@@ -250,7 +251,7 @@ class _TransitionEditorState extends State<_TransitionEditor> {
               : 'Choose 0.25 to 10 seconds.',
               key: const ValueKey('transition-plan'), style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text('Auto adapts each join. Fade and Custom use one duration throughout. '
+            Text('Auto can refine timing from local beats and quiet edges. Fade and Custom use one duration throughout. '
                 'Short tracks or late preparation can shorten a fade. Beats and four-beat bars use the preview tempo.', style: context.note),
           ],
         )),

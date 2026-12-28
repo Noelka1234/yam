@@ -154,13 +154,13 @@ export function measureBeatPhase(buffer, offset, length, origin, bpm) {
 // The outgoing phase uses a clock relative to the final sample; the incoming
 // phase uses a clock relative to its first sample. Choose a nearby overlap
 // which lets the incoming beat land on the outgoing beat at original speed.
-export function alignOverlap(target, limit, outgoing, incoming, maxOverlap = SMART_MAX_OVERLAP) {
+export function alignOverlap(target, limit, outgoing, incoming, maxOverlap = SMART_MAX_OVERLAP, quietFloor = 0) {
   if (!outgoing || !incoming || target < 1.5 || limit < target - outgoing.period) return null
   const period = outgoing.period
   if (Math.abs(period - incoming.period) / period > .015) return null
   const remainder = ((incoming.phase - outgoing.phase) % period + period) % period
   const max = Math.min(limit, maxOverlap, target + period)
-  const min = Math.max(.75, target - period)
+  const min = Math.max(.75, target - period, quietFloor)
   const nearest = Math.round((target - remainder) / period)
   let chosen = null
   for (const k of [nearest, nearest - 1, nearest + 1]) {
@@ -171,4 +171,59 @@ export function alignOverlap(target, limit, outgoing, incoming, maxOverlap = SMA
     if (chosen == null || Math.abs(target - overlap) < Math.abs(target - chosen)) chosen = overlap
   }
   return chosen
+}
+
+// Same bounded, power-shaped gain as the native two-deck player. A joint
+// peak guard limits extra gain without the pronounced linear midpoint dip.
+export function blendGains(progress) {
+  const phase = Math.max(0, Math.min(1, progress)) * Math.PI / 2
+  const a = Math.cos(phase), b = Math.sin(phase)
+  const scale = Math.min(1, 1.25 / (a + b))
+  return [a * scale, b * scale]
+}
+
+// Short linear segments let replan cancel scheduled fades safely.
+export function scheduleBlend(out, into, start, end) {
+  out.setValueAtTime(1, start)
+  into.setValueAtTime(0, start)
+  for (let i=1; i<=16; i++) {
+    const [a,b] = blendGains(i/16)
+    const time = start + (end-start)*i/16
+    out.linearRampToValueAtTime(i===16 ? 0 : a, time)
+    into.linearRampToValueAtTime(b, time)
+  }
+}
+
+// Detect contiguous quiet edge samples in already-decoded audio only.
+// Inspect up to 8s with a hard budget, and never seek past music.
+export function measureQuietEdge(buffer, offset, length, edge) {
+  if (!buffer.numberOfChannels) return 0
+  const rate = buffer.sampleRate, hop = Math.round(rate/100)
+  const count = Math.min(Math.floor(length/hop), 800)
+  if (count < 10) return 0
+  const source = buffer.getChannelData(0)
+  const other = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null
+  const levels = []
+  const deadline = performance.now() + 4
+  const start = edge === 'outro' ? offset+length-count*hop : offset
+  for (let bin=0; bin<count; bin++) {
+    if ((bin & 31)===0 && performance.now()>deadline) return 0
+    let power = 0, n = 0
+    for (let k=0; k<hop; k+=16) {
+      const l = source[start+bin*hop+k], r = other ? other[start+bin*hop+k] : 0
+      power += l*l+r*r
+      n += other ? 2 : 1
+    }
+    levels.push(Math.sqrt(power/n))
+  }
+  const sorted = [...levels].sort((a,b)=>a-b)
+  const peak = sorted[Math.floor((count-1)*.98)]
+  if (peak < .012) return 0
+  const threshold = Math.min(.012, Math.max(.0018, peak*.045))
+  if (edge === 'outro') levels.reverse()
+  for (let i=0; i<count-4; i++) {
+    if (levels.slice(i,i+5).filter(v=>v>threshold).length>=3)
+      return Math.min(4, Math.max(0, (i-2)*hop/rate))
+  }
+  return 0
 }

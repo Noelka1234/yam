@@ -1,5 +1,28 @@
 part of 'shell.dart';
 
+// Track identity, not play/pause notifications, triggers this subtle fade.
+class _SongSwap extends StatelessWidget {
+  const _SongSwap(this.song, {required this.child, super.key});
+  final Song song;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeIn,
+    transitionBuilder: (child, animation) =>
+        FadeTransition(opacity: animation, child: child),
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.centerLeft,
+      children: [...previous, ?current],
+    ),
+    child: KeyedSubtree(key: ValueKey(song.id), child: child),
+  );
+}
+
 
 // The transport floats above the docked navigation, never inside its panel.
 class _FloatingMiniPlayer extends StatelessWidget {
@@ -58,13 +81,19 @@ class _MiniPlayer extends StatelessWidget {
                 onTap: () => context.open(const _NowPlaying()),
                 contentPadding: const EdgeInsets.only(left: 16, right: 6),
                 visualDensity: VisualDensity.compact,
-                title: Text(
-                  song.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+                title: _SongSwap(
+                  song,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
                 ),
                 subtitle: Text(
@@ -75,7 +104,10 @@ class _MiniPlayer extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: context.note,
                 ),
-                leading: Cover(song, size: 44),
+                leading: SizedBox.square(
+                  dimension: 44,
+                  child: _SongSwap(song, child: Cover(song, size: 44)),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -324,10 +356,10 @@ class _NowPlaying extends StatelessWidget {
                                 ),
                               ),
                             );
-                      final artwork = Cover(
+                      final artwork = _SongSwap(
                         song,
                         key: const ValueKey('now-playing-artwork'),
-                        size: math.max(100, size),
+                        child: Cover(song, size: math.max(100, size)),
                       );
                       final controls = Column(
                         mainAxisSize: MainAxisSize.min,
@@ -336,23 +368,26 @@ class _NowPlaying extends StatelessWidget {
                           Row(
                             children: [
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      song.title,
-                                      style: context.display(28),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      song.artist,
-                                      style: context.note.copyWith(fontSize: 16),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                                child: _SongSwap(
+                                  song,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        song.title,
+                                        style: context.display(28),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        song.artist,
+                                        style: context.note.copyWith(fontSize: 16),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               if (!library.offline)

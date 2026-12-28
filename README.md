@@ -148,6 +148,12 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 - **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
 - **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
 
+On Android, open **Profile → Settings → Playback transitions** to enable
+**Gapless playback** (off by default). The native audio engine prepares only
+the next original track, including downloaded tracks while offline. Converted
+streams or server equalizer playback use the direct path. The current mobile
+engine does not yet overlap audio for crossfade or smart beat matching.
+
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 
 Yam retries interrupted downloads while buffered audio plays. If you lose the network for longer than the buffer lasts or the browser suspends audio, playback may pause. Without Web Audio, Yam preloads a second media element. Timing then depends on the browser, and crossfade requires volume control on each element.

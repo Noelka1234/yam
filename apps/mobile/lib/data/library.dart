@@ -153,6 +153,7 @@ class Library extends ChangeNotifier {
       });
       catalogue = Catalogue(store.saved.values);
       player.attach(null, store, user, catalogue);
+      await _restoreGapless(user.key);
       notifyListeners();
     }
   }
@@ -186,6 +187,7 @@ class Library extends ChangeNotifier {
       if (_epoch == id && !_exiting) unawaited(logout(expired: true));
     };
     player.attach(client, store, listener, catalogue, restore: restore);
+    if (restore) await _restoreGapless(listener.key);
     _monitor?.cancel();
     _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
     notifyListeners();
@@ -287,6 +289,25 @@ class Library extends ChangeNotifier {
     if (_session != null) {
       _session!['theme'] = theme;
       await device.updateTheme(listener.key, theme);
+    }
+  }
+
+  Future<void> _restoreGapless(String key) async {
+    try {
+      final enabled = await device.gapless(key);
+      if (profile?.key == key) player.setGapless(enabled);
+    } catch (_) {
+      // Unavailable device settings must not prevent login or offline play.
+    }
+  }
+
+  Future<void> setGapless(bool enabled) async {
+    final key = user.key;
+    player.setGapless(enabled);
+    try {
+      await device.setGapless(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
     }
   }
 

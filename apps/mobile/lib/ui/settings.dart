@@ -28,6 +28,24 @@ class _Settings extends StatelessWidget {
             ),
           ),
           const Divider(),
+          if (library.player.supportsGapless) ...[
+            const Heading('Playback transitions'),
+            ListenableBuilder(
+              listenable: library.player,
+              builder: (context, _) => SwitchListTile(
+                title: const Text('Gapless playback'),
+                subtitle: Text(
+                  library.player.gapless
+                      ? 'Preload the next original track. Downloads work offline; converted streams and server EQ use direct playback.'
+                      : 'Direct playback · Load each song when it starts.',
+                ),
+                value: library.player.gapless,
+                onChanged: (enabled) => library.guard(
+                  () => library.setGapless(enabled),
+                ),
+              ),
+            ),
+          ],
           if (!library.offline) ...[
             const Heading('Appearance'),
             Padding(

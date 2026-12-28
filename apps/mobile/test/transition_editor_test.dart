@@ -62,14 +62,14 @@ void main() {
     expect(transitionSeconds(2, TransitionUnit.bars, 120), 4);
     expect(transitionSeconds(5, TransitionUnit.beats, 120), 2.5);
     expect(transitionSeconds(1, TransitionUnit.beats, null), isNull);
-    expect(PairTransition.parse({'preset': 'custom', 'ms': 10001}), isNull);
-    expect(PairTransition.parse({'preset': 'custom', 'ms': 8000})?.overlap.inSeconds, 8);
+    expect(TransitionPolicy.parse({'preset': 'custom', 'ms': 10001}), isNull);
+    expect(TransitionPolicy.parse({'preset': 'custom', 'ms': 8000})?.overlap.inSeconds, 8);
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 12, 'peaks': [1.01]}, 'intro'), isNull);
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 99, 'peaks': [0]}, 'intro'), isNull);
     expect(WaveformEnvelope.parse({'edge': 'intro', 'duration': 12, 'peaks': [0]}, 'outro'), isNull);
   });
 
-  testWidgets('Native editor opens from real Now Playing, saves the pair and rejects stale queue', (tester) async {
+  testWidgets('Native editor opens from real Now Playing, saves the queue and rejects stale queue', (tester) async {
     const key = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     final previous = SharedPreferencesAsyncPlatform.instance;
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({});
@@ -135,14 +135,14 @@ void main() {
     final plan = find.text('Planned overlap: 7.50 s');
     await tester.scrollUntilVisible(plan, 100, scrollable: find.byType(Scrollable).first);
     expect(plan, findsOneWidget);
-    final apply = find.widgetWithText(FilledButton, 'Apply to next transition');
+    final apply = find.widgetWithText(FilledButton, 'Apply to entire queue');
     await tester.ensureVisible(apply);
     await tester.tap(apply);
     await tester.pumpAndSettle();
-    expect(player.pairTransition(1, 2)?.overlap.inMilliseconds, 7500);
-    expect(player.smartTransitions, isFalse);
-    expect((await store.pairTransitions(key))['1:2']?.overlap.inMilliseconds, 7500);
-    expect(await store.pairTransitions('b'*32), isEmpty);
+    expect(player.policy.overlap.inMilliseconds, 7500);
+    expect(player.policy.preset, TransitionPreset.custom);
+    expect(TransitionPolicy.parse((await store.transitions(key))['temporary'])?.overlap.inMilliseconds, 7500);
+    expect(await store.transitions('b'*32), isEmpty);
     await tester.tap(find.byTooltip('Edit transition'));
     await tester.pumpAndSettle();
     expect(api.paths.length, 2);

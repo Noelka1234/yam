@@ -133,6 +133,10 @@ class DeckMixer implements SmartOutput {
     _subscriptions.add(deck.errors.listen((_) {
       if (_closed) return;
       if (deck == _active) {
+        // A trailing completed event from an errored decoder isn't EOF.
+        if (_clockFailed) return;
+        _clockFailed = true;
+        _clockTimer?.cancel();
         unawaited(_cancelPlan());
         _errors.add(null);
       } else if (deck == _spare && _plan != null) {
@@ -414,7 +418,7 @@ class DeckMixer implements SmartOutput {
   }
 
   void _tick() {
-    if (_closed || _plan == null) return;
+    if (_closed || _clockFailed || _plan == null || _seeking) return;
     if (_complete()) return;
     final plan = _plan;
     if (plan == null || !_wanted || !_active.playing) return;
@@ -449,6 +453,8 @@ class DeckMixer implements SmartOutput {
     if (_fadeStart == null) {
       _fadeStart = _active.position;
       _fadeLength = left;
+      debugPrint('YamPlayback overlap requestedMs=${plan.overlap.inMilliseconds} '
+          'remainingMs=${left.inMilliseconds} incomingMs=${spare.position.inMilliseconds}');
     }
     final elapsed = _active.position - _fadeStart!;
     final mix = (elapsed.inMilliseconds / math.max(1, _fadeLength.inMilliseconds)).clamp(0.0, 1.0);

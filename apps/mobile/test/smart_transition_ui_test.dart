@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
@@ -28,15 +29,16 @@ class _WidgetOutput extends TestGaplessOutput implements SmartOutput {
 }
 
 void main() {
-  testWidgets('Android Smart setting is opt-in and persists one exclusive mode per profile', (tester) async {
+  testWidgets('Android settings leave transitions to individual lists and ignore legacy pairs', (tester) async {
     const key = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     final previous = SharedPreferencesAsyncPlatform.instance;
     SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.withData({'yam.gapless.$key': true});
+        InMemorySharedPreferencesAsync.withData({'yam.gapless.$key': true,
+          'yam.transition-pairs.$key': '{"1:2":{"preset":"custom","ms":2500}}'});
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
     final store = DeviceStore();
     expect(await store.gapless(key), isTrue);
-    expect(await store.smartTransitions(key), isFalse);
+    expect(await store.transitions(key), isEmpty);
 
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -54,6 +56,9 @@ void main() {
       player.dispose();
       output.dispose();
     });
+    final files = DeviceFiles(Directory.systemTemp, key);
+    final tracks = Catalogue([tone(1), tone(2)]);
+    player.attach(null, files, library.user, tracks);
     await tester.pumpWidget(YamApp(library));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
@@ -61,49 +66,28 @@ void main() {
     final gapless = find.widgetWithText(SwitchListTile, 'Gapless playback');
     final smart = find.widgetWithText(SwitchListTile, 'Smart transitions');
     expect(gapless, findsOneWidget);
-    expect(smart, findsOneWidget);
+    expect(smart, findsNothing);
     expect(tester.widget<SwitchListTile>(gapless).value, isTrue);
-    expect(tester.widget<SwitchListTile>(smart).value, isFalse);
-    await tester.ensureVisible(smart);
-    await tester.tap(smart);
-    await tester.pumpAndSettle();
-    expect(player.smartTransitions, isTrue);
-    expect(player.gapless, isFalse);
-    expect(tester.widget<SwitchListTile>(smart).value, isTrue);
-    expect(player.smartPreferences.strength, SmartStrength.balanced);
-    expect(player.smartPreferences.maxSeconds, 6);
-    final strong = find.widgetWithText(ChoiceChip, 'Strong');
-    await tester.scrollUntilVisible(strong, 120, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(strong);
-    await tester.tap(strong);
-    await tester.pumpAndSettle();
-    final slider = find.byKey(const ValueKey('smart-max-overlap'));
-    await tester.scrollUntilVisible(slider, 100, scrollable: find.byType(Scrollable).first);
-    final rect = tester.getRect(slider);
-    await tester.tapAt(Offset(rect.left + rect.width * .25, rect.center.dy));
-    await tester.pumpAndSettle();
-    expect(player.smartPreferences.strength, SmartStrength.strong);
-    expect(player.smartPreferences.maxSeconds, lessThan(6));
-    final saved = await DeviceStore().smartPreferences(key);
-    expect(saved.strength, SmartStrength.strong);
-    expect(saved.maxSeconds, player.smartPreferences.maxSeconds);
-    expect((await DeviceStore().smartPreferences('b'*32)).maxSeconds, 6);
-    // The full Settings list is lazy: bringing Smart into view may unmount
-    // Gapless above it. Scroll back before inspecting or tapping that tile.
-    await tester.scrollUntilVisible(gapless, -120, scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(gapless).value, isFalse);
-    final reopened = DeviceStore();
-    expect(await reopened.smartTransitions(key), isTrue);
-    expect(await reopened.gapless(key), isFalse);
-    expect(await reopened.smartTransitions('b' * 32), isFalse);
-    await tester.ensureVisible(gapless);
-    await tester.tap(gapless);
-    await tester.pumpAndSettle();
-    expect(await reopened.gapless(key), isTrue);
-    expect(await reopened.smartTransitions(key), isFalse);
-    expect(player.smartTransitions, isFalse);
-    expect(player.gapless, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await library.saveTransitions(key, 'playlist:7',
+        const TransitionPolicy(TransitionPreset.auto));
+    expect(player.policyFor('playlist:7').enabled, isTrue);
+    expect(player.policyFor('playlist:8').enabled, isFalse);
+    expect(player.policy.enabled, isFalse);
+    final data = await store.transitions(key);
+    expect(await store.transitions('b' * 32), isEmpty);
+    expect(data['lists']['playlist:7']['preset'], 'auto');
+    final restored = Profile.fromJson({'name':'Listener', 'profileKey':key,
+      'playbackRevision':'current', 'playback':{'queue':[1,2], 'index':0}});
+    player.attach(null, files, restored, tracks);
+    player.restorePolicies(key, {...data, 'revision':'old','scope':'playlist:7'});
+    expect(player.policy.enabled, isFalse);
+    player.restorePolicies(key, {...data, 'revision':'current','scope':'playlist:7'});
+    expect(player.policy.preset, TransitionPreset.auto);
+    player.shuffle();
+    player.repeat();
+    expect(player.policy.preset, TransitionPreset.auto);
+    player.add(tone(3));
+    expect(player.policy.enabled, isFalse);
+    expect(player.policyFor('playlist:7').enabled, isTrue);
   });
 }

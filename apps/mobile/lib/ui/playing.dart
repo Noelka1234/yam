@@ -210,7 +210,12 @@ class _Progress extends StatefulWidget {
 
 class _ProgressState extends State<_Progress> {
   double? drag;
-  late final stream = widget.player.positions;
+  // Keep the native render clock at full resolution. Rebuild only the
+  // progress UI at 10 Hz (4 Hz for the two-pixel mini-player line).
+  late final stream = widget.player.positions.distinct((a, b) {
+    final ms = widget.compact ? 250 : 100;
+    return a.inMilliseconds ~/ ms == b.inMilliseconds ~/ ms;
+  });
   @override
   Widget build(BuildContext context) {
     final player = widget.player;

@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'client.dart';
 import 'models.dart';
-import 'transitions.dart';
 
 class DeviceStore {
   final _secure = const FlutterSecureStorage(
@@ -31,45 +30,18 @@ class DeviceStore {
   Future<void> setGapless(String profileKey, bool enabled) =>
       _settings.setString('yam.transitions.$profileKey', enabled ? 'gapless' : 'direct');
 
-  Future<bool> smartTransitions(String profileKey) async =>
-      await _transitionMode(profileKey) == 'smart';
-
-  Future<void> setSmartTransitions(String profileKey, bool enabled) =>
-      _settings.setString('yam.transitions.$profileKey', enabled ? 'smart' : 'direct');
-
-  Future<SmartPreferences> smartPreferences(String profileKey) async {
-    final text = await _settings.getString('yam.smart-preferences.$profileKey');
-    if (text == null) return const SmartPreferences();
-    try { return SmartPreferences.parse(jsonDecode(text)); }
-    catch (_) { return const SmartPreferences(); }
-  }
-
-  Future<void> setSmartPreferences(String profileKey, SmartPreferences value) =>
-      _settings.setString('yam.smart-preferences.$profileKey', jsonEncode(value.toJson()));
-
-  Future<Map<String, PairTransition>> pairTransitions(String profileKey) async {
-    final text = await _settings.getString('yam.transition-pairs.$profileKey');
-    if (text == null) return {};
+  Future<Json> transitions(String key) async {
+    final raw = await _settings.getString('yam.list-policies.$key');
+    if (raw == null) return {};
     try {
-      final values = jsonDecode(text);
-      if (values is! Map) return {};
-      final pairs = <String, PairTransition>{};
-      for (final entry in values.entries.take(100)) {
-        final key = entry.key, value = PairTransition.parse(entry.value);
-        if (key is String && RegExp(r'^\d+:\d+$').hasMatch(key) && value != null) {
-          pairs[key] = value;
-        }
-      }
-      return pairs;
+      return jsonDecode(raw) as Json;
     } catch (_) {
       return {};
     }
   }
 
-  Future<void> setPairTransitions(String profileKey, Map<String, PairTransition> values) =>
-      _settings.setString('yam.transition-pairs.$profileKey', jsonEncode({
-        for (final entry in values.entries.take(100)) entry.key: entry.value.toJson(),
-      }));
+  Future<void> setTransitions(String key, Json data) =>
+      _settings.setString('yam.list-policies.$key', jsonEncode(data));
 
   Future<bool> autoplay(String profileKey) async =>
       await _settings.getBool('yam.autoplay.$profileKey') ?? true;
@@ -165,6 +137,12 @@ class DeviceFiles {
   final saved = <int, Song>{};
   final _audio = <int, File>{};
   final _jobs = <String, Future<File?>>{};
+  // MemoryImage compares byte arrays by identity. Reuse hot encoded covers
+  // so recycled list cells also hit Flutter's bounded decoded image cache.
+  static const _byteBudget = 6 * 1024 * 1024;
+  int _coverSize = 0;
+  final _covers = <String, Uint8List>{};
+  final _reads = <String, Future<Uint8List?>>{};
   final _conversionJobs = <MediaCancellation>{};
   Directory get _conversionFolder => Directory('${folder.path}/playback-conversion');
   // A fresh cache load may follow reconnect or refresh, including via a
@@ -258,13 +236,34 @@ class DeviceFiles {
 
   // Reading through Dart avoids relying on platform file-backed image codecs.
   // The byte cap also applies when loading an existing cached cover.
-  Future<Uint8List?> coverBytes(YamClient? api, String? art) async {
+  Future<Uint8List?> coverBytes(YamClient? api, String? art) {
+    if (_closed || art == null) return Future.value(null);
+    final hit = _covers.remove(art);
+    if (hit != null) {
+      _covers[art] = hit;
+      return Future.value(hit);
+    }
+    return _reads.putIfAbsent(art, () => _readCover(api, art).whenComplete(() {
+      _reads.remove(art);
+    }));
+  }
+
+  Future<Uint8List?> _readCover(YamClient? api, String art) async {
     final file = await cover(api, art);
     if (file == null || _closed) return null;
     try {
       final length = await file.length();
       if (length == 0 || length > 12 * 1024 * 1024) return null;
-      return await file.readAsBytes();
+      final bytes = await file.readAsBytes();
+      if (_closed) return null;
+      if (bytes.length <= _byteBudget) {
+        while (_coverSize + bytes.length > _byteBudget) {
+          _coverSize -= _covers.remove(_covers.keys.first)!.length;
+        }
+        _covers[art] = bytes;
+        _coverSize += bytes.length;
+      }
+      return bytes;
     } catch (_) {
       // A missing or unreadable cache entry is not fatal to the library.
       return null;
@@ -442,6 +441,8 @@ class DeviceFiles {
 
   Future<void> clear() async {
     _closed = true;
+    _covers.clear();
+    _coverSize = 0;
     for (final job in _conversionJobs.toList()) { job.cancel('Signed out.'); }
     await Future.wait(_jobs.values.toList());
     saved.clear();

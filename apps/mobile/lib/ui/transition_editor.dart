@@ -5,17 +5,22 @@ bool _canEditTransition(YamPlayer player) => player.supportsSmartTransitions &&
     player.current!.id != player.nextTrack!.id &&
     transitionLimit(player.current!, player.nextTrack!).inMilliseconds >= 250;
 
-void _openTransitionEditor(BuildContext context) {
+void _openTransitionEditor(BuildContext context, {List<Song>? list, String? scope}) {
   final library = context.library, player = library.player;
-  if (!_canEditTransition(player)) return;
-  context.open(_TransitionEditor(library, player.current!, player.nextTrack!, library.user.key));
+  if (list == null && !_canEditTransition(player) || list != null && list.isEmpty) return;
+  context.open(_TransitionEditor(library, list?.first ?? player.current!,
+      list == null ? player.nextTrack! : list.elementAtOrNull(1) ?? list.first, library.user.key,
+      scope ?? player.listKey, list == null ? player.order.generation : null));
 }
 
 class _TransitionEditor extends StatefulWidget {
-  const _TransitionEditor(this.library, this.outgoing, this.incoming, this.profileKey);
+  const _TransitionEditor(this.library, this.outgoing, this.incoming, this.profileKey, this.scope, this.generation);
   final Library library;
   final Song outgoing, incoming;
   final String profileKey;
+  final String? scope;
+  final int? generation;
+  String get target => scope == null ? 'queue' : scope!.startsWith('mix:') ? 'mix' : 'playlist';
 
   @override
   State<_TransitionEditor> createState() => _TransitionEditorState();
@@ -23,6 +28,7 @@ class _TransitionEditor extends StatefulWidget {
 
 class _TransitionEditorState extends State<_TransitionEditor> {
   late TransitionPreset preset;
+  late SmartPreferences preferences;
   TransitionUnit unit = TransitionUnit.seconds;
   late final TextEditingController input;
   WaveformEnvelope? first, second;
@@ -33,19 +39,26 @@ class _TransitionEditorState extends State<_TransitionEditor> {
   double get limit => transitionLimit(widget.outgoing, widget.incoming).inMilliseconds / 1000;
   double? get bpm => widget.outgoing.tempo;
   bool get knownTempo => bpm != null && bpm!.isFinite && bpm! > 0;
-  bool get activePair => player.isTransitionPair(widget.outgoing.id, widget.incoming.id, widget.profileKey);
+  bool get activePair => widget.library.profile?.key == widget.profileKey &&
+      (widget.generation == null || widget.generation == player.order.generation &&
+       widget.scope == player.listKey && player.current == widget.outgoing && player.nextTrack == widget.incoming);
+  bool get preview => widget.outgoing.id != widget.incoming.id && limit >= .25;
   double? get requested => preset == TransitionPreset.auto
-      ? smartOverlap(widget.outgoing, widget.incoming, preferences: player.smartPreferences).inMilliseconds / 1000
+      ? smartOverlap(widget.outgoing, widget.incoming, preferences: preferences).inMilliseconds / 1000
       : transitionSeconds(double.tryParse(input.text) ?? double.nan, unit, bpm);
-  bool get validLength => requested != null && requested! >= .25;
-  double get overlap => validLength ? requested!.clamp(.25, limit).toDouble() : .25;
+  bool get validLength => preset == TransitionPreset.off || preset == TransitionPreset.auto ||
+      requested != null && requested! >= .25 && requested! <= 10;
+  double get overlap => preset == TransitionPreset.off || !validLength ? 0 :
+      requested!.clamp(0, preview ? limit : 10).toDouble();
 
   @override
   void initState() {
     super.initState();
-    final saved = player.pairTransition(widget.outgoing.id, widget.incoming.id);
-    preset = saved?.preset ?? (player.smartTransitions ? TransitionPreset.auto : TransitionPreset.fade);
-    input = TextEditingController(text: saved == null ? '4' : _number(saved.overlap.inMilliseconds / 1000));
+    final saved = player.policyFor(widget.scope);
+    preset = saved.preset;
+    preferences = saved.preferences;
+    input = TextEditingController(text: _number(saved.overlap.inMilliseconds / 1000));
+    if (!preview) { loading = false; return; }
     unawaited(_load());
   }
 
@@ -86,19 +99,18 @@ class _TransitionEditorState extends State<_TransitionEditor> {
     setState(() => input.text = _number(value / factor));
   }
 
-  Future<void> _apply({bool reset = false}) async {
-    if (saving || !activePair || (!reset && !validLength)) return;
+  Future<void> _apply() async {
+    if (saving || !activePair || !validLength) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { saving = true; error = null; });
     try {
-      final ready = await widget.library.savePairTransition(
-        widget.outgoing.id, widget.incoming.id, widget.profileKey,
-        reset ? null : PairTransition(preset, seconds(overlap)),
-      );
+      final length = preset == TransitionPreset.fade || preset == TransitionPreset.custom
+          ? seconds(requested!) : player.policyFor(widget.scope).overlap;
+      final ready = await widget.library.saveTransitions(widget.profileKey, widget.scope,
+        TransitionPolicy(preset, length, preferences));
       if (!mounted) return;
-      widget.library.show(!ready
-        ? 'Saved for the next time this pair plays. The current join has already begun.'
-        : reset ? 'Playback default restored.' : 'Transition saved for this song pair.');
+      widget.library.show(ready ? 'Transitions saved for this ${widget.target}.'
+          : 'Saved. The current fade has already started.');
       Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() { saving = false; error = describeFailure(e); });
@@ -135,6 +147,9 @@ class _TransitionEditorState extends State<_TransitionEditor> {
           Expanded(child: ListView(
           padding: const EdgeInsets.all(gutter),
           children: [
+            Text('Applies to every join in this ${widget.target}.', style: context.note),
+            const SizedBox(height: 10),
+            if (preview) ...[
             _track(context, widget.outgoing, 'OUTGOING · END'),
             const SizedBox(height: 12),
             _track(context, widget.incoming, 'INCOMING · START'),
@@ -167,18 +182,29 @@ class _TransitionEditorState extends State<_TransitionEditor> {
               style: context.note,
             ),
             const SizedBox(height: 16),
+            ],
             Text('Transition', style: context.display(19)),
             Wrap(
               spacing: 8, runSpacing: 4,
               children: [
                 for (final item in TransitionPreset.values)
-                  ChoiceChip(label: Text(switch(item) {
-                    TransitionPreset.auto => 'Auto', TransitionPreset.fade => 'Fade',
-                    TransitionPreset.custom => 'Custom',
-                  }), selected: preset == item, onSelected: saving ? null : (_) => _selectPreset(item)),
+                  ChoiceChip(label: Text(item.label), selected: preset == item, onSelected: saving ? null : (_) => _selectPreset(item)),
               ],
             ),
             const SizedBox(height: 12),
+            if (smart) ...[
+              Wrap(spacing: 6, children: [
+                for (final strength in SmartStrength.values)
+                  ChoiceChip(label: Text(strength.name[0].toUpperCase() + strength.name.substring(1)),
+                    selected: strength == preferences.strength,
+                    onSelected: (_) => setState(() => preferences = SmartPreferences(
+                        strength: strength, maxSeconds: preferences.maxSeconds))),
+              ]),
+              Text('Maximum overlap · ${preferences.maxSeconds} s'),
+              Slider(min: 1, max: 10, divisions: 9, value: preferences.maxSeconds.toDouble(),
+                onChanged: (v) => setState(() => preferences = SmartPreferences(
+                    strength: preferences.strength, maxSeconds: v.round()))),
+            ] else if (preset != TransitionPreset.off) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -213,29 +239,19 @@ class _TransitionEditorState extends State<_TransitionEditor> {
             ),
             Slider(
               key: const ValueKey('transition-slider'),
-              value: overlap, min: .25, max: limit,
+              value: (requested ?? .25).clamp(.25, 10).toDouble(), min: .25, max: 10,
               label: '${overlap.toStringAsFixed(2)} seconds',
               semanticFormatterCallback: (v) => '${v.toStringAsFixed(2)} seconds',
-              onChanged: smart || saving || limit <= .25 ? null : _adjust,
+              onChanged: saving ? null : _adjust,
             ),
-            Text(validLength
+            ],
+            Text(preset == TransitionPreset.off ? 'No overlap' : validLength
               ? '${smart ? 'Estimated auto overlap' : 'Planned overlap'}: ${overlap.toStringAsFixed(2)} s${requested! > limit ? ' (shortened to fit)' : ''}'
-              : 'Choose at least 0.25 seconds.',
+              : 'Choose 0.25 to 10 seconds.',
               key: const ValueKey('transition-plan'), style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text('Original speed · local audio · saved for this pair', style: context.note),
-            const SizedBox(height: 4),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('About timing and preview'),
-              children: [
-                Text('Bars are estimated from four beats at the outgoing tempo, not a detected beat grid. Pair Auto adapts to cached BPM, key and energy using your saved global Smart controls, even in Direct mode. Actual fades may be shorter when preloading finishes late, tracks are short, or playback needs converted audio or server EQ.',
-                  style: context.note),
-                const SizedBox(height: 8),
-                Text('Native audio audition is not available yet. Apply the transition and let the current song finish naturally to hear it. Play mode for other pairs stays unchanged.',
-                  style: context.note),
-              ],
-            ),
+            Text('Auto adapts each join. Fade and Custom use one duration throughout. '
+                'Short tracks or late preparation can shorten a fade. Beats and four-beat bars use the preview tempo.', style: context.note),
           ],
         )),
           Padding(
@@ -248,14 +264,9 @@ class _TransitionEditorState extends State<_TransitionEditor> {
                     style: TextStyle(color: colors.error)),
                 if (error != null) Text(error!, style: TextStyle(color: colors.error)),
                 Row(children: [
-                  Expanded(flex: 2, child: TextButton(
-                    onPressed: activePair && !saving ? () => _apply(reset: true) : null,
-                    child: const Text('Use playback default', textAlign: TextAlign.center),
-                  )),
-                  const SizedBox(width: 8),
                   Expanded(flex: 3, child: FilledButton(
                     onPressed: activePair && validLength && !saving ? () => _apply() : null,
-                    child: const Text('Apply to next transition', textAlign: TextAlign.center),
+                    child: Text('Apply to entire ${widget.target}', textAlign: TextAlign.center),
                   )),
                 ]),
               ],

@@ -21,6 +21,8 @@ import 'helpers.dart';
 class _LocalStore extends Fake implements DeviceStore {
   @override
   Future<void> forget() async {}
+  @override
+  Future<void> setTransitions(String key, Json data) async {}
   bool rememberedGapless = false;
   @override
   Future<void> setGapless(String profileKey, bool enabled) async {

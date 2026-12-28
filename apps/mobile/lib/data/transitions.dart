@@ -2,12 +2,16 @@ import 'dart:math' as math;
 
 import 'models.dart';
 
-enum TransitionPreset { auto, fade, custom }
+enum TransitionPreset { off, auto, fade, custom }
+extension TransitionLabel on TransitionPreset {
+  String get label => name[0].toUpperCase()+name.substring(1);
+}
+
 enum TransitionUnit { seconds, beats, bars }
 
 enum SmartStrength { gentle, balanced, strong }
 
-/// Global adaptive defaults, independent of explicitly edited song pairs.
+/// Adaptive limits are part of the list policy.
 class SmartPreferences {
   const SmartPreferences({
     this.strength = SmartStrength.balanced, this.maxSeconds = 6,
@@ -29,24 +33,29 @@ class SmartPreferences {
 }
 
 
-/// Stored only for an ordered pair on this device and signed-in profile.
-class PairTransition {
-  const PairTransition(this.preset, this.overlap);
+/// Per-profile, device-local policy. No legacy ordered-pair keys are read.
+class TransitionPolicy {
+  const TransitionPolicy(this.preset, [this.overlap = const Duration(seconds: 4),
+    this.preferences = const SmartPreferences()]);
+  static const off = TransitionPolicy(TransitionPreset.off);
   final TransitionPreset preset;
   final Duration overlap;
+  final SmartPreferences preferences;
+  bool get enabled => preset != TransitionPreset.off;
 
-  static PairTransition? parse(dynamic value) {
+  static TransitionPolicy? parse(dynamic value) {
     if (value is! Map) return null;
     final preset = TransitionPreset.values.where((p) => p.name == value['preset']).firstOrNull;
     final ms = value['ms'];
     if (preset == null || ms is! int || ms < 250 || ms > 10000) return null;
-    return PairTransition(preset, Duration(milliseconds: ms));
+    return TransitionPolicy(preset, Duration(milliseconds: ms), SmartPreferences.parse(value));
   }
 
-  Json toJson() => {'preset': preset.name, 'ms': overlap.inMilliseconds};
+  Json toJson() => {'preset': preset.name, 'ms': overlap.inMilliseconds, ...preferences.toJson()};
 }
 
-String transitionPairKey(int from, int to) => '$from:$to';
+bool validListKey(Object? key) => key is String &&
+    RegExp(r'^(playlist:\d+|mix:.{1,160})$').hasMatch(key);
 
 Duration transitionLimit(Song outgoing, Song incoming) => Duration(
   milliseconds: math.min(10000,

@@ -1,22 +1,23 @@
 part of 'shell.dart';
 
 class _Track extends StatelessWidget {
-  const _Track(this.songs, this.index, {this.playlist, this.queue = false});
+  const _Track(this.songs, this.index, {this.scope, this.playlist, this.queue = false});
   final List<Song> songs;
   final int index;
   final Playlist? playlist;
+  final String? scope;
   final bool queue;
   @override
   Widget build(BuildContext context) {
     final library = context.library;
     final player = library.player;
     final song = songs[index];
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) {
+    return ValueListenableBuilder(
+      valueListenable: player.selection,
+      builder: (context, selected, _) {
         final active = queue
-            ? index == player.order.index
-            : player.current?.id == song.id;
+            ? index == selected.$2
+            : selected.$1 == song.id;
         return ListTile(
           visualDensity: VisualDensity.compact,
           contentPadding: const EdgeInsets.only(left: gutter, right: 4),
@@ -24,7 +25,7 @@ class _Track extends StatelessWidget {
           onTap: () => library.guard(
             () => queue
                 ? player.skipToQueueItem(index)
-                : player.start(songs, index),
+                : player.start(songs, index, scope),
           ),
           onLongPress: () => _options(context, song, playlist: playlist),
           leading: Cover(song, size: 46),
@@ -117,6 +118,7 @@ class _Collection extends StatelessWidget {
     this.subtitle,
     this.art,
     this.playlistId,
+    this.mixKey,
     this.liked = false,
   });
   final String name;
@@ -124,6 +126,7 @@ class _Collection extends StatelessWidget {
   final List<Song> tracks;
   final Song? art;
   final int? playlistId;
+  final String? mixKey;
   final bool liked;
   @override
   Widget build(BuildContext context) {
@@ -137,6 +140,7 @@ class _Collection extends StatelessWidget {
         ? library.catalogue.resolve(library.user.likes.toList().reversed)
         : tracks;
     final title = list?.name ?? name;
+    final scope = list == null ? mixKey : 'playlist:${list.id}';
     return _Screen(
       list != null
           ? 'Playlist'
@@ -147,7 +151,7 @@ class _Collection extends StatelessWidget {
         itemCount: songs.length + 1,
         padding: const EdgeInsets.only(bottom: 18),
         itemBuilder: (context, index) {
-          if (index > 0) return _Track(songs, index - 1, playlist: list);
+          if (index > 0) return _Track(songs, index - 1, playlist: list, scope: scope);
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 14),
             child: Column(
@@ -181,17 +185,22 @@ class _Collection extends StatelessWidget {
                     children: [
                       GlassAction.icon(
                         onPressed: () =>
-                            library.guard(() => library.player.start(songs)),
+                            library.guard(() => library.player.start(songs, 0, scope)),
                         icon: const Icon(Icons.play_arrow),
                         label: const Text('Play all'),
                       ),
                       IconButton(
                         tooltip: 'Shuffle play',
                         onPressed: () => library.guard(
-                          () => library.player.start(List.of(songs)..shuffle()),
+                          () => library.player.start(List.of(songs)..shuffle(), 0, scope),
                         ),
                         icon: const Icon(Icons.shuffle),
                       ),
+                      if (scope != null && library.player.supportsSmartTransitions)
+                        TextButton(
+                          onPressed: () => _openTransitionEditor(context, list: songs, scope: scope),
+                          child: Text('Transitions · ${library.player.policyFor(scope).preset.label}'),
+                        ),
                       if (!library.offline)
                         IconButton(
                           tooltip: 'Download songs',
@@ -358,6 +367,7 @@ Future<void> _radio(BuildContext context, Song song) async {
       await context.open(
         _Collection(
           'Song Radio',
+          mixKey: 'mix:radio:${song.id}',
           tracks,
           subtitle: 'Based on ${song.title} · ${song.artist}',
         ),

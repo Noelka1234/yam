@@ -37,6 +37,19 @@ class DjPlan {
   }
 }
 
+/// A single in-flight successor can become the foreground request at EOF.
+/// The owner that claims it must also dispose it on cancellation or failure.
+class _PendingFile {
+  _PendingFile(this.song, this.client, this.profile, this.eq);
+  final Song song;
+  final YamClient client;
+  final String? profile;
+  final String eq;
+  final cancellation = MediaCancellation();
+  bool claimed = false, replan = false;
+  TemporaryConversion? file;
+}
+
 class _PreparedTrack {
   const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion});
 
@@ -51,6 +64,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   YamPlayer(this.output, {bool? finiteConvertedPlayback})
       : _finiteConvertedPlayback = finiteConvertedPlayback ??
           (output is NativeOutput && Platform.isAndroid) {
+    addListener(() { selection.value = (current?.id, order.index); });
     _updates = output.changes.listen((_) => _stateChanged());
     _errors = output.errors.listen((_) {
       if (_autoplayPending) {
@@ -63,11 +77,19 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   final Output output;
+  // Playback controls can change without invalidating every visible song row.
+  final selection = ValueNotifier<(int?, int)>((null, 0));
   // Only Android's affected native decoder uses materialized conversions.
   // Inject the same capability into controlled integration tests.
   final bool _finiteConvertedPlayback;
   TemporaryConversion? _temporaryConversion;
-  MediaCancellation? _conversionRequest, _nextConversionRequest;
+  MediaCancellation? _conversionRequest;
+  _PendingFile? _pending;
+  bool _matchesPending(Song? song) {
+    final work = _pending;
+    return work != null && work.song == song && work.client == _api &&
+        work.profile == _profile?.key && work.eq == _eqSignature(_profile?.eq.enabled ?? false);
+  }
   TemporaryConversion? _nextConversion;
   Song? _nextConversionSong;
   YamClient? _nextConversionClient;
@@ -75,8 +97,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   String? _nextConversionEq;
   String _eqSignature(bool eq) => eq ? _profile?.eq.bands.join(",") ?? "" : "off";
   void _cancelNextConversion() {
-    _nextConversionRequest?.cancel();
-    _nextConversionRequest = null;
+    _pending?.cancellation.cancel();
+    _pending = null;
   }
   TemporaryConversion? _takeNextConversion() {
     _cancelNextConversion();
@@ -128,10 +150,46 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   _DjSession? _dj;
   int _djRequest = 0;
   String djDiscovery = 'balanced';
-  bool _gapless = false, _smart = false;
-  final _pairTransitions = <String, PairTransition>{};
-  SmartPreferences _smartPreferences = const SmartPreferences();
-  SmartPreferences get smartPreferences => _smartPreferences;
+  bool _gapless = false;
+  final _policies = <String, TransitionPolicy>{};
+  String? _listKey;
+  String? get listKey => _listKey;
+  TransitionPolicy _temporary = TransitionPolicy.off;
+  TransitionPolicy policyFor(String? key) => key == null ? _temporary :
+      _policies[key] ?? TransitionPolicy.off;
+  TransitionPolicy get policy => policyFor(_listKey);
+  Future<void> Function(String key, Json data)? storePolicies;
+
+  void _scope([String? key]) {
+    _listKey = validListKey(key) ? key : null;
+    _temporary = TransitionPolicy.off;
+  }
+
+  void restorePolicies(String key, Json data) {
+    if (_profile?.key != key) return;
+    final lists = data['lists'];
+    if (lists is Map) {
+      for (final entry in lists.entries) {
+        final value = TransitionPolicy.parse(entry.value);
+        if (validListKey(entry.key) && value != null) _policies[entry.key] = value;
+      }
+    }
+    if (_revision != null && _saved == order.generation && _revision == data['revision']) {
+      _scope(data['scope'] is String ? data['scope'] : null);
+      if (_listKey == null) _temporary = TransitionPolicy.parse(data['temporary']) ?? TransitionPolicy.off;
+    }
+  }
+
+  Future<void> persistPolicies() async {
+    final key = _profile?.key;
+    if (key == null) return;
+    await storePolicies?.call(key, {
+      'lists': {for (final entry in _policies.entries) entry.key: entry.value.toJson()},
+      'scope': _listKey, 'temporary': _temporary.toJson(),
+      'revision': _saved == order.generation ? _revision : null,
+    });
+  }
+
   AudioSource? _nativeCurrent;
   _PreparedTrack? _prepared;
   bool _preparedReady = false;
@@ -144,91 +202,39 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   bool get supportsGapless => _gaplessOutput != null;
-  bool get gapless => supportsGapless && _gapless && !_smart;
+  bool get gapless => supportsGapless && _gapless;
   bool get supportsSmartTransitions {
     final engine = output;
     return engine is SmartOutput && engine.supportsSmartTransitions;
   }
-  bool get smartTransitions => supportsSmartTransitions && _smart;
+
 
   Song? get nextTrack {
     final index = order.next(automatic: true);
     return index == null ? null : order.songs[index];
   }
 
-  PairTransition? pairTransition(int from, int to) => from == to
-      ? null : _pairTransitions[transitionPairKey(from, to)];
-
-  Map<String, PairTransition> get pairTransitions => Map.unmodifiable(_pairTransitions);
-
-  bool isTransitionPair(int from, int to, String profileKey) =>
-      supportsSmartTransitions && from != to && _profile?.key == profileKey &&
-      current?.id == from && nextTrack?.id == to;
-
-  void restorePairTransitions(Map<String, PairTransition> pairs, String profileKey) {
-    if (_profile?.key != profileKey) return;
-    _pairTransitions
-      ..clear()
-      ..addAll(Map.fromEntries(pairs.entries.take(100)));
-    _planNext();
-    notifyListeners();
-  }
-
-  bool setPairTransition(int from, int to, String profileKey, PairTransition? value) {
-    if (!isTransitionPair(from, to, profileKey)) {
-      throw const Failure('The next song changed. Reopen the editor for the current queue.');
+  bool applyPolicy(String? key, TransitionPolicy value) {
+    if (key != null && !validListKey(key) || key == null && _listKey != null ||
+        TransitionPolicy.parse(value.toJson()) == null) {
+      throw const Failure('Invalid list or overlap.');
     }
-    if (value != null && (value.overlap < const Duration(milliseconds: 250) ||
-        value.overlap > const Duration(seconds: 10))) {
-      throw const Failure('Choose an overlap between 0.25 and 10 seconds.');
+    if (key != null) {
+      _policies[key] = value;
+    } else {
+      _temporary = value;
     }
-    final key = transitionPairKey(from, to);
-    _pairTransitions.remove(key);
-    if (value != null) _pairTransitions[key] = value;
-    if (_pairTransitions.length > 100) _pairTransitions.remove(_pairTransitions.keys.first);
     final engine = output;
-    final committed = engine is DeckMixer && engine.transitionInProgress;
-    if (!committed) _planNext();
+    final committed = key == _listKey && engine is DeckMixer && engine.transitionInProgress;
+    if (!committed && key == _listKey) _planNext();
     notifyListeners();
     return !committed;
   }
 
-  void setSmartPreferences(SmartPreferences value) {
-    final normalized = SmartPreferences.parse(value.toJson());
-    if (_smartPreferences.strength == normalized.strength &&
-        _smartPreferences.maxSeconds == normalized.maxSeconds) {
-      return;
-    }
-    _smartPreferences = normalized;
-    final engine = output;
-    // Do not cancel an already-started join or a fixed pair-specific edit.
-    // The following automatic pair picks up the new global preferences.
-    final from = current, to = nextTrack;
-    final pair = from != null && to != null ? pairTransition(from.id, to.id) : null;
-    final adaptive = pair == null ? smartTransitions : pair.preset == TransitionPreset.auto;
-    if (adaptive && !(engine is DeckMixer && engine.transitionInProgress)) {
-      _planNext();
-    }
-    notifyListeners();
-  }
-
-  // Direct is the default. Do not reload or seek the current track when the
-  // user changes how the next automatic track will be joined.
   void setGapless(bool value) {
     if (_gapless == value) return;
-    _cancelAutoplayOnEdit();
     _gapless = value;
-    if (value) _smart = false;
-    _planNext();
-    notifyListeners();
-  }
-
-  void setSmartTransitions(bool value) {
-    if (!supportsSmartTransitions || _smart == value) return;
-    _cancelAutoplayOnEdit();
-    _smart = value;
-    if (value) _gapless = false;
-    _planNext();
+    if (!policy.enabled) _planNext();
     notifyListeners();
   }
 
@@ -236,6 +242,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   // path. Only a queue/mode/source change prepares the next original source.
   void _planNext() {
     final engine = _gaplessOutput, source = _nativeCurrent;
+    if (_matchesPending(nextTrack)) {
+      // Changing fade length, strength or repeat-all does not change bytes.
+      _pending!.replan = true;
+      return;
+    }
     final plan = ++_planId, token = _serial;
     _cancelNextConversion();
     if (engine == null || source == null || !_loaded || _loading) return;
@@ -249,14 +260,13 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       // Converted streams may have an uncertain duration, and reconnecting
       // or setting EQ uses the established direct playback path.
       final outgoing = current;
-      final pair = outgoing != null && song != null
-          ? pairTransition(outgoing.id, song.id) : null;
+      final selected = policy;
       final useSmart = supportsSmartTransitions && engine is SmartOutput &&
-          (smartTransitions || pair != null);
+          selected.enabled && outgoing?.id != song?.id;
       final overlap = useSmart && outgoing != null && song != null
-          ? (pair != null && pair.preset != TransitionPreset.auto
-              ? pair.overlap : smartOverlap(outgoing, song,
-                  preferences: _smartPreferences))
+          ? (selected.preset == TransitionPreset.auto
+              ? smartOverlap(outgoing, song, preferences: selected.preferences)
+              : selected.overlap)
           : Duration.zero;
       // Only downloaded file pairs enter the native concatenated queue.
       // Smart overlaps standalone sources on separate decks.
@@ -280,7 +290,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         if (existing.conversion != null && _matchesNextConversion(song, eq)) return;
         if (useSmart && !existing.local && existing.conversion == null) return;
         final file = _files?.audio(song.id);
-        if (file != null && await file.exists() && valid()) return;
+        if (existing.local && file != null && await file.exists() && valid()) return;
       }
       try {
         // Remove a stale successor before resolving a new candidate. The
@@ -295,23 +305,32 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         if (convertNext) {
           TemporaryConversion? conversion = reusable ? _nextConversion : null;
           if (conversion == null) {
-            final request = MediaCancellation();
-            _nextConversionRequest = request;
-            final client = _api!, store = _files!, profile = _profile?.key, signature = _eqSignature(eq);
+            final work = _pending = _PendingFile(song, _api!, _profile?.key, _eqSignature(eq));
+            final clock = Stopwatch()..start();
             try {
-              conversion = await store.convertForPlayback(client, song, eq: eq,
-                  cancellation: request);
-              if (!valid() || request.cancelled || signature != _eqSignature(eq)) {
+              conversion = await _files!.convertForPlayback(work.client, song, eq: eq,
+                  cancellation: work.cancellation);
+              if (work.claimed) {
+                work.file = conversion;
+                return;
+              }
+              if (!valid() || work.cancellation.cancelled || !_matchesPending(song)) {
                 await conversion.dispose();
                 return;
               }
               _nextConversion = conversion;
               _nextConversionSong = song;
-              _nextConversionClient = client;
-              _nextConversionProfile = profile;
-              _nextConversionEq = signature;
+              _nextConversionClient = work.client;
+              _nextConversionProfile = work.profile;
+              _nextConversionEq = work.eq;
+              _playbackDiagnostic('successor ready elapsedMs=${clock.elapsedMilliseconds}');
             } finally {
-              if (_nextConversionRequest == request) _nextConversionRequest = null;
+              if (_pending == work) _pending = null;
+            }
+            if (_nativeSeek) return;
+            if (work.replan) {
+              _planNext();
+              return;
             }
           }
           if (!valid()) return;
@@ -384,6 +403,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       unawaited(_load(resume: _wantsPlay));
       return false;
     }
+    _playbackDiagnostic('native handoff incomingMs=${output.position.inMilliseconds}');
     order.index = next;
     _nativeCurrent = active;
     _prepared = null;
@@ -473,6 +493,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _skip();
     order.setShuffle(false);
     order.repeat = Repeat.off;
+    _scope();
     order.replace(picks);
     _otherDevice = false;
     final session = _DjSession(mood, discovery, catalogue, client);
@@ -546,8 +567,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     bool restore = true,
   }) {
     if (_profile?.key != profile.key) {
-      _pairTransitions.clear();
-      _smartPreferences = const SmartPreferences();
+      _policies.clear();
+      _scope();
     }
     if (_api != client || _profile?.key != profile.key) {
       if (_autoplayPending) unawaited(stop());
@@ -569,6 +590,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final available = catalogue.resolve(queueIds);
     final index = stored['index'] as int? ?? 0;
     final before = catalogue.resolve(queueIds.take(index)).length;
+    _scope();
     order.replace(available, before);
     _initial = (index < queueIds.length && current?.id == queueIds[index])
         ? seconds(stored['position'] ?? 0)
@@ -595,9 +617,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _cancelAutoplay();
     _autoplay = true;
     _catalogue = null;
-    _gapless = _smart = false;
-    _pairTransitions.clear();
-    _smartPreferences = const SmartPreferences();
+    _gapless = false;
+    _policies.clear();
+    _scope();
     _nativeCurrent = null;
     _prepared = null;
     _preparedReady = false;
@@ -616,6 +638,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _saved = -1;
     order.setShuffle(false);
     order.repeat = Repeat.off;
+    _scope();
     order.replace([]);
     mediaItem.add(null);
     problem = null;
@@ -705,7 +728,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       return;
     }
     if (output.playing && output.state == ProcessingState.ready) {
-      _event ??= _startEvent(current!.id);
+      if (_event == null) {
+        _playbackDiagnostic('playing');
+        _event = _startEvent(current!.id);
+      }
       _timer ??= Timer.periodic(const Duration(seconds: 15), (_) => save());
     } else if (!output.playing) {
       _timer?.cancel();
@@ -771,6 +797,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         if (next == null) return;
         _autoplayPending = false;
         order.index = next;
+        _scope();
         await _load();
       } catch (_) {
         // Old servers, offline connections and no suitable tracks preserve
@@ -855,7 +882,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           );
           if (client != _api) return;
           _revision = result['revision'];
-          if (_revision != null) _saved = generation;
+          if (_revision != null && generation == order.generation) {
+            _saved = generation;
+            unawaited(persistPolicies());
+          }
         } else {
           await client.send(
             'playback',
@@ -934,6 +964,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final before = catalogue.resolve(queueIds.take(index)).length;
     order.setShuffle(false);
     order.repeat = Repeat.values[state['repeat'] as int];
+    _scope();
     order.replace(available, before);
     _revision = transfer['revision'] as String;
     _saved = available.length == queueIds.length ? order.generation : -1;
@@ -948,13 +979,14 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     await _load(at: at);
   }
 
-  Future<void> start(List<Song> songs, [int at = 0]) async {
+  Future<void> start(List<Song> songs, [int at = 0, String? listKey]) async {
     _stopDj();
     if (songs.isEmpty) return;
     if (songs.length > 100000) {
       throw const Failure('Queue limit is 100,000 songs.');
     }
     _skip();
+    _scope(listKey);
     order.replace(songs, at);
     _otherDevice = false;
     await _load();
@@ -971,6 +1003,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     if (song == null) return;
     _cancelAutoplay();
     final previous = _takeConversion();
+    final pending = !fallback && !preferFile && _matchesPending(song) ? _pending : null;
+    if (pending != null) {
+      pending.claimed = true;
+      _pending = null;
+      _conversionRequest = pending.cancellation;
+    }
     final nextReady = _matchesNextConversion(song, _profile?.eq.enabled ?? false)
         && !fallback && !preferFile ? _takeNextConversion() : null;
     final staleNext = _takeNextConversion();
@@ -1030,7 +1068,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         _conversionRequest = request;
         _publish();
         try {
-          staging = nextReady ?? await store.convertForPlayback(api!, song, eq: eq, cancellation: request);
+          if (pending != null) {
+            staging = pending.file;
+            if (staging == null) throw const Failure('Conversion interrupted. Retry this song.');
+          } else {
+            staging = nextReady ?? await store.convertForPlayback(api!, song, eq: eq, cancellation: request);
+          }
         } finally {
           if (_conversionRequest == request) _conversionRequest = null;
         }
@@ -1060,6 +1103,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       // absolute position (the UI has not yet started the new decoder).
       await _retryOrFail(e is Failure ? e.message : null);
     } finally {
+      if (pending != null) {
+        await _preparing;
+        if (_conversionRequest == pending.cancellation) _conversionRequest = null;
+        if (staging != pending.file) await pending.file?.dispose();
+      }
       if (staging != null && staging != _temporaryConversion) await staging.dispose();
       await previous?.dispose();
       await staleNext?.dispose();
@@ -1216,17 +1264,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     }
     final source = _nativeCurrent;
     final seekSerial = _serial;
-    final replanConversion = _nextConversionRequest != null || _nextConversion != null;
-    if (replanConversion) {
-      _planId++;
-      _cancelNextConversion();
-      final engine = _gaplessOutput;
-      if (source != null && engine != null) await engine.prepareNext(source, null);
-      _prepared = null;
-      _preparedReady = false;
-      await _preparing;
-      if (seekSerial != _serial || source != _nativeCurrent) return;
-    }
+    // The converted file always starts at zero. Seeking the current native
+    // file changes neither the successor nor the bytes already in flight.
+    // DeckMixer.seek resets the standby decoder and keeps a committed plan.
     if (source is YamSource) source.invalidateReads();
     final request = ++_seekRequest;
     _nativeSeek = true;
@@ -1237,7 +1277,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     }
     _publish();
     unawaited(save());
-    if (replanConversion) _planNext();
+    if (seekSerial == _serial && request == _seekRequest && _nativeCurrent == source &&
+        _nextConversion != null && !_preparedReady) {
+      _planNext();
+    }
   }
 
   Future<void> applyEq() async {
@@ -1278,6 +1321,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _cancelAutoplayOnEdit();
     _stopDj();
     if (order.songs.length >= 100000) throw const Failure('Queue is full.');
+    _scope();
     order.add(song, next: next);
     _planNext();
     if (order.songs.length == 1) _announce();
@@ -1289,6 +1333,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void move(int from, int to) {
     _cancelAutoplayOnEdit();
     _stopDj();
+    _scope();
     order.move(from, to);
     _planNext();
     _otherDevice = false;
@@ -1300,6 +1345,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _cancelAutoplayOnEdit();
     _stopDj();
     final active = index == order.index;
+    _scope();
     order.remove(index);
     _otherDevice = false;
     if (current == null) {
@@ -1316,6 +1362,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   Future<void> clear() async {
     _stopDj();
     _otherDevice = false;
+    _scope();
     order.replace([]);
     mediaItem.add(null);
     await stop();
@@ -1339,6 +1386,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     } else if (temporary != null || nextTemporary != null) {
       unawaited(engine.stop().whenComplete(() async { await temporary?.dispose(); await nextTemporary?.dispose(); }));
     }
+    selection.dispose();
     super.dispose();
   }
 }

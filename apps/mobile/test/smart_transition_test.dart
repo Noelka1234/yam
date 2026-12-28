@@ -139,8 +139,8 @@ class _Fixture {
     }
     if (eq) profile.eq = CurveSettings(true, List.filled(10, 0));
     player.attach(offline ? null : api, files, profile, Catalogue(songs));
-    player.setSmartTransitions(smart);
-    await player.start(songs);
+    if (smart) player.applyPolicy('mix:test', const TransitionPolicy(TransitionPreset.auto));
+    await player.start(songs, 0, 'mix:test');
     await settle();
   }
 
@@ -213,7 +213,7 @@ void main() {
     await f.start(offline: true);
     addTearDown(f.close);
     final player = f.player, out = f.decks.first;
-    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 10));
+    player.applyPolicy(player.listKey, TransitionPolicy(TransitionPreset.auto, const Duration(seconds: 4), const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 10)));
     await settle();
     out.at(16);
     await settle();
@@ -223,19 +223,19 @@ void main() {
     await settle();
     expect(into.playing, isFalse);
     // Set smaller global cap while standby is ready, prior to audible join.
-    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 1));
+    player.applyPolicy(player.listKey, TransitionPolicy(TransitionPreset.auto, const Duration(seconds: 4), const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 1)));
     await settle();
     out.at(22);
     await settle();
     expect(into.playing, isFalse);
-    player.setPairTransition(1, 2, f.profile.key,
-      const PairTransition(TransitionPreset.custom, Duration(seconds: 3)));
+    player.applyPolicy(player.listKey,
+      const TransitionPolicy(TransitionPreset.custom, Duration(seconds: 3)));
     await settle();
     out.at(27);
     await settle();
     expect(into.playing, isTrue); // custom 3s override ignores global 1s cap
     // A settings change during an audible fade affects future adaptive pairs only.
-    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.gentle, maxSeconds: 1));
+    player.applyPolicy(player.listKey, TransitionPolicy(TransitionPreset.auto, const Duration(seconds: 4), const SmartPreferences(strength: SmartStrength.gentle, maxSeconds: 1)));
     await settle();
     expect(out.playing && into.playing, isTrue);
     into.at(3);
@@ -243,18 +243,18 @@ void main() {
     await settle();
     expect(player.current!.id, 2);
     expect(player.position, const Duration(seconds: 3));
-    expect(player.smartPreferences.maxSeconds, 1);
+    expect(player.policy.preferences.maxSeconds, 1);
   });
 
-  test('Custom pair uses its actual 8-second native fade in Direct mode, then restores Direct', () async {
+  test('Custom uses its native fade across consecutive joins', () async {
     final f = _Fixture();
     await f.start(offline: true, smart: false);
     addTearDown(f.close);
     final player = f.player, out = f.decks.first;
-    player.setPairTransition(1, 2, f.profile.key,
-      const PairTransition(TransitionPreset.custom, Duration(seconds: 8)));
+    player.applyPolicy(player.listKey,
+      const TransitionPolicy(TransitionPreset.custom, Duration(seconds: 8)));
     await settle();
-    expect(player.smartTransitions, isFalse);
+    expect(player.policy.preset, isNot(TransitionPreset.auto));
     expect(player.gapless, isFalse);
     out.at(16);
     await settle();
@@ -283,32 +283,33 @@ void main() {
     expect(player.current!.id, 2);
     expect(player.position, const Duration(seconds: 8));
     expect(into.level, 1);
-    expect(player.smartTransitions, isFalse);
-    expect(() => player.setPairTransition(1, 2, f.profile.key, null), throwsA(isA<Failure>()));
+    expect(player.policy.preset, isNot(TransitionPreset.auto));
+    expect(() => player.applyPolicy("1:2", TransitionPolicy.off), throwsA(isA<Failure>()));
     final startCount = out.starts;
     into.at(29);
     await settle();
-    expect(out.starts, startCount); // no overlap for unedited B → C
+    expect(out.starts, startCount + 1); // The next join inherits the same duration.
+    out.at(1);
     into.complete();
     await settle();
     expect(player.current!.id, 3);
-    expect(player.position, Duration.zero);
+    expect(player.position, const Duration(seconds: 1));
   });
 
-  test('Auto/custom changes replan only the adjacent pair; reset restores default', () async {
+  test('Auto and fixed changes replan the list without interrupting an audible join', () async {
     final f = _Fixture();
     await f.start(smart: false);
     addTearDown(f.close);
     final player = f.player, out = f.decks.first;
-    player.setPairTransition(1, 2, f.profile.key,
-      const PairTransition(TransitionPreset.auto, Duration(seconds: 1)));
+    player.applyPolicy(player.listKey,
+      const TransitionPolicy(TransitionPreset.auto, Duration(seconds: 1)));
     await settle();
     out.at(20); // cached metadata gives Auto 4 seconds
     await settle();
     expect(f.decks, hasLength(2));
     final into = f.decks.last;
-    player.setPairTransition(1, 2, f.profile.key,
-      const PairTransition(TransitionPreset.fade, Duration(seconds: 2)));
+    player.applyPolicy(player.listKey,
+      const TransitionPolicy(TransitionPreset.fade, Duration(seconds: 2)));
     await settle();
     out.at(26);
     await settle();
@@ -318,10 +319,10 @@ void main() {
     expect(into.playing, isTrue);
     // Already-started overlap must finish safely even if the user resets
     // the saved pair while listening. The preference is removed for later.
-    expect(player.setPairTransition(1, 2, f.profile.key, null), isFalse);
+    expect(player.applyPolicy(player.listKey, TransitionPolicy.off), isFalse);
     await settle();
     expect(out.playing && into.playing, isTrue);
-    expect(player.pairTransition(1, 2), isNull);
+    expect(player.policy.enabled, isFalse);
     expect(player.current!.id, 1);
     into.at(2);
     out.complete();
@@ -415,7 +416,7 @@ void main() {
     await f.player.detach();
     await settle();
     expect(f.decks.where((deck) => deck.playing), isEmpty);
-    expect(f.player.smartTransitions, isFalse);
+    expect(f.player.policy.preset, isNot(TransitionPreset.auto));
   });
 
   test('Standby failure retains current audio and direct completion; EQ avoids extra deck', () async {
@@ -502,7 +503,7 @@ void main() {
     addTearDown(f.close);
     final a = f.decks.first;
     expect(f.player.gapless, isFalse);
-    expect(f.player.smartTransitions, isFalse);
+    expect(f.player.policy.preset, isNot(TransitionPreset.auto));
     a.duration = const Duration(seconds: 50);
     a.at(25);
     await settle();
@@ -611,6 +612,25 @@ void main() {
     expect(f.decks.where((deck) => deck.playing), hasLength(1));
   });
 
+  test('List choices follow shuffle but never transfer to a different list of the same songs', () async {
+    final f = _Fixture();
+    await f.start(offline:true);
+    addTearDown(f.close);
+    final player=f.player;
+    player.applyPolicy('playlist:6', const TransitionPolicy(TransitionPreset.fade,Duration(seconds:3)));
+    expect(player.policy.preset,TransitionPreset.auto);
+    await player.start(f.songs,0,'playlist:6');
+    player.shuffle();
+    player.repeat();
+    expect(player.policy.overlap.inSeconds,3);
+    await player.start(f.songs,0,'playlist:7');
+    expect(player.policy.enabled,isFalse);
+    await player.start(f.songs,0,'mix:test');
+    expect(player.policy.preset,TransitionPreset.auto);
+    await player.start(f.songs);
+    expect(player.policy.enabled,isFalse);
+  });
+
   test('Mode preference is exclusive and no second play occurs when focus denied', () async {
     final f = _Fixture();
     f.focus.allowed = false;
@@ -618,13 +638,14 @@ void main() {
     addTearDown(f.close);
     expect(f.player.playing, isFalse);
     expect(f.decks, hasLength(1));
+    f.player.applyPolicy(f.player.listKey, TransitionPolicy.off);
     f.player.setGapless(true);
     await settle();
-    expect(f.player.smartTransitions, isFalse);
+    expect(f.player.policy.preset, isNot(TransitionPreset.auto));
     expect(f.player.gapless, isTrue);
-    f.player.setSmartTransitions(true);
+    f.player.applyPolicy(f.player.listKey, const TransitionPolicy(TransitionPreset.auto));
     await settle();
-    expect(f.player.smartTransitions, isTrue);
-    expect(f.player.gapless, isFalse);
+    expect(f.player.policy.preset, TransitionPreset.auto);
+    expect(f.player.gapless, isTrue); // Gapless is independent of list fades.
   });
 }

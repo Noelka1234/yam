@@ -20,7 +20,18 @@ String describeFailure(Object error) => switch (error) {
 };
 
 class Library extends ChangeNotifier {
-  Library(this.device, this.player);
+  Library(this.device, this.player) {
+    player.storePolicies = (key, data) {
+      _policyWrites = _policyWrites.then((_) async {
+        try {
+          await device.setTransitions(key, data);
+        } catch (_) {
+          if (profile?.key == key) show('Transitions apply until the app closes.');
+        }
+      });
+      return _policyWrites;
+    };
+  }
 
   final DeviceStore device;
   final YamPlayer player;
@@ -87,7 +98,7 @@ class Library extends ChangeNotifier {
   String? _day;
   final _waveforms = <String, (DateTime, WaveformEnvelope)>{};
   final _waveformJobs = <String, Future<WaveformEnvelope?>>{};
-  Future<void> _pairWrites = Future.value(), _smartWrites = Future.value();
+  Future<void> _policyWrites = Future.value();
 
   Future<WaveformEnvelope?> waveform(Song song, String edge, String profileKey) async {
     if (profile?.key != profileKey || !const ['intro', 'outro'].contains(edge)) return null;
@@ -120,19 +131,14 @@ class Library extends ChangeNotifier {
     }
   }
 
-  Future<bool> savePairTransition(int from, int to, String key, PairTransition? value) async {
+  Future<bool> saveTransitions(String key, String? scope, TransitionPolicy value) async {
     if (profile?.key != key) throw const Failure('Profile changed. Reopen the editor.');
-    final ready = player.setPairTransition(from, to, key, value);
-    final pairs = player.pairTransitions;
-    // Serialize device writes so quick repeated edits cannot overwrite a
-    // newer setting with the completion of an older storage operation.
-    _pairWrites = _pairWrites.then((_) async {
-      try { await device.setPairTransitions(key, pairs); }
-      catch (_) { show('Transition applies until the app closes.'); }
-    });
-    await _pairWrites;
+    final ready = player.applyPolicy(scope, value);
+    await player.persistPolicies();
+    notifyListeners();
     return ready;
   }
+
   void Function(String message)? message;
 
   void show(String text) => message?.call(text);
@@ -436,12 +442,8 @@ class Library extends ChangeNotifier {
       final enabled = await device.gapless(key);
       if (profile?.key == key) player.setGapless(enabled);
       if (player.supportsSmartTransitions) {
-        final preferences = await device.smartPreferences(key);
-        if (profile?.key == key) player.setSmartPreferences(preferences);
-        final pairs = await device.pairTransitions(key);
-        if (profile?.key == key) player.restorePairTransitions(pairs, key);
-        final smart = await device.smartTransitions(key);
-        if (profile?.key == key) player.setSmartTransitions(smart);
+        await _policyWrites;
+        player.restorePolicies(key, await device.transitions(key));
       }
     } catch (_) {
       // Unavailable device settings must not prevent login or offline play.
@@ -453,27 +455,6 @@ class Library extends ChangeNotifier {
     player.setGapless(enabled);
     try {
       await device.setGapless(key, enabled);
-    } catch (_) {
-      show('Playback preference applies until the app closes.');
-    }
-  }
-
-  Future<void> setSmartPreferences(SmartPreferences value) async {
-    final key = user.key;
-    player.setSmartPreferences(value);
-    final normalized = player.smartPreferences;
-    _smartWrites = _smartWrites.then((_) async {
-      try { await device.setSmartPreferences(key, normalized); }
-      catch (_) { show('Smart preferences apply until the app closes.'); }
-    });
-    await _smartWrites;
-  }
-
-  Future<void> setSmartTransitions(bool enabled) async {
-    final key = user.key;
-    player.setSmartTransitions(enabled);
-    try {
-      await device.setSmartTransitions(key, enabled);
     } catch (_) {
       show('Playback preference applies until the app closes.');
     }
@@ -633,6 +614,7 @@ class Library extends ChangeNotifier {
 
   @override
   void dispose() {
+    player.storePolicies = null;
     _stopPresence();
     _monitor?.cancel();
     api?.close();

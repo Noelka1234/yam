@@ -355,7 +355,7 @@ class _CoverState extends State<Cover> {
     final identity = (widget.song.art, store.files, store.offline, store.api);
     if (_identity == identity) return;
     _identity = identity;
-    _bytes = store.files?.coverBytes(
+    _bytes = widget.song.art == null ? null : store.files?.coverBytes(
       store.offline ? null : store.api,
       widget.song.art,
     );
@@ -389,9 +389,11 @@ class _CoverState extends State<Cover> {
                   // Some Android decoders fail when both resize dimensions are
                   // passed. Use memory-backed bytes, one dimension, then retry with
                   // the original image, instead of silently abandoning valid covers.
-                  final pixels = (size * MediaQuery.devicePixelRatioOf(context))
-                      .round()
-                      .clamp(64, 1600);
+                  // Quantize similar row sizes to a common decoder key.
+                  final physical = size * MediaQuery.devicePixelRatioOf(context);
+                  final pixels = size <= 64
+                      ? ((physical / 64).ceil() * 64).clamp(64, 256)
+                      : physical.round().clamp(64, 1600);
                   return Image.memory(
                     bytes,
                     cacheWidth: pixels,
@@ -401,6 +403,7 @@ class _CoverState extends State<Cover> {
                         synchronous || frame != null ? child : placeholder,
                     errorBuilder: (_, _, _) => Image.memory(
                       bytes,
+                      cacheHeight: pixels,
                       fit: BoxFit.cover,
                       frameBuilder: (_, child, frame, synchronous) =>
                           synchronous || frame != null ? child : placeholder,

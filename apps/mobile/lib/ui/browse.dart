@@ -63,13 +63,13 @@ class _HomeState extends State<_Home> {
             children: [
               GlassAction.icon(
                 onPressed: () =>
-                    library.guard(() => library.player.start(picks)),
+                    library.guard(() => library.player.start(picks, 0, 'mix:${mix.title}')),
                 icon: const Icon(Icons.play_arrow, size: 20),
                 label: const Text('Play mix'),
               ),
               TextButton.icon(
                 onPressed: () => context.open(
-                  _Collection(mix.title, picks, subtitle: _artists(picks)),
+                  _Collection(mix.title, picks, mixKey: 'mix:${mix.title}', subtitle: _artists(picks)),
                 ),
                 label: const Text('Track list'),
                 icon: const Icon(Icons.arrow_forward, size: 17),
@@ -494,12 +494,13 @@ class _Mixes extends StatelessWidget {
                             tooltip: 'Play ${mix.title}',
                             icon: const Icon(Icons.play_arrow_rounded),
                             onPressed: () =>
-                                library.guard(() => library.player.start(list)),
+                                library.guard(() => library.player.start(list, 0, 'mix:${mix.title}')),
                           ),
                           onTap: () => context.open(
                             _Collection(
                               mix.title,
                               list,
+                              mixKey: 'mix:${mix.title}',
                               subtitle: _mixNote(mix, list),
                             ),
                           ),

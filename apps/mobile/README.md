@@ -3,8 +3,8 @@
 The Flutter client connects directly to your Yam server. Start with the server address (for example `192.168.0.202:8040` on a trusted LAN) and your own Yam login. Use HTTPS on shared networks. A public address requires HTTPS. On iOS, allow local network access when prompted.
 
 - Browse mixes and Song Radio, search the library and edit playlists. The queue supports shuffle, repeat, reordering and duplicate songs.
-- Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Android supports optional native gapless and Smart transitions; the visual editor customizes individual song pairs. The web player also offers timed transitions and an independent join preview.
-- Download songs for offline listening. Downloads are private to the profile and live in the app cache, which the OS may reclaim. Logging out removes the downloads. If server EQ fails, a downloaded copy can play without EQ. Offline playback does not sync history.
+- Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Android supports gapless playback and transitions for whole playlists and mixes. The web player also offers timed transitions and an independent join preview.
+- Download songs for offline listening. Downloads are private to the profile and live in the app cache, which the OS may reclaim. Logging out removes the downloads. Android reports EQ failures and keeps your EQ settings. Offline downloads play without server EQ. Offline playback does not sync history.
 - Appearance shares profile preferences with the web player. Transparent uses a blurred local artwork backdrop and translucent native controls, with a solid accessibility fallback. CSS and JavaScript customization stays in the web player.
 
 ## Build and test
@@ -28,30 +28,21 @@ iOS builds require macOS and Xcode. Use `flutter build ios --simulator` for a si
 
 ### Android visual transition editor
 
-Open Now Playing and tap **Edit transition** (the waveform icon), or open the
-Play Queue and tap **Edit transition**, with two distinct adjacent tracks.
-The editor requests bounded intro/outro peak envelopes from your own Yam
-server only while open. Previously requested envelopes stay in a small
-profile-scoped memory cache; without an available envelope, the editor
-shows an honest offline/unavailable state and the overlap controls still
-work. Update your server if it does not yet support the waveform endpoint.
+Open **Transitions** inside a playlist or mix. Pick Off, Auto, Fade or Custom
+and apply once to the whole list. Now Playing and Play Queue use the same
+editor. The waveform shows an example of a join. It requests small local peak
+envelopes on demand. Offline, the timing controls still work. Independent
+audio audition is available in the web player.
 
-Choose **Auto** for Yam's local adaptive planner, **Fade** for fixed seconds,
-or **Custom** for seconds, estimated beats or four-beat bars. The slider
-and number field adjust the planned overlap, up to 10 seconds (and at most
-half the shorter track). Auto follows the global Smart transition policy. Balanced defaults to a six-second ceiling; Gentle and Strong adjust compatible beat lengths, and the maximum is adjustable from one to ten seconds. Poorly matched or unmeasured audio retains a short conservative fade.
-The saved preference is local to this profile/device and this ordered song
-pair, with other joins retaining the normal Direct, Gapless or Smart mode.
-Repeat-one cannot overlap a song with itself. Saving an edit after a join
-has already begun affects the next time that pair plays, without cutting
-the current fade. Converted playback, server EQ, unavailable tracks and late
-preloading fall back safely to the established playback behavior.
+Auto adapts every join to local analysis, with Gentle, Balanced or Strong
+and a 1–10 second ceiling. Fade and Custom use one duration throughout.
+Estimated beats and four-beat bars convert to seconds at the preview tempo.
+Fades shorten to fit the recordings. A fade that already started can finish.
 
-This native editor does not yet independently audition the join: apply
-the setting and allow the current track to finish naturally to hear the
-transition. No song is retimed, truncated, uploaded or modified. Bars are
-tempo-based estimates, not measured meter or synchronized beat grids.
-
+Each profile stores policies locally by playlist ID, named mix slot or radio
+seed. A saved queue restores the policy only for a matching server revision.
+Shuffle and repeat keep the association. Queue edits, handoff and autoplay
+discard it. Legacy pair and global Smart values are ignored.
 
 ### Android converted audio and EQ
 
@@ -87,11 +78,11 @@ On Android, while the current converted finite recording is playing, Yam can
 prepare one upcoming converted recording privately in the background. This
 avoids competing with a foreground network audio stream and keeps at most the
 active recording and its successor (64 MiB/120 seconds per conversion).
-Direct mode opens the prepared successor only at native EOF. Gapless and Smart
-can use that finite successor if ready, including a Custom/Fade pair; otherwise
+Direct mode opens the prepared successor only at native EOF. Gapless and list transitions
+can use that finite successor when ready. Otherwise
 the established on-demand conversion remains the fallback. Short tracks or
 late seeks do not launch speculative conversions. Queue/profile/EQ changes and
-stop cancel stale work, and a seek cancels any in-flight conversion; a completed
-file can still be reused for the unchanged pair. Nothing becomes an offline
+stop cancel stale work, and seeking reuses an in-flight or
+completed conversion when the source and EQ are unchanged. Nothing becomes an offline
 download or alters source media. Initial load and uncached/manual skips can
 still take time while the server encodes the recording.

@@ -136,6 +136,30 @@ class _Fixture {
 }
 
 void main() {
+  test('seek and native EOF reuse the same in-flight successor without a second request', () async {
+    final f = _Fixture(long: true);
+    await f.start();
+    addTearDown(f.close);
+    f.blockSecond = true;
+    f.hold = Completer<void>();
+    f.firstChunk = Completer<void>();
+    await f.player.start(f.songs);
+    await f.firstChunk!.future.timeout(const Duration(seconds: 5));
+    await f.player.seek(const Duration(seconds: 29));
+    expect(f.player.current!.id, 1);
+    f.output.complete();
+    await settle();
+    expect(f.requests, hasLength(2));
+    f.hold!.complete();
+    for (int i = 0; i < 100 && (f.player.current?.id == 1 || f.player.busy); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(f.player.current!.id, 2);
+    expect(f.player.playing, isTrue);
+    expect(f.requests, hasLength(2));
+    expect(f.player.converted, isTrue);
+  });
+
   test('converted local next file arms actual pair Custom mix and retires outgoing only at EOF', () async {
     final f = _Fixture(long: true, smartOutput: true);
     await f.start();
@@ -145,8 +169,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     await settle();
-    f.player.setPairTransition(1, 2, profileKey,
-      const PairTransition(TransitionPreset.custom, Duration(seconds: 4)));
+    f.player.applyPolicy(null,
+      const TransitionPolicy(TransitionPreset.custom, Duration(seconds: 4)));
     await settle();
     final out = f.decks.first;
     final first = File.fromUri((out.source as UriAudioSource).uri);

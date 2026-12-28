@@ -40,6 +40,9 @@ class YamApp extends StatefulWidget {
 
 class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
   final messenger = GlobalKey<ScaffoldMessengerState>();
+  ThemeData? _theme;
+  String? _themeId;
+  Brightness? _system;
   @override
   void initState() {
     super.initState();
@@ -77,14 +80,19 @@ class _YamAppState extends State<YamApp> with WidgetsBindingObserver {
       child: ListenableBuilder(
         listenable: library,
         builder: (context, _) {
+          final id = library.appearance;
+          final system = MediaQuery.platformBrightnessOf(context);
+          if (_theme == null || _themeId != id || _system != system) {
+            _theme = yamTheme(id, system: system);
+            _themeId = id;
+            _system = system;
+          }
           return MaterialApp(
             key: ValueKey(library.profile?.key),
             title: 'Yam',
             scaffoldMessengerKey: messenger,
-            theme: yamTheme(
-              library.previewTheme ?? library.profile?.theme ?? 'glass',
-              system: MediaQuery.platformBrightnessOf(context),
-            ),
+            theme: _theme,
+            themeAnimationStyle: AnimationStyle.noAnimation,
             debugShowCheckedModeBanner: false,
             home: widget.previewHome ?? (library.connected
                 ? const Shell()

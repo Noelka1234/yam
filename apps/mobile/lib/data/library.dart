@@ -30,6 +30,10 @@ class Library extends ChangeNotifier {
   Map<int, double?> downloads = {};
   final _pending = <Song>[];
   String? error, previewTheme;
+  int _themeRevision = 0;
+  Future<void> _themeWrites = Future.value();
+  bool savingAppearance = false;
+  String get appearance => previewTheme ?? profile?.theme ?? 'glass';
   String server = '';
   Json? status;
   bool loading = true, offline = false, refreshing = false;
@@ -153,6 +157,8 @@ class Library extends ChangeNotifier {
       });
       catalogue = Catalogue(store.saved.values);
       player.attach(null, store, user, catalogue);
+      await _restoreGapless(user.key);
+      await _restoreAutoplay(user.key);
       notifyListeners();
     }
   }
@@ -186,6 +192,10 @@ class Library extends ChangeNotifier {
       if (_epoch == id && !_exiting) unawaited(logout(expired: true));
     };
     player.attach(client, store, listener, catalogue, restore: restore);
+    if (restore) {
+      await _restoreGapless(listener.key);
+      await _restoreAutoplay(listener.key);
+    }
     _monitor?.cancel();
     _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
     notifyListeners();
@@ -235,6 +245,7 @@ class Library extends ChangeNotifier {
     try {
       if (offline) return await reconnect();
       final client = online;
+      final themeRevision = _themeRevision;
       final (latest, results, updated) = await (
         client.profile(),
         client.get('mixes'),
@@ -246,8 +257,9 @@ class Library extends ChangeNotifier {
       final eqChanged =
           user.eq.enabled != latest.eq.enabled ||
           !listEquals(user.eq.bands, latest.eq.bands);
+      if (savingAppearance || themeRevision != _themeRevision) latest.theme = user.theme;
       profile = latest;
-      player.updateProfile(latest);
+      player.updateProfile(latest, catalogue: updated);
       if (eqChanged) await player.applyEq();
     } finally {
       refreshing = false;
@@ -279,14 +291,85 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> setTheme(String theme) async {
-    final listener = user;
-    await online.send('me', method: 'PUT', data: {'theme': theme});
-    if (profile?.key != listener.key) return;
-    user.theme = theme;
-    preview(null);
-    if (_session != null) {
-      _session!['theme'] = theme;
-      await device.updateTheme(listener.key, theme);
+    final client = online, key = user.key, epoch = _epoch;
+    final revision = ++_themeRevision;
+    previewTheme = theme;
+    savingAppearance = true;
+    notifyListeners();
+    bool valid() => _epoch == epoch && profile?.key == key && api == client;
+    final write = _themeWrites.then((_) async {
+      if (!valid()) return;
+      await client.send('me', method: 'PUT', data: {'theme': theme});
+      if (!valid()) return;
+      user.theme = theme;
+      if (_session != null) {
+        _session!['theme'] = theme;
+        try {
+          await device.updateTheme(key, theme);
+        } catch (_) {
+          show('Appearance saved on your server; offline preference could not be updated.');
+        }
+      }
+    });
+    _themeWrites = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    try {
+      await write;
+    } finally {
+      if (valid() && revision == _themeRevision) {
+        previewTheme = null;
+        savingAppearance = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _restoreAutoplay(String key) async {
+    try {
+      final enabled = await device.autoplay(key);
+      if (profile?.key == key) player.setAutoplay(enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setAutoplay(bool enabled) async {
+    final key = user.key;
+    player.setAutoplay(enabled);
+    try {
+      await device.setAutoplay(key, enabled);
+    } catch (_) {
+      show('Autoplay preference applies until the app closes.');
+    }
+  }
+
+  Future<void> _restoreGapless(String key) async {
+    try {
+      final enabled = await device.gapless(key);
+      if (profile?.key == key) player.setGapless(enabled);
+      if (player.supportsSmartTransitions) {
+        final smart = await device.smartTransitions(key);
+        if (profile?.key == key) player.setSmartTransitions(smart);
+      }
+    } catch (_) {
+      // Unavailable device settings must not prevent login or offline play.
+    }
+  }
+
+  Future<void> setGapless(bool enabled) async {
+    final key = user.key;
+    player.setGapless(enabled);
+    try {
+      await device.setGapless(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
+    }
+  }
+
+  Future<void> setSmartTransitions(bool enabled) async {
+    final key = user.key;
+    player.setSmartTransitions(enabled);
+    try {
+      await device.setSmartTransitions(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
     }
   }
 
@@ -423,6 +506,8 @@ class Library extends ChangeNotifier {
       api = null;
       profile = null;
       previewTheme = null;
+      savingAppearance = false;
+      _themeRevision++;
       status = null;
       files = null;
       offline = false;

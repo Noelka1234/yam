@@ -1,7 +1,7 @@
 name: Build Yam beta container (publishing paused)
 on:
   push:
-    branches: [main, review/ffprobe-metadata]
+    branches: [main, review/ffprobe-metadata, review/yam-beta-improvements]
     paths:
       - Dockerfile
       - .dockerignore
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/review/ffprobe-metadata'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/review/ffprobe-metadata' || github.ref == 'refs/heads/review/yam-beta-improvements'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

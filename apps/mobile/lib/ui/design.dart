@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -126,6 +127,12 @@ extension YamContext on BuildContext {
       glassEnabled &&
       !MediaQuery.highContrastOf(this) &&
       !MediaQuery.disableAnimationsOf(this);
+  bool get liveGlassBlur => glassEffects && Theme.of(this).platform != TargetPlatform.android;
+  bool get lightGlass => glassEnabled && colors.brightness == Brightness.light;
+  Color get glassControlForeground => lightGlass ? Colors.white : colors.onSurface;
+  Color get glassControlFill => lightGlass
+      ? (glassEffects ? const Color(0xd9232b35) : const Color(0xff232b35))
+      : glassEffects ? Colors.black.withValues(alpha: .24) : colors.surface;
   TextStyle display(double size) => TextStyle(
     fontFamily: glassEnabled
         ? 'Roboto'
@@ -413,17 +420,137 @@ class _CoverState extends State<Cover> {
 }
 
 /// One static, dimmed artwork layer per screen. Lists aren't individually blurred.
+// Android's scrolling UI must never depend on full-screen GPU readbacks.
+// Cache six tiny prepared background rasters per profile's file store.
+final _softCoverCache = Expando<Map<Object, Future<Uint8List?>>>('glass backdrop');
+
+Future<Uint8List?> _renderSoftCover(Future<Uint8List?>? source, int seed) async {
+  ui.Image? decoded, blurred;
+  ui.Picture? picture;
+  const bounds = Rect.fromLTWH(0, 0, 64, 64);
+  try {
+    try {
+      final bytes = await source;
+      if (bytes != null) {
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64,
+            targetHeight: 64, allowUpscaling: false);
+        try {
+          decoded = (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      }
+    } catch (_) {}
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.saveLayer(bounds, Paint()..imageFilter = ui.ImageFilter.blur(
+        sigmaX: 5, sigmaY: 5, tileMode: TileMode.clamp));
+    final art = decoded;
+    if (art != null) {
+      canvas.drawImageRect(art, Rect.fromLTWH(0, 0,
+          art.width.toDouble(), art.height.toDouble()), bounds,
+          Paint()..filterQuality = FilterQuality.low);
+    } else {
+      _SleevePainter(seed).paint(canvas, bounds.size);
+    }
+    canvas.restore();
+    picture = recorder.endRecording();
+    blurred = await picture.toImage(64, 64);
+    return (await blurred.toByteData(format: ui.ImageByteFormat.png))?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  } finally {
+    decoded?.dispose();
+    blurred?.dispose();
+    picture?.dispose();
+  }
+}
+
+class SoftArtworkBackdrop extends StatefulWidget {
+  const SoftArtworkBackdrop(this.song, {super.key});
+  final Song? song;
+  @override
+  State<SoftArtworkBackdrop> createState() => _SoftArtworkBackdropState();
+}
+
+class _SoftArtworkBackdropState extends State<SoftArtworkBackdrop> {
+  Object? _identity, _profileFiles;
+  Uint8List? _visible;
+  int _revision = 0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+  @override
+  void didUpdateWidget(SoftArtworkBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _resolve();
+  }
+  void _resolve() {
+    final library = context.library, song = widget.song;
+    final files = library.files, art = song?.art;
+    final seed = song == null ? 0 : (song.albumDisplayArtist + song.albumTitle)
+        .codeUnits.fold(0, (a, b) => a * 31 + b);
+    final key = art ?? seed, identity = (files, key, library.offline, library.api);
+    if (_identity == identity) return;
+    if (!identical(_profileFiles, files)) {
+      _profileFiles = files;
+      _visible = null;
+    }
+    _identity = identity;
+    final revision = ++_revision;
+    Future<Uint8List?> render() => _renderSoftCover(
+        art == null || files == null ? null :
+            files.coverBytes(library.offline ? null : library.api, art), seed);
+    final cache = files == null ? null :
+        (_softCoverCache[files] ??= <Object, Future<Uint8List?>>{});
+    final pending = cache == null ? render() :
+        (cache.remove(key) ?? render());
+    if (cache != null) {
+      cache[key] = pending;
+      while (cache.length > 6) {
+        cache.remove(cache.keys.first);
+      }
+    }
+    unawaited(pending.then((bytes) {
+      if (bytes == null && cache?[key] == pending) cache?.remove(key);
+      if (mounted && revision == _revision && bytes != null) {
+        setState(() => _visible = bytes);
+      }
+    }));
+  }
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero :
+        const Duration(milliseconds: 300),
+    layoutBuilder: (current, previous) => Stack(fit: StackFit.expand,
+        children: [...previous, ?current]),
+    child: _visible == null
+        ? const SizedBox.expand(key: ValueKey('empty-soft-backdrop'))
+        : Image.memory(_visible!, key: ObjectKey(_visible), fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium, gaplessPlayback: true),
+  );
+  @override
+  void dispose() {
+    _revision++;
+    super.dispose();
+  }
+}
+
 class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    if (!context.glassEffects) return child;
+    if (!context.glassEffects) return context.glassEnabled
+        ? Material(color: context.colors.surface, child: child) : child;
     final player = context.library.player;
     final dark = context.colors.brightness == Brightness.dark;
     return Stack(
       fit: StackFit.expand,
       children: [
+        Positioned.fill(child: ColoredBox(color: context.colors.surface)),
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -446,7 +573,7 @@ class GlassBackdrop extends StatelessWidget {
                     final song = player.current ?? (songs.isEmpty ? null : songs.first);
                     return Opacity(
                       opacity: dark ? .29 : .30,
-                      child: ImageFiltered(
+                      child: context.liveGlassBlur ? ImageFiltered(
                         imageFilter: ui.ImageFilter.blur(
                           sigmaX: 24,
                           sigmaY: 24,
@@ -455,7 +582,7 @@ class GlassBackdrop extends StatelessWidget {
                           fit: BoxFit.cover,
                           child: song == null ? const Sleeve(0, size: 160) : Cover(song, size: 160),
                         ),
-                      ),
+                      ) : SoftArtworkBackdrop(song),
                     );
                   },
                 ),
@@ -482,11 +609,12 @@ class GlassPanel extends StatelessWidget {
     }
     final dark = context.colors.brightness == Brightness.dark;
     final effects = context.glassEffects;
-    final rim = Colors.white.withValues(alpha: dark ? .48 : .88);
+    final tintedControl = control && context.lightGlass;
+    final rim = Colors.white.withValues(alpha: tintedControl ? .55 : dark ? .48 : .88);
     final corner = BorderRadius.circular(radius);
     final panel = ColoredBox(
-      color: control && effects
-          ? Colors.black.withValues(alpha: dark ? .24 : .10)
+      color: control
+          ? context.glassControlFill
           : context.colors.surface.withValues(
               alpha: effects ? (dark ? .18 : .20) : 1,
             ),
@@ -497,9 +625,9 @@ class GlassPanel extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: dark ? .21 : .44),
+                    Colors.white.withValues(alpha: tintedControl ? .16 : dark ? .21 : .44),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: dark ? .08 : .16),
+                    Colors.white.withValues(alpha: tintedControl ? .06 : dark ? .08 : .16),
                   ],
                   stops: const [0, .34, 1],
                 )
@@ -514,7 +642,7 @@ class GlassPanel extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: corner,
-      child: effects
+      child: context.liveGlassBlur
           ? BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
               child: panel,
@@ -550,8 +678,8 @@ class GlassAction extends StatelessWidget {
         ? FilledButton.styleFrom(
             backgroundColor: Colors.transparent,
             disabledBackgroundColor: Colors.transparent,
-            foregroundColor: context.colors.onSurface,
-            disabledForegroundColor: context.muted,
+            foregroundColor: context.glassControlForeground,
+            disabledForegroundColor: context.glassControlForeground.withValues(alpha: .5),
           )
         : null;
     final button = icon == null

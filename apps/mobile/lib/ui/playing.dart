@@ -10,11 +10,14 @@ class _SongSwap extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 220),
+        : const Duration(milliseconds: 320),
     switchInCurve: Curves.easeOutCubic,
     switchOutCurve: Curves.easeIn,
     transitionBuilder: (child, animation) =>
-        FadeTransition(opacity: animation, child: child),
+        FadeTransition(opacity: animation, child: SlideTransition(
+          position: Tween(begin: const Offset(.035, 0), end: Offset.zero).animate(animation),
+          child: child,
+        )),
     layoutBuilder: (current, previous) => Stack(
       alignment: Alignment.centerLeft,
       children: [...previous, ?current],
@@ -143,8 +146,8 @@ class _PlayButton extends StatelessWidget {
           context.library.guard(player.playing ? player.pause : player.play),
       style: glass
           ? IconButton.styleFrom(
-              backgroundColor: glassEffects ? Colors.transparent : context.colors.surface,
-              foregroundColor: context.colors.onSurface,
+              backgroundColor: glassEffects ? Colors.transparent : context.glassControlFill,
+              foregroundColor: context.glassControlForeground,
               fixedSize: Size.square(large ? 74 : 44),
             )
           : large ? IconButton.styleFrom(
@@ -174,11 +177,9 @@ class _PlayButton extends StatelessWidget {
       button = DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: glassEffects
-              ? Colors.black.withValues(alpha: dark ? .26 : .13)
-              : context.colors.surface,
+          color: context.glassControlFill,
           border: Border.all(color: glassEffects ? Colors.white.withValues(alpha: dark ? .64 : .92) : context.colors.outlineVariant),
-          gradient: glassEffects ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withValues(alpha: dark ? .38 : .68), Colors.transparent, Colors.white.withValues(alpha: dark ? .09 : .23)]) : null,
+          gradient: glassEffects ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withValues(alpha: dark ? .38 : .16), Colors.transparent, Colors.white.withValues(alpha: dark ? .09 : .06)]) : null,
           boxShadow: glassEffects ? [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0, 4))] : null,
         ), child: button,
       );

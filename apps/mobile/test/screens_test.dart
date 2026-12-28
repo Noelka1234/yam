@@ -304,6 +304,29 @@ void main() {
     },
   );
 
+  testWidgets('Android fast scrolling retains selected palette and no live blur', (tester) async {
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    for (final theme in ['glass-light', 'glass-dark']) {
+      await f.library.setTheme(theme);
+      await tester.pumpAndSettle();
+      final expected = tester.widget<MaterialApp>(find.byType(MaterialApp)).theme;
+      final home = find.byKey(const PageStorageKey('home'));
+      final surface = Theme.of(tester.element(home)).colorScheme.surface;
+      for (var pass = 0; pass < 4; pass++) {
+        await tester.fling(home, Offset(0, pass.isEven ? -300 : 300), 3000);
+        for (var frame = 0; frame < 16; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).theme, same(expected));
+          expect(Theme.of(tester.element(home)).colorScheme.surface, surface);
+          expect(find.byType(BackdropFilter), findsNothing);
+          expect(find.byType(ImageFiltered), findsNothing);
+          expect(find.byType(SoftArtworkBackdrop), findsWidgets);
+        }
+      }
+      expect(f.library.appearance, theme);
+    }
+  });
+
   testWidgets('Mobile glass displays artwork and accessible transport', (
     tester,
   ) async {
@@ -317,7 +340,8 @@ void main() {
     );
     await tester.tap(find.text('Play mix'));
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(SoftArtworkBackdrop), findsWidgets);
     expect(
       find.descendant(of: find.byType(Cover), matching: find.byType(Image)),
       findsWidgets,
@@ -332,7 +356,8 @@ void main() {
     await _shot(tester, 'glass-home');
     await tester.tap(find.text('First Light').last);
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(SoftArtworkBackdrop), findsWidgets);
     expect(find.text('NOW PLAYING'), findsOneWidget);
     final transport = tester.getRect(find.byKey(const ValueKey('now-playing-transport')));
     expect(transport.bottom, inInclusiveRange(810.0, 844.0));

@@ -133,6 +133,22 @@ body[data-glass='dark'] {
   background: transparent;
 }
 
+/* A single transparent card over the already-soft artwork backdrop. No
+   additional backdrop blur or frosted layers on the DJ's track rows. */
+[data-glass] .dj-section {
+  background: linear-gradient(138deg, var(--shine), transparent 33%, transparent 85%, var(--shine)), var(--film);
+  border-color: var(--rim);
+  box-shadow: var(--depth);
+}
+[data-glass] .dj-hero { background: transparent; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  [data-glass] .dj-section {
+    background: var(--panel);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+}
+
 /* Only the selected profile opts in. Keep other themes' control styles. */
 .theme[data-theme='glass'] i {
   background: linear-gradient(135deg, #fff 15%, #617281 52%, #fff5db 85%);

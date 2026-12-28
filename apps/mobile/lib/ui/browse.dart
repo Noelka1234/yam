@@ -328,33 +328,13 @@ class _DjCardState extends State<_DjCard> {
         final songs = active ? player.djUpcoming : plan?.songs ?? const <Song>[];
         final visible = all ? songs : songs.take(3);
         final control = Theme.of(context).colorScheme;
-        final mark = context.glassEnabled ? context.glassControlFill : control.primary;
-        final markText = context.glassEnabled ? context.glassControlForeground : control.onPrimary;
         final ready = !loading && !playing && plan != null && songs.isNotEmpty;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(gutter, 20, gutter, 12),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: control.surface.withValues(alpha: .76),
-              border: Border.all(color: control.outlineVariant),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
+        final content = Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Container(
-                    width: 52, height: 52,
-                    decoration: BoxDecoration(color: mark, borderRadius: BorderRadius.circular(14)),
-                    child: Icon(Icons.sensors, size: 28, color: markText),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('YOUR LIBRARY, IN THE MIX', style: context.label),
-                    Text('Yam DJ', style: context.display(29)),
-                  ])),
-                ]),
+                Text('Yam DJ', style: context.display(29)),
                 const SizedBox(height: 12),
                 Text('Made for the moment. A personal session that adapts as you listen.', style: context.note),
                 const SizedBox(height: 14),
@@ -425,8 +405,25 @@ class _DjCardState extends State<_DjCard> {
                     : 'These are your starting tracks. Nothing plays until you press Play DJ.',
                     style: context.note),
               ],
-            ),
           ),
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(gutter, 20, gutter, 12),
+          child: context.glassEnabled
+              ? GlassPanel(
+                  key: const ValueKey('dj-surface'),
+                  radius: 22,
+                  blur: false,
+                  child: content,
+                )
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: control.surface.withValues(alpha: .76),
+                    border: Border.all(color: control.outlineVariant),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: content,
+                ),
         );
       },
     );

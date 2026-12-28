@@ -603,10 +603,12 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true});
   final Widget child;
   final double radius;
   final bool control;
+  // Large content regions can reuse the pre-softened artwork behind them.
+  final bool blur;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -647,7 +649,7 @@ class GlassPanel extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: corner,
-      child: context.liveGlassBlur
+      child: blur && context.liveGlassBlur
           ? BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
               child: panel,

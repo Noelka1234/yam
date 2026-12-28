@@ -2159,10 +2159,7 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
   background: linear-gradient(135deg, color-mix(in srgb, var(--text) 7%, var(--panel)), var(--panel));
   display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
 }
-.dj-head { display:flex; align-items:center; gap:14px; }
-.dj-mark { display: grid; place-items:center; width: 54px; height: 54px; flex:none; border-radius:15px; border: 1px solid var(--line); background: var(--text); color: var(--panel); }
-.dj-kicker { font-size: 10px; font-weight: 750; letter-spacing: .12em; color: var(--dim); }
-.dj-head h2 { margin: 4px 0 0; font-size: 32px; line-height: 1.05; }
+.dj-title { margin: 0; font-size: 32px; line-height: 1.05; }
 .dj-hero p, .dj-preview p { margin: 0; font-size: 14px; line-height: 1.5; }
 .dj-preferences { width:100%; gap:10px; }
 .dj-select { display:grid; gap:5px; font-size:12px; font-weight:650; color: var(--dim); }

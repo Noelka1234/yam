@@ -530,6 +530,40 @@ void main() {
     expect(f.player.playing, isFalse);
   });
 
+  testWidgets('DJ card uses one translucent surface in both Transparent modes', (tester) async {
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    for (final mode in ['glass-light', 'glass-dark']) {
+      await f.library.setTheme(mode);
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('dj-surface'));
+      expect(panel, findsOneWidget);
+      final glass = tester.widget<GlassPanel>(panel);
+      expect(glass.control, isFalse);
+      expect(glass.blur, isFalse);
+      final clip = tester.widget<ClipRRect>(find.descendant(
+        of: panel, matching: find.byType(ClipRRect),
+      ).first);
+      expect(clip.child, isA<ColoredBox>());
+      final film = (clip.child! as ColoredBox).color;
+      expect(film.a, greaterThan(0));
+      expect(film.a, lessThan(.25));
+      expect(find.text('Yam DJ'), findsOneWidget);
+      expect(find.text('YOUR LIBRARY, IN THE MIX'), findsNothing);
+      expect(find.byIcon(Icons.sensors), findsNothing);
+      expect(find.text('Play DJ'), findsOneWidget);
+      expect(find.text('Your first tracks'), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _shot(tester, 'dj-$mode');
+    }
+    await f.library.setTheme('paper');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('dj-surface')), findsNothing);
+    expect(find.text('Yam DJ'), findsOneWidget);
+  });
+
   testWidgets('Yam DJ listening style and recommendation evidence', (tester) async {
     final f = await _start(tester, const Size(390, 844));
     await tester.tap(find.text('Mixes'));

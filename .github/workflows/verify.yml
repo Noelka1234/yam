@@ -66,6 +66,7 @@ jobs:
           node --test website/demo/demo.test.cjs
           python -m tests.albums_browser
           python -m tests.smart_transition_browser
+          python -m tests.smart_controls_browser
           python -m tests.transition_editor_browser
           python -m tests.dj_browser
           python -m tests.autoplay_browser

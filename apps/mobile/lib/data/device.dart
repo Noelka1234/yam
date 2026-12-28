@@ -37,6 +37,16 @@ class DeviceStore {
   Future<void> setSmartTransitions(String profileKey, bool enabled) =>
       _settings.setString('yam.transitions.$profileKey', enabled ? 'smart' : 'direct');
 
+  Future<SmartPreferences> smartPreferences(String profileKey) async {
+    final text = await _settings.getString('yam.smart-preferences.$profileKey');
+    if (text == null) return const SmartPreferences();
+    try { return SmartPreferences.parse(jsonDecode(text)); }
+    catch (_) { return const SmartPreferences(); }
+  }
+
+  Future<void> setSmartPreferences(String profileKey, SmartPreferences value) =>
+      _settings.setString('yam.smart-preferences.$profileKey', jsonEncode(value.toJson()));
+
   Future<Map<String, PairTransition>> pairTransitions(String profileKey) async {
     final text = await _settings.getString('yam.transition-pairs.$profileKey');
     if (text == null) return {};

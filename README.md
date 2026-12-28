@@ -147,7 +147,14 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 - **Direct streaming** is the default. Use it for original file playback and low server load.
 - **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
 - **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
-- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser.
+- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser. Open the Smart settings to
+choose **Gentle** (shorter compatible beat groups), **Balanced** (existing
+default), or **Strong** (longer compatible beat groups), and set a maximum
+overlap of 1–10 seconds (default 6). Unknown or poorly matching tracks use
+a conservative short fade regardless of strength. The maximum is a
+ceiling, not a guaranteed length. Fixed/custom pair edits take priority;
+pair Auto follows the stored global strength and ceiling even in Direct
+mode.
 
 On Android, open **Profile → Settings → Playback transitions** to enable
 **Gapless playback** or **Smart transitions** (both off by default).

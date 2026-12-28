@@ -35,7 +35,7 @@ class _TransitionEditorState extends State<_TransitionEditor> {
   bool get knownTempo => bpm != null && bpm!.isFinite && bpm! > 0;
   bool get activePair => player.isTransitionPair(widget.outgoing.id, widget.incoming.id, widget.profileKey);
   double? get requested => preset == TransitionPreset.auto
-      ? smartOverlap(widget.outgoing, widget.incoming).inMilliseconds / 1000
+      ? smartOverlap(widget.outgoing, widget.incoming, preferences: player.smartPreferences).inMilliseconds / 1000
       : transitionSeconds(double.tryParse(input.text) ?? double.nan, unit, bpm);
   bool get validLength => requested != null && requested! >= .25;
   double get overlap => validLength ? requested!.clamp(.25, limit).toDouble() : .25;
@@ -229,7 +229,7 @@ class _TransitionEditorState extends State<_TransitionEditor> {
               tilePadding: EdgeInsets.zero,
               title: const Text('About timing and preview'),
               children: [
-                Text('Bars are estimated from four beats at the outgoing tempo, not a detected beat grid. Auto adapts to cached BPM, key and energy. Actual fades may be shorter when preloading finishes late, tracks are short, or playback needs converted audio or server EQ.',
+                Text('Bars are estimated from four beats at the outgoing tempo, not a detected beat grid. Pair Auto adapts to cached BPM, key and energy using your saved global Smart controls, even in Direct mode. Actual fades may be shorter when preloading finishes late, tracks are short, or playback needs converted audio or server EQ.',
                   style: context.note),
                 const SizedBox(height: 8),
                 Text('Native audio audition is not available yet. Apply the transition and let the current song finish naturally to hear it. Play mode for other pairs stays unchanged.',

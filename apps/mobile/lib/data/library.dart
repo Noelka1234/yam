@@ -46,7 +46,7 @@ class Library extends ChangeNotifier {
   String? _day;
   final _waveforms = <String, (DateTime, WaveformEnvelope)>{};
   final _waveformJobs = <String, Future<WaveformEnvelope?>>{};
-  Future<void> _pairWrites = Future.value();
+  Future<void> _pairWrites = Future.value(), _smartWrites = Future.value();
 
   Future<WaveformEnvelope?> waveform(Song song, String edge, String profileKey) async {
     if (profile?.key != profileKey || !const ['intro', 'outro'].contains(edge)) return null;
@@ -394,6 +394,8 @@ class Library extends ChangeNotifier {
       final enabled = await device.gapless(key);
       if (profile?.key == key) player.setGapless(enabled);
       if (player.supportsSmartTransitions) {
+        final preferences = await device.smartPreferences(key);
+        if (profile?.key == key) player.setSmartPreferences(preferences);
         final pairs = await device.pairTransitions(key);
         if (profile?.key == key) player.restorePairTransitions(pairs, key);
         final smart = await device.smartTransitions(key);
@@ -412,6 +414,17 @@ class Library extends ChangeNotifier {
     } catch (_) {
       show('Playback preference applies until the app closes.');
     }
+  }
+
+  Future<void> setSmartPreferences(SmartPreferences value) async {
+    final key = user.key;
+    player.setSmartPreferences(value);
+    final normalized = player.smartPreferences;
+    _smartWrites = _smartWrites.then((_) async {
+      try { await device.setSmartPreferences(key, normalized); }
+      catch (_) { show('Smart preferences apply until the app closes.'); }
+    });
+    await _smartWrites;
   }
 
   Future<void> setSmartTransitions(bool enabled) async {

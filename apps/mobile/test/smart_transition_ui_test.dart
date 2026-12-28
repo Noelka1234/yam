@@ -10,6 +10,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:yam/data/device.dart';
 import 'package:yam/data/library.dart';
 import 'package:yam/data/models.dart';
+import 'package:yam/data/transitions.dart';
 import 'package:yam/main.dart';
 import 'package:yam/playback/output.dart';
 import 'package:yam/playback/player.dart';
@@ -69,6 +70,24 @@ void main() {
     expect(player.smartTransitions, isTrue);
     expect(player.gapless, isFalse);
     expect(tester.widget<SwitchListTile>(smart).value, isTrue);
+    expect(player.smartPreferences.strength, SmartStrength.balanced);
+    expect(player.smartPreferences.maxSeconds, 6);
+    final strong = find.widgetWithText(ChoiceChip, 'Strong');
+    await tester.scrollUntilVisible(strong, 120, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(strong);
+    await tester.tap(strong);
+    await tester.pumpAndSettle();
+    final slider = find.byKey(const ValueKey('smart-max-overlap'));
+    await tester.scrollUntilVisible(slider, 100, scrollable: find.byType(Scrollable).first);
+    final rect = tester.getRect(slider);
+    await tester.tapAt(Offset(rect.left + rect.width * .25, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(player.smartPreferences.strength, SmartStrength.strong);
+    expect(player.smartPreferences.maxSeconds, lessThan(6));
+    final saved = await DeviceStore().smartPreferences(key);
+    expect(saved.strength, SmartStrength.strong);
+    expect(saved.maxSeconds, player.smartPreferences.maxSeconds);
+    expect((await DeviceStore().smartPreferences('b'*32)).maxSeconds, 6);
     // The full Settings list is lazy: bringing Smart into view may unmount
     // Gapless above it. Scroll back before inspecting or tapping that tile.
     await tester.scrollUntilVisible(gapless, -120, scrollable: find.byType(Scrollable).first);

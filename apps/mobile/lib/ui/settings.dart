@@ -46,18 +46,21 @@ class _Settings extends StatelessWidget {
             if (library.player.supportsSmartTransitions)
               ListenableBuilder(
                 listenable: library.player,
-                builder: (context, _) => SwitchListTile(
-                  title: const Text('Smart transitions'),
-                  subtitle: const Text(
-                    'Adapt overlapping song endings using local BPM, key, rhythm and energy. '
-                    'No tempo changes or beat synchronization. Downloads work offline; '
-                    'converted streams and server EQ use direct playback.',
+                builder: (context, _) => Column(children: [
+                  SwitchListTile(
+                    title: const Text('Smart transitions'),
+                    subtitle: const Text(
+                      'Adapt overlapping song endings using local BPM, key, rhythm and energy. '
+                      'No tempo changes or beat synchronization. Downloads work offline; '
+                      'converted streams and server EQ use direct playback.',
+                    ),
+                    value: library.player.smartTransitions,
+                    onChanged: (enabled) => library.guard(
+                      () => library.setSmartTransitions(enabled),
+                    ),
                   ),
-                  value: library.player.smartTransitions,
-                  onChanged: (enabled) => library.guard(
-                    () => library.setSmartTransitions(enabled),
-                  ),
-                ),
+                  if (library.player.smartTransitions) const _SmartSettings(),
+                ]),
               ),
           ],
           const Heading('Autoplay'),
@@ -389,6 +392,70 @@ class _EqualizerState extends State<_Equalizer> {
           child: Text(saving ? 'Saving…' : 'Save'),
         ),
       ],
+    );
+  }
+}
+
+
+class _SmartSettings extends StatefulWidget {
+  const _SmartSettings();
+  @override
+  State<_SmartSettings> createState() => _SmartSettingsState();
+}
+
+class _SmartSettingsState extends State<_SmartSettings> {
+  int? drag;
+  @override
+  Widget build(BuildContext context) {
+    final library = context.library, prefs = library.player.smartPreferences;
+    final cap = drag ?? prefs.maxSeconds;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 4, gutter, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Transition strength', style: context.label),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final strength in SmartStrength.values)
+              ChoiceChip(
+                label: Text(switch(strength) {
+                  SmartStrength.gentle => 'Gentle',
+                  SmartStrength.balanced => 'Balanced',
+                  SmartStrength.strong => 'Strong',
+                }),
+                selected: prefs.strength == strength,
+                onSelected: (_) => library.guard(() => library.setSmartPreferences(
+                  SmartPreferences(strength: strength, maxSeconds: prefs.maxSeconds),
+                )),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text(switch(prefs.strength) {
+            SmartStrength.gentle => 'Shorter, subtle blends for matching songs.',
+            SmartStrength.balanced => 'Adaptive beat-based blends (default).',
+            SmartStrength.strong => 'Longer blends when songs are compatible.',
+          }, style: context.note),
+          const SizedBox(height: 12),
+          Text('Maximum overlap: $cap seconds', key: const ValueKey('smart-max-label'),
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+          Slider(
+            key: const ValueKey('smart-max-overlap'),
+            value: cap.toDouble(), min: 1, max: 10, divisions: 9,
+            label: '$cap seconds', semanticFormatterCallback: (v) => '${v.round()} seconds maximum',
+            onChanged: (value) => setState(() => drag = value.round()),
+            onChangeEnd: (value) {
+              setState(() => drag = null);
+              library.guard(() => library.setSmartPreferences(
+                SmartPreferences(strength: library.player.smartPreferences.strength,
+                  maxSeconds: value.round()),
+              ));
+            },
+          ),
+          Text('Maximum is a ceiling, not a fixed fade. Poor matches stay short. '
+            'Fixed and custom song-pair edits take priority; pair Auto follows these settings.', style: context.note),
+        ],
+      ),
     );
   }
 }

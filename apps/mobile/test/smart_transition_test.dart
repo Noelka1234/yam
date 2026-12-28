@@ -193,6 +193,57 @@ void main() {
     expect(restored.loudnessDb, -18);
   });
 
+  test('Global Smart strength and cap scale compatible beat groups but preserve fallbacks', () {
+    final a = _song(1), b = _song(2);
+    const gentle = SmartPreferences(strength: SmartStrength.gentle, maxSeconds: 10);
+    const strong = SmartPreferences(strength: SmartStrength.strong, maxSeconds: 10);
+    expect(smartOverlap(a, b, preferences: gentle), const Duration(seconds: 2));
+    expect(smartOverlap(a, b), const Duration(seconds: 4));
+    expect(smartOverlap(a, b, preferences: strong), const Duration(seconds: 8));
+    expect(smartOverlap(a, b, preferences: const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 1)), const Duration(seconds: 1));
+    expect(smartOverlap(a, _song(2, changes: {'bpm': 75}), preferences: strong), const Duration(milliseconds: 650));
+    expect(smartOverlap(a, _song(2, changes: {'bpm': null}), preferences: strong), const Duration(seconds: 1));
+    expect(SmartPreferences.parse({'strength': 'unknown', 'maxSeconds': 99}).maxSeconds, 6);
+  });
+
+  test('Actual native global Strong overlap is capped; pair override takes priority', () async {
+    final f = _Fixture();
+    await f.start(offline: true);
+    addTearDown(f.close);
+    final player = f.player, out = f.decks.first;
+    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 10));
+    await settle();
+    out.at(16);
+    await settle();
+    expect(f.decks, hasLength(2));
+    final into = f.decks.last;
+    out.at(21);
+    await settle();
+    expect(into.playing, isFalse);
+    // Set smaller global cap while standby is ready, prior to audible join.
+    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.strong, maxSeconds: 1));
+    await settle();
+    out.at(22);
+    await settle();
+    expect(into.playing, isFalse);
+    player.setPairTransition(1, 2, f.profile.key,
+      const PairTransition(TransitionPreset.custom, Duration(seconds: 3)));
+    await settle();
+    out.at(27);
+    await settle();
+    expect(into.playing, isTrue); // custom 3s override ignores global 1s cap
+    // A settings change during an audible fade affects future adaptive pairs only.
+    player.setSmartPreferences(const SmartPreferences(strength: SmartStrength.gentle, maxSeconds: 1));
+    await settle();
+    expect(out.playing && into.playing, isTrue);
+    into.at(3);
+    out.complete();
+    await settle();
+    expect(player.current!.id, 2);
+    expect(player.position, const Duration(seconds: 3));
+    expect(player.smartPreferences.maxSeconds, 1);
+  });
+
   test('Custom pair uses its actual 8-second native fade in Direct mode, then restores Direct', () async {
     final f = _Fixture();
     await f.start(offline: true, smart: false);

@@ -1,11 +1,15 @@
 import 'dart:math' as math;
 
 import '../data/models.dart';
+import '../data/transitions.dart';
 
 /// The native planner uses the same conservative rules as the web planner.
 /// All inputs come from Yam's existing local analysis; no audio is decoded or
 /// inspected here, and a beat-length overlap is not beat-phase synchronization.
-Duration smartOverlap(Song outgoing, Song incoming) {
+Duration smartOverlap(Song outgoing, Song incoming, {
+  SmartPreferences preferences = const SmartPreferences(),
+}) {
+  final cap = preferences.maxSeconds.clamp(1, 10);
   if (outgoing.id == incoming.id) return Duration.zero;
   if (!_analysed(outgoing) || !_analysed(incoming)) {
     return const Duration(seconds: 1);
@@ -29,11 +33,15 @@ Duration smartOverlap(Song outgoing, Song incoming) {
       math.min(outgoing.pulse!, incoming.pulse!) >= .4) {
     beats = 8;
   }
+  // Strength only scales compatible beat groups. Unknown or clearly
+  // mismatched tracks retain the same conservative fallback.
+  if (preferences.strength == SmartStrength.gentle) beats = math.max(1, beats ~/ 2);
+  if (preferences.strength == SmartStrength.strong) beats *= 2;
   final period = 60 / a;
-  while (beats > 1 && beats * period > 6) {
+  while (beats > 1 && beats * period > cap) {
     beats ~/= 2;
   }
-  return seconds(math.min(6, beats * period));
+  return seconds(math.min(cap, beats * period));
 }
 
 bool _analysed(Song song) {

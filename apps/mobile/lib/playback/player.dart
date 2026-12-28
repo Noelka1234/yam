@@ -73,6 +73,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   String djDiscovery = 'balanced';
   bool _gapless = false, _smart = false;
   final _pairTransitions = <String, PairTransition>{};
+  SmartPreferences _smartPreferences = const SmartPreferences();
+  SmartPreferences get smartPreferences => _smartPreferences;
   AudioSource? _nativeCurrent;
   _PreparedTrack? _prepared;
   bool _preparedReady = false;
@@ -134,6 +136,25 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     return !committed;
   }
 
+  void setSmartPreferences(SmartPreferences value) {
+    final normalized = SmartPreferences.parse(value.toJson());
+    if (_smartPreferences.strength == normalized.strength &&
+        _smartPreferences.maxSeconds == normalized.maxSeconds) {
+      return;
+    }
+    _smartPreferences = normalized;
+    final engine = output;
+    // Do not cancel an already-started join or a fixed pair-specific edit.
+    // The following automatic pair picks up the new global preferences.
+    final from = current, to = nextTrack;
+    final pair = from != null && to != null ? pairTransition(from.id, to.id) : null;
+    final adaptive = pair == null ? smartTransitions : pair.preset == TransitionPreset.auto;
+    if (adaptive && !(engine is DeckMixer && engine.transitionInProgress)) {
+      _planNext();
+    }
+    notifyListeners();
+  }
+
   // Direct is the default. Do not reload or seek the current track when the
   // user changes how the next automatic track will be joined.
   void setGapless(bool value) {
@@ -175,7 +196,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           (smartTransitions || pair != null);
       final overlap = useSmart && outgoing != null && song != null
           ? (pair != null && pair.preset != TransitionPreset.auto
-              ? pair.overlap : smartOverlap(outgoing, song))
+              ? pair.overlap : smartOverlap(outgoing, song,
+                  preferences: _smartPreferences))
           : Duration.zero;
       // Only downloaded file pairs enter the native concatenated queue.
       // Smart overlaps standalone sources on separate decks.
@@ -373,7 +395,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     Catalogue catalogue, {
     bool restore = true,
   }) {
-    if (_profile?.key != profile.key) _pairTransitions.clear();
+    if (_profile?.key != profile.key) {
+      _pairTransitions.clear();
+      _smartPreferences = const SmartPreferences();
+    }
     if (_api != client || _profile?.key != profile.key) {
       if (_autoplayPending) unawaited(stop());
       _stopDj();
@@ -418,6 +443,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _catalogue = null;
     _gapless = _smart = false;
     _pairTransitions.clear();
+    _smartPreferences = const SmartPreferences();
     _nativeCurrent = null;
     _prepared = null;
     _preparedReady = false;

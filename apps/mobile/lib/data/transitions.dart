@@ -5,6 +5,30 @@ import 'models.dart';
 enum TransitionPreset { auto, fade, custom }
 enum TransitionUnit { seconds, beats, bars }
 
+enum SmartStrength { gentle, balanced, strong }
+
+/// Global adaptive defaults, independent of explicitly edited song pairs.
+class SmartPreferences {
+  const SmartPreferences({
+    this.strength = SmartStrength.balanced, this.maxSeconds = 6,
+  });
+  final SmartStrength strength;
+  final int maxSeconds;
+
+  static SmartPreferences parse(dynamic value) {
+    if (value is! Map) return const SmartPreferences();
+    final strength = SmartStrength.values.where((item) => item.name == value['strength']).firstOrNull;
+    final limit = value['maxSeconds'];
+    return SmartPreferences(
+      strength: strength ?? SmartStrength.balanced,
+      maxSeconds: limit is int && limit >= 1 && limit <= 10 ? limit : 6,
+    );
+  }
+
+  Json toJson() => {'strength': strength.name, 'maxSeconds': maxSeconds};
+}
+
+
 /// Stored only for an ordered pair on this device and signed-in profile.
 class PairTransition {
   const PairTransition(this.preset, this.overlap);

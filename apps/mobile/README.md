@@ -39,7 +39,7 @@ work. Update your server if it does not yet support the waveform endpoint.
 Choose **Auto** for Yam's local adaptive planner, **Fade** for fixed seconds,
 or **Custom** for seconds, estimated beats or four-beat bars. The slider
 and number field adjust the planned overlap, up to 10 seconds (and at most
-half the shorter track). Auto stays at its conservative six-second maximum.
+half the shorter track). Auto follows the global Smart transition policy. Balanced defaults to a six-second ceiling; Gentle and Strong adjust compatible beat lengths, and the maximum is adjustable from one to ten seconds. Poorly matched or unmeasured audio retains a short conservative fade.
 The saved preference is local to this profile/device and this ordered song
 pair, with other joins retaining the normal Direct, Gapless or Smart mode.
 Repeat-one cannot overlap a song with itself. Saving an edit after a join

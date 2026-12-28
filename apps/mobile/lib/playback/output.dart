@@ -4,11 +4,15 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../data/client.dart';
 import '../data/models.dart';
+
+part 'deck_mixer.dart';
 
 /// The native player receives a local source ID. Only this Dart client handles
 /// the session cookie. Byte ranges use an exclusive end here and inclusive HTTP.
@@ -83,8 +87,33 @@ abstract interface class GaplessOutput implements Output {
   Future<bool> prepareNext(AudioSource current, AudioSource? next);
 }
 
-class NativeOutput implements GaplessOutput {
-  final _player = AudioPlayer(useLazyPreparation: !Platform.isAndroid);
+/// Optional standalone original-source overlap. A zero fade uses the
+/// direct path. The application advances only on a native completion.
+abstract interface class SmartOutput implements GaplessOutput {
+  bool get supportsSmartTransitions;
+  Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap);
+}
+
+/// One native player; used alone on iOS, and at most twice on Android.
+abstract interface class FadeDeck implements GaplessOutput {
+  Duration? get duration;
+  Future<void> gain(double level);
+  Future<void> close();
+}
+
+class _NativeDeck implements FadeDeck {
+  _NativeDeck({required bool automaticFocus})
+      : _player = AudioPlayer(
+          handleInterruptions: automaticFocus,
+          handleAudioSessionActivation: automaticFocus,
+        );
+  final AudioPlayer _player;
+  @override
+  Duration? get duration => _player.duration;
+  @override
+  Future<void> gain(double level) => _player.setVolume(level);
+  @override
+  Future<void> close() => _player.dispose();
   Future<void> _mutations = Future.value();
   int _loadGeneration = 0;
 
@@ -110,6 +139,9 @@ class NativeOutput implements GaplessOutput {
       _edit((generation) async {
         bool valid() => generation == _loadGeneration && activeSource == current;
         if (!valid()) return false;
+        // A streamed pair must never become an eager native source sequence.
+        // Clearing the successor on a standalone stream is always allowed.
+        if (next is YamSource || current is YamSource && next != null) return false;
         // Only the active track and its immediate successor are retained.
         final before = _player.currentIndex ?? 0;
         if (before > 0) {
@@ -172,4 +204,14 @@ class NativeOutput implements GaplessOutput {
     await _mutations;
     if (generation == _loadGeneration) await _player.stop();
   }
+}
+
+/// Android has a shared focus/session controller for its two decks. iOS
+/// retains just_audio's original automatic session handling and one deck.
+class NativeOutput extends DeckMixer {
+  NativeOutput() : super(
+      () => _NativeDeck(automaticFocus: !Platform.isAndroid),
+      enableSmart: Platform.isAndroid,
+      session: Platform.isAndroid ? _AndroidPlaybackSession() : null,
+    );
 }

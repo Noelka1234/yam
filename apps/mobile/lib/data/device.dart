@@ -24,6 +24,12 @@ class DeviceStore {
   Future<void> setGapless(String profileKey, bool enabled) =>
       _settings.setBool('yam.gapless.$profileKey', enabled);
 
+  Future<bool> autoplay(String profileKey) async =>
+      await _settings.getBool('yam.autoplay.$profileKey') ?? true;
+
+  Future<void> setAutoplay(String profileKey, bool enabled) =>
+      _settings.setBool('yam.autoplay.$profileKey', enabled);
+
   Future<String?> get lastServer => _settings.getString('yam.host');
   Future<void> rememberServer(Uri uri) =>
       _settings.setString('yam.host', uri.origin);

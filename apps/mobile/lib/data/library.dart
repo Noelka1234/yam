@@ -158,6 +158,7 @@ class Library extends ChangeNotifier {
       catalogue = Catalogue(store.saved.values);
       player.attach(null, store, user, catalogue);
       await _restoreGapless(user.key);
+      await _restoreAutoplay(user.key);
       notifyListeners();
     }
   }
@@ -191,7 +192,10 @@ class Library extends ChangeNotifier {
       if (_epoch == id && !_exiting) unawaited(logout(expired: true));
     };
     player.attach(client, store, listener, catalogue, restore: restore);
-    if (restore) await _restoreGapless(listener.key);
+    if (restore) {
+      await _restoreGapless(listener.key);
+      await _restoreAutoplay(listener.key);
+    }
     _monitor?.cancel();
     _monitor = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
     notifyListeners();
@@ -255,7 +259,7 @@ class Library extends ChangeNotifier {
           !listEquals(user.eq.bands, latest.eq.bands);
       if (savingAppearance || themeRevision != _themeRevision) latest.theme = user.theme;
       profile = latest;
-      player.updateProfile(latest);
+      player.updateProfile(latest, catalogue: updated);
       if (eqChanged) await player.applyEq();
     } finally {
       refreshing = false;
@@ -316,6 +320,23 @@ class Library extends ChangeNotifier {
         savingAppearance = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> _restoreAutoplay(String key) async {
+    try {
+      final enabled = await device.autoplay(key);
+      if (profile?.key == key) player.setAutoplay(enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setAutoplay(bool enabled) async {
+    final key = user.key;
+    player.setAutoplay(enabled);
+    try {
+      await device.setAutoplay(key, enabled);
+    } catch (_) {
+      show('Autoplay preference applies until the app closes.');
     }
   }
 

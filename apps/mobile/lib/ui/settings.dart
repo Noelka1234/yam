@@ -46,6 +46,16 @@ class _Settings extends StatelessWidget {
               ),
             ),
           ],
+          const Heading('Autoplay'),
+          ListenableBuilder(
+            listenable: library.player,
+            builder: (context, _) => SwitchListTile(
+              title: const Text('Continue with similar songs'),
+              subtitle: const Text('After an album or queue finishes, find related songs on your Yam server.'),
+              value: library.player.autoplay,
+              onChanged: (value) => library.guard(() => library.setAutoplay(value)),
+            ),
+          ),
           if (!library.offline) ...[
             const Heading('Appearance'),
             Padding(

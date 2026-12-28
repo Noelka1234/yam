@@ -34,7 +34,7 @@ Future<void> settle() async {
 }
 
 void main() {
-  test('Android native prepared track advances without reopening and preserves controls', () async {
+  test('Android remote streams use direct playback and preserve controls', () async {
     final folder = await Directory.systemTemp.createTemp('yam-gapless-test');
     final files = _LocalFiles(folder, 'a' * 32);
     final output = TestGaplessOutput();
@@ -56,7 +56,7 @@ void main() {
     expect(output.nextSource, isNull);
     player.setGapless(true);
     await settle();
-    expect((output.nextSource! as YamSource).id, songs[1].id);
+    expect(output.nextSource, isNull);
     await player.pause();
     await player.seek(const Duration(seconds: 9));
     expect(player.position.inSeconds, 9);
@@ -65,25 +65,25 @@ void main() {
     await settle();
     output.nativeAdvance();
     await settle();
-    expect(output.loads, 1);
+    expect(output.loads, 2);
     expect(player.current, songs[1]);
     expect(player.playing, isTrue);
     expect(player.position, Duration.zero);
     expect(player.mediaItem.value?.id, songs[1].id.toString());
-    expect((output.nextSource! as YamSource).id, songs[2].id);
+    expect(output.nextSource, isNull);
     expect(api.sent.any((request) => request.$2['outcome'] == 'finish'), isTrue);
     player.move(3, 2);
     await settle();
-    expect((output.nextSource! as YamSource).id, songs[3].id);
+    expect(output.nextSource, isNull);
     player.setGapless(false);
     await settle();
     expect(output.nextSource, isNull);
     expect(player.current, songs[1]);
-    expect(output.loads, 1);
+    expect(output.loads, 2);
     await player.skipToNext();
     await settle();
     expect(player.current, songs[3]);
-    expect(output.loads, 2);
+    expect(output.loads, 3);
     expect(output.nextSource, isNull);
   });
 

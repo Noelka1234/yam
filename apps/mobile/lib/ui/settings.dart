@@ -36,7 +36,7 @@ class _Settings extends StatelessWidget {
                 title: const Text('Gapless playback'),
                 subtitle: Text(
                   library.player.gapless
-                      ? 'Preload the next original track. Downloads work offline; converted streams and server EQ use direct playback.'
+                      ? 'Preload the next downloaded track when both tracks are downloaded. Streaming and server EQ use direct playback.'
                       : 'Direct playback · Load each song when it starts.',
                 ),
                 value: library.player.gapless,

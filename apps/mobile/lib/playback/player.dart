@@ -98,7 +98,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       final song = next == null ? null : order.songs[next];
       // Converted streams may have an uncertain duration, and reconnecting
       // or setting EQ uses the established direct playback path.
-      final allowed = gapless && !_converted && song != null &&
+      final allowed = gapless && _local && source is UriAudioSource &&
+          source.uri.scheme == 'file' && !_converted && song != null &&
           !(_profile?.eq.enabled ?? false) && !requiresMP3(song);
       final existing = _prepared;
       if (allowed && _preparedReady && existing != null && existing.song == song) return;
@@ -111,13 +112,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         _preparedReady = false;
         if (!allowed) return;
         final cached = _files?.audio(song.id);
-        final local = cached != null && await cached.exists();
-        if (!valid() || !local && _api == null) return;
-        final incoming = local
-            ? AudioSource.file(cached.path)
-            : YamSource(_api!, song.id, convert: false, eq: false,
-                offset: Duration.zero);
-        final prepared = _PreparedTrack(incoming, song, local);
+        if (cached == null || !await cached.exists() || !valid()) return;
+        final incoming = AudioSource.file(cached.path);
+        final prepared = _PreparedTrack(incoming, song, true);
         _prepared = prepared;
         _preparedReady = false;
         final ready = await engine.prepareNext(source, incoming);

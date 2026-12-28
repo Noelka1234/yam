@@ -121,7 +121,7 @@ extension YamContext on BuildContext {
   Library get library => Store.of(this);
   Color get muted => colors.onSurfaceVariant;
   bool get glassEnabled =>
-      glassModes.containsKey(library.previewTheme ?? library.profile?.theme ?? 'glass');
+      glassModes.containsKey(library.appearance);
   bool get glassEffects =>
       glassEnabled &&
       !MediaQuery.highContrastOf(this) &&
@@ -146,7 +146,9 @@ extension YamContext on BuildContext {
     letterSpacing: 1.45,
   );
   Future<void> open(Widget screen) =>
-      Navigator.push(this, MaterialPageRoute<void>(builder: (_) => screen));
+      Navigator.push(this, MaterialPageRoute<void>(
+        allowSnapshotting: false, builder: (_) => screen,
+      ));
 }
 
 class Mark extends StatelessWidget {

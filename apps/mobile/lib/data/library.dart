@@ -30,6 +30,10 @@ class Library extends ChangeNotifier {
   Map<int, double?> downloads = {};
   final _pending = <Song>[];
   String? error, previewTheme;
+  int _themeRevision = 0;
+  Future<void> _themeWrites = Future.value();
+  bool savingAppearance = false;
+  String get appearance => previewTheme ?? profile?.theme ?? 'glass';
   String server = '';
   Json? status;
   bool loading = true, offline = false, refreshing = false;
@@ -237,6 +241,7 @@ class Library extends ChangeNotifier {
     try {
       if (offline) return await reconnect();
       final client = online;
+      final themeRevision = _themeRevision;
       final (latest, results, updated) = await (
         client.profile(),
         client.get('mixes'),
@@ -248,6 +253,7 @@ class Library extends ChangeNotifier {
       final eqChanged =
           user.eq.enabled != latest.eq.enabled ||
           !listEquals(user.eq.bands, latest.eq.bands);
+      if (savingAppearance || themeRevision != _themeRevision) latest.theme = user.theme;
       profile = latest;
       player.updateProfile(latest);
       if (eqChanged) await player.applyEq();
@@ -281,14 +287,35 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> setTheme(String theme) async {
-    final listener = user;
-    await online.send('me', method: 'PUT', data: {'theme': theme});
-    if (profile?.key != listener.key) return;
-    user.theme = theme;
-    preview(null);
-    if (_session != null) {
-      _session!['theme'] = theme;
-      await device.updateTheme(listener.key, theme);
+    final client = online, key = user.key, epoch = _epoch;
+    final revision = ++_themeRevision;
+    previewTheme = theme;
+    savingAppearance = true;
+    notifyListeners();
+    bool valid() => _epoch == epoch && profile?.key == key && api == client;
+    final write = _themeWrites.then((_) async {
+      if (!valid()) return;
+      await client.send('me', method: 'PUT', data: {'theme': theme});
+      if (!valid()) return;
+      user.theme = theme;
+      if (_session != null) {
+        _session!['theme'] = theme;
+        try {
+          await device.updateTheme(key, theme);
+        } catch (_) {
+          show('Appearance saved on your server; offline preference could not be updated.');
+        }
+      }
+    });
+    _themeWrites = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    try {
+      await write;
+    } finally {
+      if (valid() && revision == _themeRevision) {
+        previewTheme = null;
+        savingAppearance = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -444,6 +471,8 @@ class Library extends ChangeNotifier {
       api = null;
       profile = null;
       previewTheme = null;
+      savingAppearance = false;
+      _themeRevision++;
       status = null;
       files = null;
       offline = false;

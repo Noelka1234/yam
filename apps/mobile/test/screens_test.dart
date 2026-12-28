@@ -273,7 +273,7 @@ void main() {
   });
 
   testWidgets(
-    'Glass preview can be cancelled, saved and reset on a narrow phone',
+    'Transparent selections save immediately and survive reopening settings',
     (tester) async {
       final f = await _start(tester, const Size(360, 740));
       Future<void> tap(Finder item) async {
@@ -286,17 +286,17 @@ void main() {
       await tap(find.byTooltip('Settings'));
       await tap(find.text('Transparent'));
       await tap(find.text('Dark'));
-      expect(f.library.previewTheme, 'glass-dark');
-      expect(f.library.user.theme, 'paper');
+      expect(f.library.previewTheme, isNull);
+      expect(f.library.user.theme, 'glass-dark');
       expect(
         Theme.of(tester.element(find.text('Dark'))).brightness,
         Brightness.dark,
       );
-      await tap(find.text('Cancel'));
-      expect(f.library.previewTheme, isNull);
-      await tap(find.text('Transparent'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Settings'));
+      expect(f.library.appearance, 'glass-dark');
       await tap(find.text('Light'));
-      await tap(find.text('Save appearance'));
       expect(f.library.user.theme, 'glass-light');
       expect(f.library.previewTheme, isNull);
       await tap(find.text('Reset to Transparent'));

@@ -56,9 +56,9 @@ class _Settings extends StatelessWidget {
                   ChoiceChip(
                     label: const Text('Transparent'),
                     selected: glassModes.containsKey(theme),
-                    onSelected: (_) => library.preview(
-                      glassModes.containsKey(user.theme) ? user.theme : 'glass',
-                    ),
+                    onSelected: (_) => library.guard(() => library.setTheme(
+                      glassModes.containsKey(theme) ? theme : 'glass',
+                    )),
                   ),
                   for (final name in ['paper', 'ember', 'lagoon'])
                     ChoiceChip(
@@ -83,7 +83,7 @@ class _Settings extends StatelessWidget {
                           ChoiceChip(
                             label: Text(entry.value),
                             selected: theme == entry.key,
-                            onSelected: (_) => library.preview(entry.key),
+                            onSelected: (_) => library.guard(() => library.setTheme(entry.key)),
                           ),
                       ],
                     ),
@@ -91,22 +91,8 @@ class _Settings extends StatelessWidget {
                       'The artwork lights the background; glass controls become solid when high contrast or reduced motion is enabled.',
                       style: context.note,
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (library.previewTheme != null) ...[
-                          TextButton(
-                            onPressed: () => library.preview(null),
-                            child: const Text('Cancel'),
-                          ),
-                          GlassAction(
-                            onPressed: () =>
-                                library.guard(() => library.setTheme(theme)),
-                            child: const Text('Save appearance'),
-                          ),
-                        ],
-                      ],
-                    ),
+                    if (library.savingAppearance)
+                      const Text('Saving appearance…'),
                   ],
                 ),
               ),

@@ -28,9 +28,12 @@ class Song {
       year = json['year']?.toString(),
       genre = json['genre'],
       art = json['art'],
-      bpm = (json['bpm'] as num?)?.round(),
+      tempo = (json['bpm'] as num?)?.toDouble(),
       key = json['musical_key'],
-      energy = (json['energy'] as num?)?.toDouble();
+      energy = (json['energy'] as num?)?.toDouble(),
+      pulse = (json['pulse'] as num?)?.toDouble(),
+      loudnessDb = (json['loudness_db'] as num?)?.toDouble(),
+      analysisFailed = json['analysis_failed'] == 1 || json['analysis_failed'] == true;
 
   final int id, disc, number;
   final Duration duration;
@@ -39,8 +42,9 @@ class Song {
   List<String> get browseArtists => artistNames.isEmpty ? [artist] : artistNames;
   final String? genre, year, art, key, albumId;
   final String albumTitle, albumDisplayArtist;
-  final int? bpm;
-  final double? energy;
+  int? get bpm => tempo?.round();
+  final double? tempo, energy, pulse, loudnessDb;
+  final bool analysisFailed;
 
   (String, String) get albumKey => albumId != null
       ? ('id', albumId!)
@@ -81,9 +85,12 @@ class Song {
     'duration': duration.inMilliseconds / 1000,
     'track_number': number,
     'disc_number': disc,
-    'bpm': bpm,
+    'bpm': tempo,
     'musical_key': key,
     'energy': energy,
+    'pulse': pulse,
+    'loudness_db': loudnessDb,
+    'analysis_failed': analysisFailed ? 1 : 0,
   };
 }
 

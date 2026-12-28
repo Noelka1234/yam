@@ -21,6 +21,11 @@ import 'helpers.dart';
 class _LocalStore extends Fake implements DeviceStore {
   @override
   Future<void> forget() async {}
+  bool rememberedGapless = false;
+  @override
+  Future<void> setGapless(String profileKey, bool enabled) async {
+    rememberedGapless = enabled;
+  }
 }
 
 class _Files extends DeviceFiles {
@@ -147,7 +152,9 @@ class _Client extends YamClient {
 }
 
 class _AppFixture {
-  final output = TestOutput();
+  _AppFixture({bool gapless = false})
+      : output = gapless ? TestGaplessOutput() : TestOutput();
+  final TestOutput output;
   final api = _Client();
   late final player = YamPlayer(output);
   late final library = Library(_LocalStore(), player)..loading = false;
@@ -233,11 +240,12 @@ Future<_AppFixture> _start(
   Size size, {
   bool connected = true,
   bool artwork = false,
+  bool gapless = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final fixture = _AppFixture();
+  final fixture = _AppFixture(gapless: gapless);
   if (connected) fixture.connect(artwork: artwork);
   addTearDown(fixture.dispose);
   await _fonts(tester);
@@ -249,6 +257,21 @@ Future<_AppFixture> _start(
 }
 
 void main() {
+  testWidgets('Android playback transition switch works offline and saves on device', (tester) async {
+    final f = await _start(tester, const Size(360, 740), gapless: true);
+    f.library.offline = true;
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final gapless = find.widgetWithText(SwitchListTile, 'Gapless playback');
+    expect(gapless, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(gapless).value, isFalse);
+    await tester.tap(gapless);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, isTrue);
+    expect((f.library.device as _LocalStore).rememberedGapless, isTrue);
+    expect(tester.widget<SwitchListTile>(gapless).value, isTrue);
+  });
+
   testWidgets(
     'Glass preview can be cancelled, saved and reset on a narrow phone',
     (tester) async {

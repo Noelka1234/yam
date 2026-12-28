@@ -10,6 +10,7 @@ import '../data/device.dart';
 import '../data/models.dart';
 import 'output.dart';
 import 'queue.dart';
+import 'smart_transition.dart';
 
 class _DjSession {
   _DjSession(this.mood, this.discovery, this.catalogue, this.client);
@@ -18,6 +19,14 @@ class _DjSession {
   final Catalogue catalogue;
   final YamClient client;
   bool pending = false, exhausted = false;
+}
+
+class _PreparedTrack {
+  const _PreparedTrack(this.source, this.song, this.local, this.smart);
+
+  final AudioSource source;
+  final Song song;
+  final bool local, smart;
 }
 
 class YamPlayer extends BaseAudioHandler with ChangeNotifier {
@@ -52,6 +61,142 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   _DjSession? _dj;
   int _djRequest = 0;
   String djDiscovery = 'balanced';
+  bool _gapless = false, _smart = false;
+  AudioSource? _nativeCurrent;
+  _PreparedTrack? _prepared;
+  bool _preparedReady = false;
+  int _planId = 0;
+  Future<void> _preparing = Future.value();
+
+  GaplessOutput? get _gaplessOutput {
+    final engine = output;
+    return engine is GaplessOutput && engine.supportsGapless ? engine : null;
+  }
+
+  bool get supportsGapless => _gaplessOutput != null;
+  bool get gapless => supportsGapless && _gapless && !_smart;
+  bool get supportsSmartTransitions {
+    final engine = output;
+    return engine is SmartOutput && engine.supportsSmartTransitions;
+  }
+  bool get smartTransitions => supportsSmartTransitions && _smart;
+
+  // Direct is the default. Do not reload or seek the current track when the
+  // user changes how the next automatic track will be joined.
+  void setGapless(bool value) {
+    if (_gapless == value) return;
+    _gapless = value;
+    if (value) _smart = false;
+    _planNext();
+    notifyListeners();
+  }
+
+  void setSmartTransitions(bool value) {
+    if (!supportsSmartTransitions || _smart == value) return;
+    _smart = value;
+    if (value) _gapless = false;
+    _planNext();
+    notifyListeners();
+  }
+
+  // This method is deliberately not on the position tick or playback hot
+  // path. Only a queue/mode/source change prepares the next original source.
+  void _planNext() {
+    final engine = _gaplessOutput, source = _nativeCurrent;
+    final plan = ++_planId, token = _serial;
+    if (engine == null || source == null || !_loaded || _loading) return;
+    bool valid() => plan == _planId && token == _serial && _loaded &&
+        !_loading && _nativeCurrent == source && engine.activeSource == source;
+    _preparing = _preparing.then((_) async {
+      if (!valid()) return;
+      final next = order.next(automatic: true);
+      final song = next == null ? null : order.songs[next];
+      // Converted streams may have an uncertain duration, and reconnecting
+      // or setting EQ uses the established direct playback path.
+      final useSmart = smartTransitions && engine is SmartOutput;
+      final allowed = (gapless || useSmart) && !_converted && song != null &&
+          !(_profile?.eq.enabled ?? false) && !requiresMP3(song);
+      final existing = _prepared;
+      if (allowed && _preparedReady && existing != null &&
+          existing.song == song && existing.smart == useSmart) {
+        return;
+      }
+      try {
+        // Remove a stale successor before resolving a new candidate. The
+        // old preparation remains recognizable if it crosses the boundary
+        // during the asynchronous native playlist edit.
+        if (!await engine.prepareNext(source, null) || !valid()) return;
+        _prepared = null;
+        _preparedReady = false;
+        if (!allowed) return;
+        final cached = _files?.audio(song.id);
+        final local = cached != null && await cached.exists();
+        if (!valid() || !local && _api == null) return;
+        final incoming = local
+            ? AudioSource.file(cached.path)
+            : YamSource(_api!, song.id, convert: false, eq: false,
+                offset: Duration.zero);
+        final prepared = _PreparedTrack(incoming, song, local, useSmart);
+        _prepared = prepared;
+        _preparedReady = false;
+        final ready = useSmart
+            ? await engine.prepareSmart(source, incoming, smartOverlap(current!, song))
+            : await engine.prepareNext(source, incoming);
+        if (_prepared == prepared) {
+          if (ready) {
+            _preparedReady = true;
+          } else if (valid()) {
+            _prepared = null;
+          }
+        }
+      } catch (_) {
+        // Failed preloading must not replace the current track. On normal
+        // completion the original direct open/fallback logic is still used.
+        if (valid()) {
+          _prepared = null;
+          _preparedReady = false;
+          try {
+            await engine.prepareNext(source, null);
+          } catch (_) {}
+        }
+      }
+    });
+  }
+
+  bool _acceptNativeAdvance() {
+    final engine = _gaplessOutput;
+    final active = engine?.activeSource;
+    if (active == null || active == _nativeCurrent) return true;
+    final previous = _prepared;
+    final next = order.next(automatic: true);
+    _finishEvent('finish');
+    if (next == null) {
+      unawaited(stop().then((_) => save()));
+      return false;
+    }
+    if (previous == null || previous.source != active ||
+        previous.song != order.songs[next]) {
+      // A queue edit may race the native boundary. Never advance the
+      // application queue to an unexpected prepared song.
+      order.index = next;
+      unawaited(_load(resume: _wantsPlay));
+      return false;
+    }
+    order.index = next;
+    _nativeCurrent = active;
+    _prepared = null;
+    _preparedReady = false;
+    _converted = false;
+    _local = previous.local;
+    _offset = _initial = Duration.zero;
+    _event = null;
+    _finishing = false;
+    _announce();
+    unawaited(save());
+    _planNext();
+    return true;
+  }
+
 
   void selectDjDiscovery(String value) {
     if (!const ['familiar', 'balanced', 'discover'].contains(value)) return;
@@ -132,6 +277,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         order.add(song);
       }
       notifyListeners();
+      _planNext();
       unawaited(save());
     } catch (_) {
       if (_dj == session) {
@@ -157,13 +303,17 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     Catalogue catalogue, {
     bool restore = true,
   }) {
-    if (_api != client) _stopDj();
+    if (_api != client) {
+      _stopDj();
+      _preparedReady = false;
+    }
     _api = client;
     _files = files;
     _profile = profile;
     _otherDevice = false;
     if (!restore) {
       _saved = -1;
+      _planNext();
       return;
     }
     final stored = profile.resume;
@@ -189,6 +339,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   Future<void> detach() async {
     _stopDj();
+    _gapless = _smart = false;
+    _nativeCurrent = null;
+    _prepared = null;
+    _preparedReady = false;
+    _planId++;
     djDiscovery = 'balanced';
     ++_serial;
     _timer?.cancel();
@@ -267,8 +422,13 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   void _stateChanged() {
     if (_loading || !_loaded || current == null) return;
+    if (!_acceptNativeAdvance()) return;
     _publish();
     if (output.state == ProcessingState.completed && !_finishing) {
+      // A completion can race an explicit pause or an Android focus/noisy
+      // interruption. Native just_audio retains playing=true on a normal
+      // end, so don't autoplay a successor if the output has been paused.
+      final resume = _wantsPlay && output.playing;
       _finishing = true;
       _finishEvent('finish');
       final next = order.next(automatic: true);
@@ -276,7 +436,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         unawaited(stop().then((_) => save()));
       } else {
         order.index = next;
-        unawaited(_load());
+        unawaited(_load(resume: resume));
       }
       return;
     }
@@ -480,6 +640,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _loaded = false;
     _wantsPlay = resume;
     _finishing = false;
+    _nativeCurrent = null;
+    _prepared = null;
+    _preparedReady = false;
+    _planId++;
     if (!keepEvent) _event = null;
     problem = null;
     _initial = at;
@@ -513,11 +677,13 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             );
       await output.open(source, _converted ? Duration.zero : at);
       if (id != _serial) return;
+      _nativeCurrent = source;
       _loading = false;
       _loaded = true;
       _publish();
       unawaited(save());
       if (_wantsPlay) unawaited(_begin(id));
+      _planNext();
     } catch (e) {
       if (id != _serial) return;
       _loading = false;
@@ -558,6 +724,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   void _fail(String text) {
     _initial = position;
+    _nativeCurrent = null;
+    _prepared = null;
+    _preparedReady = false;
+    _planId++;
     problem = text;
     unawaited(output.stop());
     _timer?.cancel();
@@ -598,6 +768,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _event = null;
+    _nativeCurrent = null;
+    _prepared = null;
+    _preparedReady = false;
+    _planId++;
     _loaded = _loading = _wantsPlay = false;
     _initial = _offset = Duration.zero;
     await output.stop();
@@ -648,12 +822,14 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void shuffle() {
     _stopDj();
     order.setShuffle(!order.shuffled);
+    _planNext();
     notifyListeners();
   }
 
   void repeat() {
     _stopDj();
     order.repeat = Repeat.values[(order.repeat.index + 1) % 3];
+    _planNext();
     notifyListeners();
   }
 
@@ -661,6 +837,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _stopDj();
     if (order.songs.length >= 100000) throw const Failure('Queue is full.');
     order.add(song, next: next);
+    _planNext();
     if (order.songs.length == 1) _announce();
     _otherDevice = false;
     notifyListeners();
@@ -670,6 +847,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void move(int from, int to) {
     _stopDj();
     order.move(from, to);
+    _planNext();
     _otherDevice = false;
     notifyListeners();
     unawaited(save());
@@ -685,6 +863,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     } else if (active) {
       await _load(resume: playing);
     } else {
+      _planNext();
       notifyListeners();
       unawaited(save());
     }
@@ -702,8 +881,12 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _planId++;
+    _nativeCurrent = null;
     _updates.cancel();
     _errors.cancel();
+    final engine = output;
+    if (engine is DeckMixer) unawaited(engine.close());
     super.dispose();
   }
 }

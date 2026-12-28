@@ -28,6 +28,40 @@ class _Settings extends StatelessWidget {
             ),
           ),
           const Divider(),
+          if (library.player.supportsGapless) ...[
+            const Heading('Playback transitions'),
+            ListenableBuilder(
+              listenable: library.player,
+              builder: (context, _) => SwitchListTile(
+                title: const Text('Gapless playback'),
+                subtitle: Text(
+                  library.player.gapless
+                      ? 'Preload the next original track. Downloads work offline; converted streams and server EQ use direct playback.'
+                      : 'Direct playback · Load each song when it starts.',
+                ),
+                value: library.player.gapless,
+                onChanged: (enabled) => library.guard(
+                  () => library.setGapless(enabled),
+                ),
+              ),
+            ),
+            if (library.player.supportsSmartTransitions)
+              ListenableBuilder(
+                listenable: library.player,
+                builder: (context, _) => SwitchListTile(
+                  title: const Text('Smart transitions'),
+                  subtitle: const Text(
+                    'Adapt overlapping song endings using local BPM, key, rhythm and energy. '
+                    'No tempo changes or beat synchronization. Downloads work offline; '
+                    'converted streams and server EQ use direct playback.',
+                  ),
+                  value: library.player.smartTransitions,
+                  onChanged: (enabled) => library.guard(
+                    () => library.setSmartTransitions(enabled),
+                  ),
+                ),
+              ),
+          ],
           if (!library.offline) ...[
             const Heading('Appearance'),
             Padding(

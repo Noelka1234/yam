@@ -81,7 +81,7 @@ The music mount is read-only. Give container UID 10001 read and directory traver
 
 ## Daily mixes and EQ
 
-On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. They refresh at midnight UTC, when you revisit Home or Mixes, and shortly after a saved like or listening event while either overview is open. An open track list and the play queue keep their order.
+On Home, pick a numbered **Daily mix** to play songs with a similar sound. Open **Mixes** for all the selections. Yam aims to keep each mix useful (up to 25 tracks, with a 10-track balancing target where the analyzed library supports it). Small clusters can borrow closely related tracks from larger clusters without duplicating them across mixes. A genuinely small or distinctive group may stay shorter rather than be padded with unrelated songs. They refresh at midnight UTC, when you revisit Home or Mixes, and shortly after a saved like or listening event while either overview is open. An open track list and the play queue keep their order.
 
 - **On Rotation** starts with recent favorites and likes. A fresh profile gets **Library picks** until it has listening history or likes.
 - **Discover** finds unsaved songs you haven't played in the last two weeks.
@@ -147,6 +147,7 @@ Open **Profiles & settings → Playback → Between songs** in the web player. Y
 - **Direct streaming** is the default. Use it for original file playback and low server load.
 - **Gapless** schedules the next song immediately after the final audio frame. Silence already in the recording stays intact.
 - **Crossfade** overlaps adjacent songs for 1–10 seconds. The default is 4 seconds. The player shortens the fade for short recordings and late arrivals. Pressing Next still switches immediately.
+- **Smart transitions (adaptive)** uses the BPM, pulse strength, energy, estimated musical key and loudness that Yam already analyzes on your local server. Compatible songs receive a short overlap measured in beat lengths (up to 6 seconds). Mismatched or unanalysed songs use a gentle short fade. For stable, close rhythms in Web Audio, Yam can adjust the overlap by a beat using measured onsets from the already-decoded beginning and ending windows. When confidence is poor, the beat-length fade stays unchanged. This is not full beat-grid or tempo synchronization: both recordings play at their original speed, incoming tracks begin at the start, and outgoing tracks reach their end. There is no library reanalysis, external music service or extra decoding or network request beyond normal playback buffering. The mode is opt-in and saved on this browser.
 
 With Web Audio, Yam schedules both songs on the same clock through the same EQ. Short, supported FLAC, MP3, Vorbis and Opus files can play from memory without server conversion. Larger files and unsupported codecs use local FFmpeg windows. Select **Stream as MP3** to request 192 kbps MP3 instead of PCM windows.
 

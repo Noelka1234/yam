@@ -202,8 +202,41 @@ def exercise(url):
                 if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
                 const style = getComputedStyle(document.querySelector('#toggle'))
                 const alpha = parseFloat(style.backgroundColor.split(',').pop())
-                return alpha > 0 && alpha < .25 && style.backgroundImage !== 'none'
+                const light = document.body.dataset.glass === 'light'
+                return (light ? alpha >= .65 && alpha < .9 : alpha > 0 && alpha < .25)
+                    && style.backgroundImage !== 'none'
             }""")
+            if theme == "light":
+                p.click('#nav [data-act="home"]')
+                p.wait_for_selector('.hero-text .primary')
+                p.wait_for_function("""() => {
+                    const active = document.querySelector('#nav > button.active')
+                    return active && getComputedStyle(active).color === 'rgb(255, 255, 255)'
+                }""")
+                # Stronger smoked controls remain translucent and readable
+                # even over a white cover and the peak specular highlight.
+                smoked = p.evaluate(r"""() => {
+                    if (!CSS.supports('backdrop-filter', 'blur(1px)')) return true
+                    const linear = v => {
+                      v /= 255
+                      return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+                    }
+                    const lum = rgb => rgb.reduce((s,v,i) => s + [.2126,.7152,.0722][i] * linear(v), 0)
+                    return ['.hero-text .primary', '#toggle', '#nav > button.active', '.controls > button:not(#toggle)', '.tools > button'].map(selector => {
+                      const el = document.querySelector(selector)
+                      if (!el) return {selector, missing: true}
+                      const css = getComputedStyle(el)
+                      const rgba = css.backgroundColor.match(/[\d.]+/g).map(Number)
+                      const fg = css.color.match(/[\d.]+/g).map(Number)
+                      const bg = rgba.slice(0,3).map(v => (v * rgba[3] + 255 * (1-rgba[3])) * .87 + 255*.13)
+                      return {selector, rgba, fg, ratio:(lum(fg) + .05) / (lum(bg) + .05)}
+                    })
+                }""")
+                assert smoked is True or all(not x.get('missing') and len(x['rgba']) == 4 and .65 <= x['rgba'][3] < .9 and x['ratio'] >= 4.5 for x in smoked), smoked
+                shot("light-home")
+                p.click("#now-info")
+                p.wait_for_selector(".listening")
+                shot("light-playing")
             for pixel in (255, 0):
                 p.wait_for_function(
                     """v=>Math.abs(document.querySelector('#art-light')
@@ -273,6 +306,8 @@ def exercise(url):
             p.eval_on_selector("footer", "el=>getComputedStyle(el).backdropFilter")
             == "none"
         )
+        assert p.eval_on_selector("#toggle", "el=>getComputedStyle(el).backgroundImage") == "none"
+        assert p.eval_on_selector("#toggle", "el=>getComputedStyle(el).backgroundColor") == "rgb(57, 67, 79)"
         p.emulate_media(contrast="no-preference")
         session = p.context.new_cdp_session(p)
         session.send(

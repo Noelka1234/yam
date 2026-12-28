@@ -1,0 +1,152 @@
+// A small, deterministic planner using the existing local catalogue analysis.
+// We do not infer beat phase from BPM alone or stretch either track.
+// Compatible pairs use beat-length overlaps, with optional measured local
+// onset alignment when both already-decoded windows are sufficiently stable.
+export const SMART_TRANSITION = 'smart'
+export const SMART_MAX_OVERLAP = 6
+
+const keys = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+function fifths(key) {
+  if (typeof key !== 'string') return null
+  const [name, mode] = key.split(' ')
+  const root = keys.indexOf(name)
+  if (root < 0 || !['major', 'minor'].includes(mode)) return null
+  return ((root + (mode === 'minor' ? 3 : 0)) * 7) % 12
+}
+
+function keyDistance(a, b) {
+  const x = fifths(a), y = fifths(b)
+  if (x == null || y == null) return null
+  const delta = Math.abs(x - y)
+  return Math.min(delta, 12 - delta)
+}
+
+function analysed(track) {
+  return !!track && !track.analysis_failed &&
+    Number.isFinite(track.bpm) && track.bpm >= 55 && track.bpm <= 200 &&
+    Number.isFinite(track.pulse) && track.pulse >= .25 &&
+    Number.isFinite(track.energy) && track.energy >= 0 && track.energy <= 1 &&
+    Number.isFinite(track.loudness_db) && track.loudness_db > -65
+}
+
+export function smartOverlap(outgoing, incoming) {
+  if (!outgoing || !incoming) return 0
+  // Repeating the exact same recording on top of itself can sound hollow.
+  if (outgoing.id != null && outgoing.id === incoming.id) return 0
+  // No reliable tempo: a gentle fixed overlap is safer than pretending to
+  // know the rhythm. The scheduler further shortens it for short tracks.
+  if (!analysed(outgoing) || !analysed(incoming)) return 1
+
+  const tempoDelta = Math.abs(outgoing.bpm - incoming.bpm) / Math.min(outgoing.bpm, incoming.bpm)
+  const energyDelta = Math.abs(outgoing.energy - incoming.energy)
+  const levelDelta = Math.abs(outgoing.loudness_db - incoming.loudness_db)
+  const harmony = keyDistance(outgoing.musical_key, incoming.musical_key)
+  // Large differences would clash in a long blend. Avoid assuming that a
+  // half/double BPM estimate means the songs actually share a beat grid.
+  if (tempoDelta > .075 || energyDelta > .35 || levelDelta > 12 || (harmony != null && harmony >= 4)) return .65
+
+  let beats = 2
+  if (tempoDelta <= .045 && energyDelta <= .25 && levelDelta <= 8 &&
+      (harmony == null || harmony <= 2)) beats = 4
+  if (tempoDelta <= .025 && energyDelta <= .18 && levelDelta <= 6 &&
+      harmony != null && harmony <= 1 && Math.min(outgoing.pulse, incoming.pulse) >= .4) beats = 8
+
+  const period = 60 / outgoing.bpm
+  // Cap by whole beat lengths, not by an arbitrary fractional beat. Actual
+  // duration may be shorter when preloading finishes late or a track is short.
+  while (beats > 1 && beats * period > SMART_MAX_OVERLAP) beats /= 2
+  return Math.min(SMART_MAX_OVERLAP, beats * period)
+}
+
+// Numeric fixed crossfades and gapless joins keep their existing behavior.
+export const plannedOverlap = (setting, outgoing, incoming) =>
+  setting === SMART_TRANSITION ? smartOverlap(outgoing, incoming) : setting
+export const bufferOverlap = (setting) =>
+  setting === SMART_TRANSITION ? SMART_MAX_OVERLAP : setting
+
+// Only inspect the ends of buffers Yam has already decoded for playback.
+// Each measurement reads at most eight seconds, at stride 8, into ~800
+// 10-ms energy bins. Nothing is retained except three numeric estimates.
+export const PHASE_WINDOW = 8
+
+export function measureBeatPhase(buffer, offset, length, origin, bpm) {
+  if (!Number.isFinite(bpm) || bpm < 55 || bpm > 200) return null
+  const rate = buffer.sampleRate, hop = Math.round(rate / 100)
+  const expected = 60 / bpm
+  const count = Math.min(Math.floor(length / hop), Math.floor(PHASE_WINDOW * rate / hop))
+  if (count * hop / rate < 4 * expected) return null
+  if (!buffer.numberOfChannels) return null
+  const left = buffer.getChannelData(0)
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null
+  const normalizer = 5000 / (Math.ceil(hop / 8) * (right ? 2 : 1))
+  // Bound main-thread work well below the scheduler's 45ms start headroom.
+  // Slow devices keep the ordinary adaptive fade without the phase refinement.
+  const deadline = performance.now() + 8
+  const flux = new Float64Array(count)
+  let previous = 0, strongest = 0
+  for (let bin = 0; bin < count; bin++) {
+    if ((bin & 31) === 0 && performance.now() > deadline) return null
+    let power = 0
+    const start = offset + bin * hop
+    for (let at = start; at < start + hop; at += 8) {
+      const l = left[at], r = right ? right[at] : 0
+      power += l*l + r*r
+    }
+    const level = Math.log1p(normalizer * power)
+    if (bin) flux[bin] = Math.max(0, level - previous)
+    strongest = Math.max(strongest, flux[bin])
+    previous = level
+  }
+  if (!(strongest >= .2)) return null
+  const peaks = []
+  for (let bin = 1; bin < count - 1; bin++) {
+    if (flux[bin] >= Math.max(.2, strongest * .18) &&
+        flux[bin] >= flux[bin - 1] && flux[bin] > flux[bin + 1])
+      peaks.push([origin + (bin + .5) * hop / rate, flux[bin]])
+  }
+  if (peaks.length < 4 || peaks.at(-1)[0] - peaks[0][0] < 3 * expected) return null
+  const weight = peaks.reduce((sum, peak) => sum + peak[1], 0)
+  if (strongest > .38 * weight) return null
+
+  // Refine slightly around the already cached tempo, rather than inventing a
+  // new BPM. Strong circular coherence means the onset positions repeat.
+  let best = null
+  for (let step = -6; step <= 6; step++) {
+    if (performance.now() > deadline) return null
+    const period = expected * (1 + step * .0025)
+    let x = 0, y = 0
+    for (const [time, strength] of peaks) {
+      const angle = 2 * Math.PI * time / period
+      x += strength * Math.cos(angle)
+      y += strength * Math.sin(angle)
+    }
+    const confidence = Math.hypot(x, y) / weight
+    if (!best || confidence > best.confidence) {
+      const phase = ((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * period
+      best = {period, phase, confidence}
+    }
+  }
+  return best.confidence >= .72 ? best : null
+}
+
+// The outgoing phase uses a clock relative to the final sample; the incoming
+// phase uses a clock relative to its first sample. Choose a nearby overlap
+// which lets the incoming beat land on the outgoing beat at original speed.
+export function alignOverlap(target, limit, outgoing, incoming) {
+  if (!outgoing || !incoming || target < 1.5 || limit < target - outgoing.period) return null
+  const period = outgoing.period
+  if (Math.abs(period - incoming.period) / period > .015) return null
+  const remainder = ((incoming.phase - outgoing.phase) % period + period) % period
+  const max = Math.min(limit, SMART_MAX_OVERLAP, target + period)
+  const min = Math.max(.75, target - period)
+  const nearest = Math.round((target - remainder) / period)
+  let chosen = null
+  for (const k of [nearest, nearest - 1, nearest + 1]) {
+    const overlap = remainder + k * period
+    if (overlap < min || overlap > max) continue
+    // Do not call it alignment if the rhythms would noticeably drift apart.
+    if (Math.abs(period - incoming.period) * overlap / period > .045) continue
+    if (chosen == null || Math.abs(target - overlap) < Math.abs(target - chosen)) chosen = overlap
+  }
+  return chosen
+}

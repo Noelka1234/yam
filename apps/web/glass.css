@@ -553,7 +553,7 @@ button[data-act='resetTheme'] {
 }
 
 /* Stable, restrained motion: do not deform text or replay entrance effects on rerenders. */
-[data-glass] :is(.grid, .text-reveal, .hero-text, .swap, .glow, .pop),
+[data-glass] :is(.grid, .text-reveal:not(.now-copy), .hero-text, .swap, .glow, .pop),
 [data-glass] :is(#toggle, #mute, [data-act='like']) svg {
   animation: none;
 }
@@ -686,6 +686,78 @@ button[data-act='resetTheme'] {
   [data-glass] :is(#nav button, #menu button):hover {
     background: var(--panel);
     outline: 1px solid currentColor;
+  }
+}
+
+/* Transparent Light: light content, contrasting smoked-glass actions.
+   Keep the navigation surface and content airy; don't tile glass around rows.
+   Main actions and transport use the same graphite family, with gentle
+   specular edges so they read as translucent rather than solid black. */
+body[data-glass='light']:not(.tv-display) {
+  --smoke-solid: #39434f;
+  --smoke-film: rgb(26 33 44 / .78);
+  --smoke-highlight: rgb(255 255 255 / .13);
+  --smoke-edge: rgb(255 255 255 / .52);
+  --smoke-ink: #fff;
+}
+body[data-glass='light']:not(.tv-display) :is(
+  .primary, #nav > button.active, .controls > button, .tools > button,
+  .listening .actions > button, .glass-next button, .dj-section .secondary
+) {
+  color: var(--smoke-ink);
+  background: var(--smoke-solid);
+  border: 1px solid var(--smoke-edge);
+}
+body[data-glass='light']:not(.tv-display) :is(
+  .primary, #nav > button.active, .controls > button, .tools > button,
+  .listening .actions > button, .glass-next button, .dj-section .secondary
+):hover {
+  color: var(--smoke-ink);
+  filter: brightness(1.10);
+}
+body[data-glass='light']:not(.tv-display) .tools button sup {
+  color: var(--smoke-ink);
+}
+body[data-glass='light']:not(.tv-display) :is(.controls > button, .tools > button)[aria-pressed='true'] {
+  border-color: #ffd3c4;
+  outline: 1px solid #a34a34;
+  outline-offset: 0;
+}
+@media not (prefers-reduced-transparency: reduce) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    body[data-glass='light']:not(.tv-display) :is(
+      .primary, #nav > button.active, .controls > button, .tools > button,
+      .listening .actions > button, .glass-next button, .dj-section .secondary
+    ) {
+      background:
+        linear-gradient(155deg, var(--smoke-highlight), transparent 58%),
+        var(--smoke-film);
+      box-shadow: inset 0 1px 0 var(--smoke-edge), inset 0 -1px 1px #11182755,
+                  0 3px 8px #19212e26;
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  body[data-glass='light']:not(.tv-display) :is(
+    .primary, #nav > button.active, .controls > button, .tools > button,
+    .listening .actions > button, .glass-next button, .dj-section .secondary
+  ) {
+    background: var(--smoke-solid);
+    background-image: none;
+    box-shadow: none;
+  }
+}
+@media (forced-colors: active) {
+  body[data-glass='light']:not(.tv-display) :is(
+    .primary, #nav > button.active, .controls > button, .tools > button,
+    .listening .actions > button, .glass-next button, .dj-section .secondary
+  ) {
+    background: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  body[data-glass='light']:not(.tv-display) .tools button sup {
+    color: ButtonText;
   }
 }
 

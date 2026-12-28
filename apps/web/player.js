@@ -2,6 +2,7 @@ import { createEqualizer } from './equalizer.js'
 import { createMediaTimeline } from './media-timeline.js'
 import { createTimeline } from './timeline.js'
 import { icon } from './icons.js'
+import { SMART_TRANSITION } from './smart-transition.js'
 
 export const clock = (seconds) => {
   const t = Math.max(0, Math.floor(seconds || 0))
@@ -121,12 +122,12 @@ export function createPlayer({
   const supported = !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
-    if (['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
+    if (['gapless', 'crossfade', SMART_TRANSITION].includes(saved?.mode)) mode = saved.mode
     if (Number.isInteger(saved?.fade) && saved.fade >= 1 && saved.fade <= 10) fade = saved.fade
   } catch {
     /* Start in direct mode if storage is unavailable. */
   }
-  const overlap = () => (mode === 'crossfade' ? fade : 0)
+  const overlap = () => (mode === SMART_TRANSITION ? SMART_TRANSITION : mode === 'crossfade' ? fade : 0)
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
     timeline?.replan(overlap())
@@ -145,14 +146,17 @@ export function createPlayer({
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
       slider.style.setProperty('--progress', ((slider.value - 1) / 9) * 100 + '%')
       el('transition-note').textContent =
-        !supported && mode !== 'direct'
-          ? 'This browser preloads songs. Precise timing and fades depend on media support.'
-          : mode === 'direct'
-            ? 'Play each file as a separate stream. Saved for this profile on this device.'
-            : (mode === 'gapless'
-                ? 'Join songs without adding a pause.'
-                : 'Blend consecutive songs. Short songs use a shorter fade.') +
-              ' Yam buffers suitable originals and converts other tracks locally on your server.'
+        mode === SMART_TRANSITION
+          ? 'Adapt end-of-song fades to your local library’s tempo, rhythm, key and energy. Stable rhythms can align near the join; otherwise Yam uses a conservative fade. No speed changes or cuts. No internet service is needed.' +
+            (!supported ? ' This browser may only support preloading and a direct join.' : '')
+          : !supported && mode !== 'direct'
+            ? 'This browser preloads songs. Precise timing and fades depend on media support.'
+            : mode === 'direct'
+              ? 'Play each file as a separate stream. Saved for this profile on this device.'
+              : (mode === 'gapless'
+                  ? 'Join songs without adding a pause.'
+                  : 'Blend consecutive songs. Short songs use a shorter fade.') +
+                ' Yam buffers suitable originals and converts other tracks locally on your server.'
     }
     function update() {
       const wasDirect = mode === 'direct'

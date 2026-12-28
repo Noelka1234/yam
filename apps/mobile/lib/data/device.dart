@@ -18,11 +18,23 @@ class DeviceStore {
   );
   final _settings = SharedPreferencesAsync();
 
+  // One preference prevents contradictory gapless/smart switches. Existing
+  // installs migrate the old bool in place without touching their profile.
+  Future<String> _transitionMode(String key) async =>
+      await _settings.getString('yam.transitions.$key') ??
+      ((await _settings.getBool('yam.gapless.$key') ?? false) ? 'gapless' : 'direct');
+
   Future<bool> gapless(String profileKey) async =>
-      await _settings.getBool('yam.gapless.$profileKey') ?? false;
+      await _transitionMode(profileKey) == 'gapless';
 
   Future<void> setGapless(String profileKey, bool enabled) =>
-      _settings.setBool('yam.gapless.$profileKey', enabled);
+      _settings.setString('yam.transitions.$profileKey', enabled ? 'gapless' : 'direct');
+
+  Future<bool> smartTransitions(String profileKey) async =>
+      await _transitionMode(profileKey) == 'smart';
+
+  Future<void> setSmartTransitions(String profileKey, bool enabled) =>
+      _settings.setString('yam.transitions.$profileKey', enabled ? 'smart' : 'direct');
 
   Future<String?> get lastServer => _settings.getString('yam.host');
   Future<void> rememberServer(Uri uri) =>

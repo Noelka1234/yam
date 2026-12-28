@@ -45,6 +45,22 @@ class _Settings extends StatelessWidget {
                 ),
               ),
             ),
+            if (library.player.supportsSmartTransitions)
+              ListenableBuilder(
+                listenable: library.player,
+                builder: (context, _) => SwitchListTile(
+                  title: const Text('Smart transitions'),
+                  subtitle: const Text(
+                    'Adapt overlapping song endings using local BPM, key, rhythm and energy. '
+                    'No tempo changes or beat synchronization. Downloads work offline; '
+                    'converted streams and server EQ use direct playback.',
+                  ),
+                  value: library.player.smartTransitions,
+                  onChanged: (enabled) => library.guard(
+                    () => library.setSmartTransitions(enabled),
+                  ),
+                ),
+              ),
           ],
           if (!library.offline) ...[
             const Heading('Appearance'),

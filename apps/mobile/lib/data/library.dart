@@ -296,6 +296,10 @@ class Library extends ChangeNotifier {
     try {
       final enabled = await device.gapless(key);
       if (profile?.key == key) player.setGapless(enabled);
+      if (player.supportsSmartTransitions) {
+        final smart = await device.smartTransitions(key);
+        if (profile?.key == key) player.setSmartTransitions(smart);
+      }
     } catch (_) {
       // Unavailable device settings must not prevent login or offline play.
     }
@@ -306,6 +310,16 @@ class Library extends ChangeNotifier {
     player.setGapless(enabled);
     try {
       await device.setGapless(key, enabled);
+    } catch (_) {
+      show('Playback preference applies until the app closes.');
+    }
+  }
+
+  Future<void> setSmartTransitions(bool enabled) async {
+    final key = user.key;
+    player.setSmartTransitions(enabled);
+    try {
+      await device.setSmartTransitions(key, enabled);
     } catch (_) {
       show('Playback preference applies until the app closes.');
     }

@@ -28,6 +28,34 @@ class _Settings extends StatelessWidget {
             ),
           ),
           const Divider(),
+          if (library.player.supportsGapless) ...[
+            const Heading('Playback transitions'),
+            ListenableBuilder(
+              listenable: library.player,
+              builder: (context, _) => SwitchListTile(
+                title: const Text('Gapless playback'),
+                subtitle: Text(
+                  library.player.gapless
+                      ? 'Preload the next downloaded track when both tracks are downloaded. Streaming and server EQ use direct playback.'
+                      : 'Direct playback · Load each song when it starts.',
+                ),
+                value: library.player.gapless,
+                onChanged: (enabled) => library.guard(
+                  () => library.setGapless(enabled),
+                ),
+              ),
+            ),
+          ],
+          const Heading('Autoplay'),
+          ListenableBuilder(
+            listenable: library.player,
+            builder: (context, _) => SwitchListTile(
+              title: const Text('Continue with similar songs'),
+              subtitle: const Text('After an album or queue finishes, find related songs on your Yam server.'),
+              value: library.player.autoplay,
+              onChanged: (value) => library.guard(() => library.setAutoplay(value)),
+            ),
+          ),
           if (!library.offline) ...[
             const Heading('Appearance'),
             Padding(
@@ -38,9 +66,9 @@ class _Settings extends StatelessWidget {
                   ChoiceChip(
                     label: const Text('Transparent'),
                     selected: glassModes.containsKey(theme),
-                    onSelected: (_) => library.preview(
-                      glassModes.containsKey(user.theme) ? user.theme : 'glass',
-                    ),
+                    onSelected: (_) => library.guard(() => library.setTheme(
+                      glassModes.containsKey(theme) ? theme : 'glass',
+                    )),
                   ),
                   for (final name in ['paper', 'ember', 'lagoon'])
                     ChoiceChip(
@@ -65,7 +93,7 @@ class _Settings extends StatelessWidget {
                           ChoiceChip(
                             label: Text(entry.value),
                             selected: theme == entry.key,
-                            onSelected: (_) => library.preview(entry.key),
+                            onSelected: (_) => library.guard(() => library.setTheme(entry.key)),
                           ),
                       ],
                     ),
@@ -73,22 +101,8 @@ class _Settings extends StatelessWidget {
                       'The artwork lights the background; glass controls become solid when high contrast or reduced motion is enabled.',
                       style: context.note,
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (library.previewTheme != null) ...[
-                          TextButton(
-                            onPressed: () => library.preview(null),
-                            child: const Text('Cancel'),
-                          ),
-                          GlassAction(
-                            onPressed: () =>
-                                library.guard(() => library.setTheme(theme)),
-                            child: const Text('Save appearance'),
-                          ),
-                        ],
-                      ],
-                    ),
+                    if (library.savingAppearance)
+                      const Text('Saving appearance…'),
                   ],
                 ),
               ),

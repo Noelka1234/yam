@@ -19,7 +19,7 @@ void _artist(BuildContext context, Song song, {String? name}) {
     _Collection(
       artist,
       context.library.catalogue.artists[artist] ?? [song],
-      art: song,
+      artistAvatar: artist,
     ),
   );
 }
@@ -768,7 +768,7 @@ class _Artists extends StatelessWidget {
         itemBuilder: (context, index) {
           final entry = artists[index];
           return ListTile(
-            leading: ClipOval(child: Cover(entry.value.first, size: 46)),
+            leading: ArtistAvatar(entry.key, size: 46),
             title: Text(entry.key),
             subtitle: Text('${entry.value.length} songs'),
             trailing: const Icon(Icons.chevron_right),

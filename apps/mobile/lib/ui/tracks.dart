@@ -117,6 +117,7 @@ class _Collection extends StatelessWidget {
     this.tracks, {
     this.subtitle,
     this.art,
+    this.artistAvatar,
     this.playlistId,
     this.mixKey,
     this.liked = false,
@@ -125,6 +126,7 @@ class _Collection extends StatelessWidget {
   final String? subtitle;
   final List<Song> tracks;
   final Song? art;
+  final String? artistAvatar;
   final int? playlistId;
   final String? mixKey;
   final bool liked;
@@ -144,7 +146,7 @@ class _Collection extends StatelessWidget {
     return _Screen(
       list != null
           ? 'Playlist'
-          : art == null
+          : art == null && artistAvatar == null
           ? 'Track list'
           : 'Library',
       ListView.builder(
@@ -157,7 +159,10 @@ class _Collection extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (art != null) ...[
+                if (artistAvatar != null) ...[
+                  ArtistAvatar(artistAvatar!, size: 140),
+                  const SizedBox(height: 18),
+                ] else if (art != null) ...[
                   Cover(art!, size: 140),
                   const SizedBox(height: 18),
                 ],

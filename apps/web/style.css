@@ -621,9 +621,19 @@ h1 + .grid,
   background: var(--panel);
   color: var(--dim);
 }
-.artist .cover {
+.artist-avatar {
   border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 76%, hsl(var(--artist-hue) 32% 50%));
+  color: var(--text);
+  font-weight: 650;
+  font-size: clamp(24px, 3.4vw, 58px);
+  line-height: 1;
+  letter-spacing: -.04em;
+  user-select: none;
 }
+.collection .artist-avatar { font-size: clamp(24px, 3.2vw, 48px); }
 .blank {
   border: 1px solid var(--line);
 }

@@ -32,6 +32,36 @@ public final class PcmTransitionRenderer {
             throw new IOException("No successor audio stream");
         } finally { extractor.release(); }
     }
+    /** Only an opt-in Auto + Gapless join inspects the verified local tail.
+     * Any uncertain duration, unsupported decode, or quiet-only tail retains EOF. */
+    public static int quietOutroTrim(File outgoing, long expectedDurationMs, boolean exactSilenceOnly) {
+        if (expectedDurationMs < PcmQuietOutro.WINDOW_MS + 2000) return 0;
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(outgoing.getAbsolutePath());
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("audio/")) continue;
+                if (!format.containsKey(MediaFormat.KEY_DURATION)) return 0;
+                long durationMs = format.getLong(MediaFormat.KEY_DURATION) / 1000;
+                // The logical player clock must agree with the decoded source end.
+                if (Math.abs(durationMs - expectedDurationMs) > 80) return 0;
+                int rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                if (rate < 8000 || rate > 48000 || format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) > 2) return 0;
+                short[] pcm = PcmWindowDecoder.decode(outgoing,
+                    durationMs - PcmQuietOutro.WINDOW_MS, PcmQuietOutro.WINDOW_MS, rate);
+                int trim = PcmQuietOutro.trimMs(pcm, rate, exactSilenceOnly);
+                // Inspect the entire actual source tail, including any final
+                // milliseconds beyond the logical player clock. Translate the
+                // proven end to that clock; this never adds an unproven cut.
+                if (trim == 0) return 0;
+                return (int)Math.max(0, trim + expectedDurationMs - durationMs);
+            }
+        } catch (Exception ignored) { /* Uncertain tail is not a cut. */ }
+        finally { extractor.release(); }
+        return 0;
+    }
     public static void render(File outgoing,long outgoingStart,File incoming,long incomingStart,int overlapMs,File target) throws IOException {
         if (target.exists()) throw new IOException("Transition target already exists");
         int[] shape = successorShape(incoming);

@@ -51,11 +51,11 @@ class _PendingFile {
 }
 
 class _PreparedTrack {
-  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion});
+  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion, this.trimQuietOutro = false});
 
   final AudioSource source;
   final Song song;
-  final bool local, smart;
+  final bool local, smart, trimQuietOutro;
   final Duration overlap;
   final TemporaryConversion? conversion;
 }
@@ -210,6 +210,20 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
 
+  /// A committed single-output overlap, rather than a merely staged candidate.
+  Listenable? get crossfadeArtworkChanges {
+    final engine = output;
+    return engine is DeckMixer ? engine.mixedIncoming : null;
+  }
+  Song? get crossfadeIncoming {
+    final engine = output, candidate = _prepared;
+    if (engine is! DeckMixer || candidate == null ||
+        engine.mixedIncoming.value != candidate.source || candidate.song.id == current?.id) {
+      return null;
+    }
+    return candidate.song;
+  }
+
   Song? get nextTrack {
     final index = order.next(automatic: true);
     return index == null ? null : order.songs[index];
@@ -235,7 +249,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void setGapless(bool value) {
     if (_gapless == value) return;
     _gapless = value;
-    if (!policy.enabled) _planNext();
+    if (!policy.enabled || policy.preset == TransitionPreset.auto &&
+        !(output is DeckMixer && (output as DeckMixer).transitionInProgress)) {
+      _planNext();
+    }
     notifyListeners();
   }
 
@@ -301,6 +318,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       final selected = policy;
       final useSmart = supportsSmartTransitions && engine is SmartOutput &&
           selected.enabled && outgoing?.id != song?.id;
+      final trimQuietOutro = useSmart && gapless && selected.preset == TransitionPreset.auto &&
+          (!(_profile?.eq.enabled ?? false) || _localEqEnabled) && engine is DeckMixer;
       final overlap = useSmart && outgoing != null && song != null
           ? (selected.preset == TransitionPreset.auto
               ? smartOverlap(outgoing, song, preferences: selected.preferences)
@@ -324,7 +343,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       final allowed = normalAllowed || convertNext;
       final existing = _prepared;
       if (allowed && _preparedReady && existing != null &&
-          existing.song == song && existing.smart == useSmart && existing.overlap == overlap) {
+          existing.song == song && existing.smart == useSmart && existing.overlap == overlap &&
+          existing.trimQuietOutro == trimQuietOutro) {
         if (existing.conversion != null && _matchesNextConversion(song, eq)) return;
         if (useSmart && !existing.local && existing.conversion == null) return;
         final file = _files?.audio(song.id);
@@ -377,13 +397,15 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           if (!useSmart && !gapless) return;
           final incoming = AudioSource.file(conversion.file.path);
           final prepared = _PreparedTrack(incoming, song, false, useSmart, overlap,
-              conversion: conversion);
+              conversion: conversion, trimQuietOutro: trimQuietOutro);
           _prepared = prepared;
           final refined = useSmart && outgoing != null
               ? await _qualityOverlap(overlap, outgoing, song, selected, valid) : overlap;
           if (!valid()) return;
           final ready = useSmart
-              ? await engine.prepareSmart(source, incoming, refined)
+              ? await (engine is DeckMixer
+                  ? engine.prepareSmart(source, incoming, refined, trimQuietOutro: trimQuietOutro)
+                  : engine.prepareSmart(source, incoming, refined))
               : await engine.prepareNext(source, incoming);
           if (_prepared == prepared && valid()) {
             _preparedReady = ready;
@@ -398,14 +420,17 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             ? AudioSource.file(cached.path)
             : YamSource(_api!, song.id, convert: false, eq: false,
                 offset: Duration.zero, onTransportFailure: _transportFailure);
-        final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap);
+        final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap,
+            trimQuietOutro: trimQuietOutro);
         _prepared = prepared;
         _preparedReady = false;
         final refined = useSmart && outgoing != null
             ? await _qualityOverlap(overlap, outgoing, song, selected, valid) : overlap;
         if (!valid()) return;
         final ready = useSmart
-            ? await engine.prepareSmart(source, incoming, refined)
+            ? await (engine is DeckMixer
+                  ? engine.prepareSmart(source, incoming, refined, trimQuietOutro: trimQuietOutro)
+                  : engine.prepareSmart(source, incoming, refined))
             : await engine.prepareNext(source, incoming);
         if (_prepared == prepared) {
           if (ready) {

@@ -29,8 +29,13 @@ def exercise(url):
         p.click('#nav [data-act="artists"]')
         p.wait_for_selector('.card.artist')
         assert set(p.locator('.card.artist b').all_text_contents()) == {'Example', 'Guest', 'Unrelated', 'AC/DC'}
+        assert p.locator('.card.artist img').count() == 0
+        assert set(p.locator('.card.artist .artist-avatar').all_text_contents()) == {'E', 'G', 'U', 'AD'}
+        assert p.locator('.card.artist .artist-avatar').first.evaluate('(e) => getComputedStyle(e).borderRadius') == '50%'
         p.locator('.card.artist').filter(has_text='Example').click()
         assert set(p.locator('#content .row .song b').all_text_contents()) == {'First','Second','Fourth'}
+        assert p.locator('.collection .artist-avatar').inner_text() == 'E'
+        assert p.locator('.collection > img').count() == 0
         p.click('#nav [data-act="artists"]')
         p.locator('.card.artist').filter(has_text='Guest').click()
         assert set(p.locator('#content .row .song b').all_text_contents()) == {'Second','Third','Fourth'}

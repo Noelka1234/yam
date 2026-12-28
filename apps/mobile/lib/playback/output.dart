@@ -8,7 +8,7 @@ import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -302,6 +302,8 @@ class _NativeDeck implements PcmSpliceDeck {
   @override
   bool get isPcmMix => _splice != null && _rawSource == _splice!.mixed;
   @override
+  Duration? get pcmMixStart => _splice?.mixStart;
+  @override
   Duration? get duration => _splice?.duration(_rawSource, _player.duration) ?? _player.duration;
   @override
   Future<void> gain(double level) => _player.setVolume(level);
@@ -328,7 +330,7 @@ class _NativeDeck implements PcmSpliceDeck {
 
   @override
   Future<bool> preparePcmSplice(AudioSource outgoing, Duration outgoingDuration,
-      AudioSource incoming, Duration overlap) async {
+      AudioSource incoming, Duration overlap, {bool trimQuietOutro = false}) async {
     final incomingDuration = duration;
     if (!supportsPcmSplice || !_pcmSource(outgoing) || !_pcmSource(incoming) ||
         incomingDuration == null || activeSource != incoming || playing ||
@@ -341,14 +343,17 @@ class _NativeDeck implements PcmSpliceDeck {
     final render = _render = _PcmRender();
     final stager = _stager = PcmSourceStager();
     File? file;
+    Duration? mixStart;
     PcmStagedSource? from, to;
     bool keepIncoming = false;
     try {
       from = await stager.stage(outgoing);
       to = await stager.stage(incoming);
       if (render.cancelled || generation != _loadGeneration || activeSource != incoming) return false;
-      file = await render.render(from.source, outgoingDuration - overlap, to.source, overlap);
-      if (file == null) return false;
+      final result = await render.render(from.source, outgoingDuration - overlap, to.source, overlap,
+          trimQuietOutro: trimQuietOutro, exactSilenceOnly: _eq.enabled);
+      if (result == null) return false;
+      (file, mixStart) = result;
       if (render.cancelled || generation != _loadGeneration || activeSource != incoming ||
           !from.matchesCurrent || !to.matchesCurrent) {
         return false;
@@ -375,7 +380,7 @@ class _NativeDeck implements PcmSpliceDeck {
       return false;
     }
     final splice = _PcmSplice(outgoing, outgoingDuration, incoming, incomingDuration,
-        overlap, file, to);
+        overlap, mixStart, file, to);
     _splice = splice;
     try {
       await _player.setAudioSources([splice.mixed, splice.continuation], initialPosition: Duration.zero);

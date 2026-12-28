@@ -56,12 +56,15 @@ class PcmTransitionPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             val start = requireNotNull(call.argument<Number>("startMs")).toLong()
             val overlap = requireNotNull(call.argument<Number>("overlapMs")).toInt()
             require(start >= 0 && overlap in 250..10000)
+            val trimQuiet = call.argument<Boolean>("trimQuietOutro") == true
+            val exactSilenceOnly = call.argument<Boolean>("exactSilenceOnly") == true
             val job = Job(requireNotNull(call.argument<String>("id")))
             active = job
             worker.execute {
                 job.thread = Thread.currentThread()
                 var target: File? = null
                 var ok = false
+                var actualStart = start
                 try {
                     if (!job.cancelled) {
                         if (!folder.isDirectory && !folder.mkdirs()) error("Cannot create transition cache")
@@ -69,7 +72,12 @@ class PcmTransitionPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
                         folder.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
                         target = File(folder, UUID.randomUUID().toString() + ".wav")
-                        PcmTransitionRenderer.render(outgoing, start, incoming, 0, overlap, target)
+                        if (trimQuiet) {
+                            val trim = PcmTransitionRenderer.quietOutroTrim(outgoing, start + overlap, exactSilenceOnly)
+                            if (trim > 0 && start >= trim + 1000L) actualStart -= trim
+                        }
+                        if (job.cancelled) error("Transition cancelled")
+                        PcmTransitionRenderer.render(outgoing, actualStart, incoming, 0, overlap, target)
                         ok = true
                         android.util.Log.i("YamPcm", "rendered finite splice durationMs=$overlap")
                     }
@@ -84,7 +92,7 @@ class PcmTransitionPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
                 main.post {
                     if (active === job) active = null
-                    if (ok && !job.cancelled && !detached) result.success(target!!.path)
+                    if (ok && !job.cancelled && !detached) result.success(mapOf("path" to target!!.path, "startMs" to actualStart))
                     else { target?.delete(); if (!detached) result.success(null) }
                 }
             }

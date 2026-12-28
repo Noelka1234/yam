@@ -327,6 +327,36 @@ class _SleevePainter extends CustomPainter {
   bool shouldRepaint(_SleevePainter oldDelegate) => seed != oldDelegate.seed;
 }
 
+String artistInitials(String name) {
+  final words = RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(name).take(2);
+  final initials = words.map((word) => String.fromCharCode(word.group(0)!.runes.first).toUpperCase()).join();
+  return initials.isEmpty ? '?' : initials;
+}
+
+/// Stable offline initials, with no album artwork or network lookup.
+class ArtistAvatar extends StatelessWidget {
+  const ArtistAvatar(this.name, {required this.size, super.key});
+  final String name;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    var hash = 0;
+    for (final rune in name.runes) { hash = (hash * 31 + rune) & 0xffffffff; }
+    final tint = HSLColor.fromAHSL(1, (hash % 360).toDouble(), .32, .5).toColor();
+    final fill = Color.lerp(context.colors.surface, tint, .24)!;
+    return ExcludeSemantics(child: SizedBox.square(dimension: size,
+      child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: fill,
+        border: Border.all(color: context.colors.outlineVariant)),
+        child: Center(child: Padding(padding: EdgeInsets.all(size * .14), child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(artistInitials(name), style: TextStyle(color: context.colors.onSurface,
+            fontSize: size * .30, fontWeight: FontWeight.w600, letterSpacing: -size * .012)),
+        ))),
+      ),
+    ));
+  }
+}
+
 class Cover extends StatefulWidget {
   const Cover(this.song, {super.key, this.size = 52});
   final Song song;

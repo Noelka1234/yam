@@ -14,6 +14,7 @@ import 'package:yam/data/library.dart';
 import 'package:yam/data/models.dart';
 import 'package:yam/main.dart';
 import 'package:yam/ui/design.dart';
+import 'package:yam/ui/shell.dart';
 import 'package:yam/playback/player.dart';
 
 import 'helpers.dart';
@@ -259,6 +260,94 @@ Future<_AppFixture> _start(
 }
 
 void main() {
+  testWidgets('Crossfade artwork holds both covers then slides to the successor', (tester) async {
+    final fixture = _AppFixture();
+    fixture.connect(artwork: true);
+    addTearDown(fixture.dispose);
+    final songs = fixture.library.catalogue.songs.values.take(2).toList();
+    final pair = ValueNotifier<(Song, Song?)>((songs[0], null));
+    addTearDown(pair.dispose);
+    await tester.pumpWidget(YamApp(fixture.library, previewHome: Scaffold(
+      body: Center(child: ValueListenableBuilder<(Song, Song?)>(valueListenable: pair,
+        builder: (_, value, _) => CrossfadeArtwork(value.$1, incoming: value.$2, size: 300))),
+    )));
+    await tester.pumpAndSettle();
+    final outgoing = find.byKey(const ValueKey('crossfade-outgoing-cover'));
+    final incoming = find.byKey(const ValueKey('crossfade-incoming-cover'));
+    expect(outgoing, findsNothing);
+    pair.value = (songs[0], songs[1]);
+    await tester.pumpAndSettle();
+    final left = tester.getRect(outgoing), right = tester.getRect(incoming);
+    expect(left.right, lessThan(right.left));
+    expect(left.width, closeTo(141, 1));
+    expect(right.width, closeTo(141, 1));
+    await tester.pump(const Duration(seconds: 10));
+    expect(outgoing, findsOneWidget);
+    expect(incoming, findsOneWidget);
+    pair.value = (songs[1], null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.getRect(incoming).width, greaterThan(right.width));
+    await tester.pumpAndSettle();
+    expect(outgoing, findsNothing);
+    expect(incoming, findsNothing);
+    expect(tester.widget<Cover>(find.byType(Cover)).song.id, songs[1].id);
+    // Cancelling during an overlap retracts the incoming cover rather than
+    // promoting it, and does not change the current track.
+    pair.value = (songs[1], songs[0]);
+    await tester.pumpAndSettle();
+    expect(incoming, findsOneWidget);
+    pair.value = (songs[1], null);
+    await tester.pumpAndSettle();
+    expect(incoming, findsNothing);
+    expect(tester.widget<Cover>(find.byType(Cover)).song.id, songs[1].id);
+  });
+
+  testWidgets('Now Playing title and artist navigate without interrupting playback', (tester) async {
+    final f = await _start(tester, const Size(390, 844));
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('First Light').last);
+    await tester.pumpAndSettle();
+    final song = f.player.current!;
+    await tester.tap(find.byKey(const ValueKey('now-playing-album-link')));
+    await tester.pumpAndSettle();
+    expect(find.text(song.albumTitle), findsWidgets);
+    expect(f.player.current, song);
+    expect(f.player.playing, isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('now-playing-artist-link')));
+    await tester.pumpAndSettle();
+    expect(find.text(song.browseArtists.first), findsWidgets);
+    expect(f.player.current, song);
+    expect(f.player.playing, isTrue);
+    unawaited(f.player.stop());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Artist avatars use initials in the artist list and detail', (tester) async {
+    expect(artistInitials('J. Cole'), 'JC');
+    expect(artistInitials('AC/DC'), 'AD');
+    expect(artistInitials('Nas'), 'N');
+    expect(artistInitials('Édith Piaf'), 'ÉP');
+    expect(artistInitials(''), '?');
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Artists'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtistAvatar), findsWidgets);
+    final first = tester.widget<ArtistAvatar>(find.byType(ArtistAvatar).first);
+    expect(find.descendant(of: find.byType(ArtistAvatar), matching: find.byType(Cover)), findsNothing);
+    await tester.tap(find.text(first.name).first);
+    await tester.pumpAndSettle();
+    final detail = tester.widget<ArtistAvatar>(find.byType(ArtistAvatar).first);
+    expect(detail.name, first.name);
+    expect(detail.size, 140);
+    expect(f.player.playing, isFalse);
+  });
+
   testWidgets('Other-device presence is visible without starting local playback', (tester) async {
     final fixture = await _start(tester, const Size(360, 740));
     fixture.library.remotePresence = 'Playing on another device · Browser · Diagnostic tone';

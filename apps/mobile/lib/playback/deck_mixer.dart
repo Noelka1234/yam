@@ -26,9 +26,10 @@ class _AndroidPlaybackSession implements PlaybackSession {
 }
 
 class _SmartPlan {
-  const _SmartPlan(this.source, this.overlap);
+  const _SmartPlan(this.source, this.overlap, this.trimQuietOutro);
   final AudioSource source;
   final Duration overlap;
+  final bool trimQuietOutro;
 }
 
 /// Two-deck smart crossfade controller. The active deck remains authoritative
@@ -64,6 +65,8 @@ class DeckMixer implements SmartOutput {
   final _subscriptions = <StreamSubscription<dynamic>>[];
 
   _SmartPlan? _plan;
+  // Visual-only edge notifications: no animation clock on the audio path.
+  final mixedIncoming = ValueNotifier<AudioSource?>(null);
   int _generation = 0, _playRequest = 0;
   bool _closed = false, _wanted = false, _preloading = false,
       _prepared = false, _starting = false, _resumeAfterInterruption = false,
@@ -72,7 +75,8 @@ class DeckMixer implements SmartOutput {
   AudioSource? _positionSource;
   bool _pcmReady = false, _pcmSwitching = false, _pcmActive = false, _pcmRecovering = false;
   AudioSource? _pcmOutgoing;
-  Duration? _pcmStart;
+  Duration? _pcmStart, _pcmLength;
+  Duration? get pcmOverlap => _pcmLength;
 
   Duration _fadeLength = Duration.zero;
   double _duck = 1;
@@ -265,11 +269,12 @@ class DeckMixer implements SmartOutput {
     final generation = ++_generation;
     _plan = retain ? oldPlan : null;
     if (spare is PcmSpliceDeck) spare.cancelPcmPreparation();
+    mixedIncoming.value = null;
     _pcmReady = _pcmSwitching = _pcmActive = false;
     if (_pcmRecovering) _seeking = false;
     _pcmRecovering = false;
     _pcmOutgoing = null;
-    _pcmStart = null;
+    _pcmStart = _pcmLength = null;
     _preloading = _prepared = _starting = false;
     _fadeStart = null;
     _fadeLength = Duration.zero;
@@ -308,7 +313,8 @@ class DeckMixer implements SmartOutput {
   }
 
   @override
-  Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap) async {
+  Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap,
+      {bool trimQuietOutro = false}) async {
     if (!enableSmart) return prepareNext(current, next);
     if (overlap <= Duration.zero || next == null) {
       // Repeat-one and other zero-overlap Smart joins use the independent
@@ -327,7 +333,7 @@ class DeckMixer implements SmartOutput {
     // same track that the spare deck is going to play.
     if (!await active.prepareNext(current, null) || !valid()) return false;
     if (interruptedSwitch && _wanted && !active.playing) unawaited(_quiet(active.play()));
-    _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)));
+    _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)), trimQuietOutro);
     _tick();
     return true;
   }
@@ -357,10 +363,17 @@ class DeckMixer implements SmartOutput {
         final length = _plannedLength(spare, plan);
         if (length >= const Duration(milliseconds: 250) &&
             duration - _active.position > length + const Duration(seconds: 2)) {
-          final rendered = await spare.preparePcmSplice(outgoing, duration, plan.source, length);
+          final rendered = await spare.preparePcmSplice(outgoing, duration, plan.source, length,
+              trimQuietOutro: plan.trimQuietOutro);
           if (!_valid(generation, plan)) return;
           if (rendered && spare.isPcmMix) {
-            _pcmStart = duration - length;
+            final start = spare.pcmMixStart;
+            if (start == null || start <= _active.position || start > duration - length) {
+              await _cancelPlan();
+              return;
+            }
+            _pcmStart = start;
+            _pcmLength = length;
             _pcmOutgoing = outgoing;
             _pcmReady = _prepared = true;
             debugPrint('YamPlayback single PCM splice staged overlapMs=${length.inMilliseconds}');
@@ -490,9 +503,10 @@ class DeckMixer implements SmartOutput {
     final retired = _spare, current = _active;
     _generation++;
     _plan = null;
+    mixedIncoming.value = null;
     _pcmReady = _pcmSwitching = _pcmActive = false;
     _pcmOutgoing = null;
-    _pcmStart = null;
+    _pcmStart = _pcmLength = null;
     _starting = _prepared = _preloading = false;
     _resetClock(current.activeSource, current.position);
     _clockFailed = false;
@@ -586,14 +600,24 @@ class DeckMixer implements SmartOutput {
 
   void _tick() {
     if (_closed || _clockFailed || _plan == null || _seeking) return;
-    if (_acceptPcmHandoff() || _complete() || _pcmActive || _pcmSwitching) return;
+    if (_acceptPcmHandoff() || _complete()) return;
+    if (_pcmActive) {
+      final active = _active, overlap = pcmOverlap;
+      if (active is PcmSpliceDeck && active.isPcmMix && active.playing &&
+          active.state == ProcessingState.ready && overlap != null &&
+          overlap >= const Duration(seconds: 3)) {
+        mixedIncoming.value = _plan?.source;
+      }
+      return;
+    }
+    if (_pcmSwitching) return;
     final plan = _plan;
     if (plan == null || !_wanted || !_active.playing) return;
     final left = _remaining();
     if (left == null || left <= Duration.zero) return;
     if (!_starting && left < const Duration(milliseconds: 250)) return;
     if (!_preloading && !_prepared &&
-        left <= plan.overlap + Duration(seconds: _canPcm(plan) ? 25 : 6) &&
+        left <= plan.overlap + Duration(seconds: _canPcm(plan) ? (plan.trimQuietOutro ? 36 : 25) : 6) &&
         _active.state == ProcessingState.ready) {
       unawaited(_preload(plan, _generation));
       return;
@@ -772,5 +796,6 @@ class DeckMixer implements SmartOutput {
     await _changes.close();
     await _errors.close();
     await _positions.close();
+    mixedIncoming.dispose();
   }
 }

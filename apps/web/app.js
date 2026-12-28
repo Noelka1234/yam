@@ -385,6 +385,14 @@ function cover(t) {
   for (const char of t.album + t.album_artist) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return `<span class="cover abstract motif${hash % 4}" style="--h:${hash % 360};--rot:${hash % 120}deg"></span>`
 }
+// Offline artist identity: never represent a guest with another artist's cover.
+function artistAvatar(name) {
+  const words = String(name).normalize('NFC').match(/[\p{L}\p{N}]+/gu) || []
+  const initials = words.slice(0, 2).map(word => Array.from(word)[0].toLocaleUpperCase()).join('') || '?'
+  let hash = 0
+  for (const char of String(name).normalize('NFC')) hash = (hash * 31 + char.codePointAt(0)) >>> 0
+  return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}</span>`
+}
 const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
 // The player also calls changed() for queue edits, restores and DJ refills.
@@ -925,8 +933,8 @@ function render() {
       artistNames
         .slice(0, limit)
         .map(
-          ([name, t]) =>
-            `<button class="card artist" data-act="artist" data-artist="${esc(name)}">${cover(t)}<b>${esc(name)}</b></button>`,
+          name =>
+            `<button class="card artist" data-act="artist" data-artist="${esc(name)}">${artistAvatar(name)}<b>${esc(name)}</b></button>`,
         )
         .join('') +
       '</div>' +
@@ -983,7 +991,7 @@ function render() {
       toolbar = view.toolbar
     }
     html =
-      `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : ''}<div><h1>${esc(title)}</h1>
+      `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : page === 'artist' ? artistAvatar(title) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
@@ -1467,20 +1475,16 @@ async function catalogue() {
   daily = mixes
   tracks.clear()
   const records = new Map(),
-    artists = new Map()
+    artists = new Set()
   for (const t of data) {
     t.searchText = fold([t.title, t.artist, t.album, t.album_artist, albumTitle(t), albumArtist(t), t.genre, t.year].join(' '))
     tracks.set(t.id, t)
     const key = albumKey(t)
     if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
-    for (const name of trackArtists(t)) {
-      const old = artists.get(name)
-      // Prefer an actual solo artist cover over a featured appearance.
-      if (!old || !old.art && t.art || trackArtists(old).length > 1 && trackArtists(t).length === 1 && (t.art || !old.art)) artists.set(name, t)
-    }
+    for (const name of trackArtists(t)) artists.add(name)
   }
   albums = [...records.values()]
-  artistNames = [...artists].sort(([a], [b]) => a.localeCompare(b))
+  artistNames = [...artists].sort((a, b) => a.localeCompare(b))
 }
 document.addEventListener(
   'error',

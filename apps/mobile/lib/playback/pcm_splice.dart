@@ -9,22 +9,23 @@ const _experimentalPcm = bool.fromEnvironment('YAM_PCM_TRANSITIONS');
 abstract interface class PcmSpliceDeck implements FadeDeck {
   bool get supportsPcmSplice;
   bool get isPcmMix;
+  Duration? get pcmMixStart;
   Future<bool> preparePcmSplice(AudioSource outgoing, Duration outgoingDuration,
-      AudioSource incoming, Duration overlap);
+      AudioSource incoming, Duration overlap, {bool trimQuietOutro = false});
   Future<void> seekPcmOffset(Duration offset);
   void cancelPcmPreparation();
 }
 
 class _PcmSplice {
   _PcmSplice(this.outgoing, this.outgoingDuration, this.incoming,
-      this.incomingDuration, this.overlap, this.file, this.stagedIncoming)
+      this.incomingDuration, this.overlap, this.mixStart, this.file, this.stagedIncoming)
       : mixed = AudioSource.file(file.path),
         continuation = ClippingAudioSource(
           child: AudioSource.uri(stagedIncoming.source.uri),
           start: overlap,
         );
   final AudioSource outgoing, incoming;
-  final Duration outgoingDuration, incomingDuration, overlap;
+  final Duration outgoingDuration, incomingDuration, overlap, mixStart;
   final File file;
   final AudioSource mixed;
   final ClippingAudioSource continuation;
@@ -33,7 +34,7 @@ class _PcmSplice {
 
   AudioSource? logical(AudioSource? raw) => raw == mixed ? outgoing
       : raw == continuation ? incoming : raw;
-  Duration offset(AudioSource? raw) => raw == mixed ? outgoingDuration - overlap
+  Duration offset(AudioSource? raw) => raw == mixed ? mixStart
       : raw == continuation ? overlap : Duration.zero;
   Duration? duration(AudioSource? raw, Duration? native) => raw == mixed ? outgoingDuration
       : raw == continuation ? incomingDuration : native;
@@ -172,23 +173,32 @@ class _PcmRender {
     unawaited(channel.invokeMethod<void>('cancel', {'id': id}).catchError((Object _) {}));
   }
 
-  Future<File?> render(UriAudioSource outgoing, Duration start,
-      UriAudioSource incoming, Duration overlap) async {
+  Future<(File, Duration)?> render(UriAudioSource outgoing, Duration start,
+      UriAudioSource incoming, Duration overlap, {bool trimQuietOutro = false,
+      bool exactSilenceOnly = false}) async {
     try {
-      final path = await channel.invokeMethod<String>('render', {
+      final result = await channel.invokeMethod<Map>('render', {
         'id': id,
         'outgoing': outgoing.uri.toFilePath(),
         'incoming': incoming.uri.toFilePath(),
         'startMs': start.inMilliseconds,
         'overlapMs': overlap.inMilliseconds,
+        'trimQuietOutro': trimQuietOutro,
+        'exactSilenceOnly': exactSilenceOnly,
       });
-      if (path == null) return null;
+      final path = result?['path'], actual = result?['startMs'];
+      if (path is! String) return null;
       final file = File(path);
+      if (actual is! int || actual < 0 || actual > start.inMilliseconds ||
+          start.inMilliseconds - actual > 9500 || (!trimQuietOutro && actual != start.inMilliseconds)) {
+        try { await file.delete(); } on FileSystemException { /* OS cache. */ }
+        return null;
+      }
       if (cancelled) {
         try { await file.delete(); } on FileSystemException { /* Already removed. */ }
         return null;
       }
-      return file;
+      return (file, Duration(milliseconds: actual));
     } catch (_) { return null; }
   }
 }

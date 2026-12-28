@@ -100,9 +100,9 @@ class _MiniPlayer extends StatelessWidget {
                   ),
                 ),
                 subtitle: Text(
-                  player.problem == null
-                      ? song.artist
-                      : 'Playback failed · Tap to retry',
+                  player.problem != null
+                      ? 'Playback failed · Tap to retry'
+                      : player.preparingConversion ? 'Preparing converted audio…' : song.artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.note,
@@ -411,6 +411,8 @@ class _NowPlaying extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 15),
+                          if (player.preparingConversion)
+                            Text('Preparing converted audio…', style: context.note),
                           if (player.problem != null)
                             Text(
                               player.problem!,

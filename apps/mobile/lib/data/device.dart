@@ -130,6 +130,21 @@ class DeviceStore {
       DeviceFiles(await getApplicationCacheDirectory(), key);
 }
 
+/// A completed, finite converted recording used only by the active player.
+/// No download sidecar is published; disposal removes this private temp file.
+class TemporaryConversion {
+  const TemporaryConversion(this.folder, this.file);
+  final Directory folder;
+  final File file;
+  Future<void> dispose() async {
+    try {
+      if (await folder.exists()) await folder.delete(recursive: true);
+    } on FileSystemException {
+      // The next profile cache load reaps interrupted playback conversions.
+    }
+  }
+}
+
 /// Media stays in app-private cache, outside the cloud-backed document folder.
 /// A sidecar is published last, so an interrupted download never looks playable.
 class DeviceFiles {
@@ -144,6 +159,8 @@ class DeviceFiles {
   final saved = <int, Song>{};
   final _audio = <int, File>{};
   final _jobs = <String, Future<File?>>{};
+  final _conversionJobs = <MediaCancellation>{};
+  Directory get _conversionFolder => Directory('${folder.path}/playback-conversion');
   bool _closed = false;
   static const formats = {'mp3', 'm4a', 'flac', 'ogg', 'opus', 'wav'};
   File _file(String name) => File('${folder.path}/$name');
@@ -151,6 +168,11 @@ class DeviceFiles {
 
   Future<void> load() async {
     if (!await folder.exists()) return;
+    // A force-killed app may have left an incomplete converted temp file.
+    // These are never offline downloads and must not survive a fresh session.
+    try {
+      if (await _conversionFolder.exists()) await _conversionFolder.delete(recursive: true);
+    } on FileSystemException { /* An OS cache eviction may already have removed it. */ }
     await for (final entity in folder.list(followLinks: false)) {
       if (entity is! File) continue;
       if (entity.path.endsWith('.part')) {
@@ -221,6 +243,91 @@ class DeviceFiles {
     }
   }
 
+  /// Materialize the existing, authenticated linear MP3 conversion into a
+  /// bounded private file before handing it to the native decoder. Unknown
+  /// length chunked audio and the StreamAudioSource proxy cannot provide a
+  /// reliable end/seek map on some Android extractors.
+  Future<TemporaryConversion> convertForPlayback(
+    YamClient api, Song song, {
+    required bool eq,
+    required MediaCancellation cancellation,
+    int maxBytes = 64 * 1024 * 1024,
+    Duration timeout = const Duration(seconds: 120),
+  }) async {
+    if (_closed) throw const Failure('Signed out.');
+    _conversionJobs.add(cancellation);
+    final deadline = Timer(timeout, () => cancellation.cancel('Audio conversion timed out.'));
+    Directory? staging;
+    RandomAccessFile? sink;
+    StreamIterator<List<int>>? iterator;
+    bool complete = false;
+    try {
+      cancellation.check();
+      await _conversionFolder.create(recursive: true);
+      cancellation.check();
+      staging = await _conversionFolder.createTemp('run-');
+      final part = File('${staging.path}/audio.part');
+      final ready = File('${staging.path}/audio.mp3');
+      // Generate the complete song from zero, not the remaining tail.
+      // Subsequent seeks use a genuine local seekable file, with zero offset.
+      final pending = api.stream(song.id, mp3: true, eq: eq,
+        offset: Duration.zero, cancellation: cancellation).then((response) async {
+        if (cancellation.cancelled) {
+          await response.listen((_) {}).cancel();
+          cancellation.check();
+        }
+        return response;
+      });
+      final response = await cancellation.race(pending);
+      iterator = StreamIterator(response.timeout(const Duration(seconds: 35)));
+      final reader = iterator;
+      cancellation.onCancel(() => unawaited(reader.cancel().catchError((Object _) {})));
+      cancellation.check();
+      final length = response.contentLength;
+      final encoding = response.headers.value(HttpHeaders.contentEncodingHeader);
+      if (response.statusCode != 200 || response.headers.contentType?.mimeType != 'audio/mpeg' ||
+          (encoding != null && encoding.toLowerCase() != 'identity') ||
+          response.compressionState == HttpClientResponseCompressionState.decompressed) {
+        throw const Failure('The server did not send a complete MP3 conversion.');
+      }
+      if (length > maxBytes) throw const Failure('Converted audio exceeds the temporary playback size limit.');
+      sink = await part.open(mode: FileMode.writeOnly);
+      int count = 0;
+      while (await reader.moveNext()) {
+        cancellation.check();
+        if (_closed) throw const Failure('Signed out.');
+        final chunk = reader.current;
+        count += chunk.length;
+        if (count > maxBytes) throw const Failure('Converted audio exceeds the temporary playback size limit.');
+        // Backpressure keeps memory bounded; never buffer the track in Dart.
+        await sink.writeFrom(chunk);
+      }
+      cancellation.check();
+      if (_closed || count == 0 || (length >= 0 && length != count)) {
+        throw const Failure('Incomplete converted audio. Try again.');
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      await part.rename(ready.path);
+      cancellation.check();
+      complete = true;
+      return TemporaryConversion(staging, ready);
+    } catch (error) {
+      cancellation.check();
+      rethrow;
+    } finally {
+      deadline.cancel();
+      cancellation.onCancel(null);
+      _conversionJobs.remove(cancellation);
+      try { await iterator?.cancel(); } catch (_) {}
+      try { await sink?.close(); } catch (_) {}
+      if (!complete && staging != null) {
+        try { await staging.delete(recursive: true); } on FileSystemException { /* Reaped at next profile load. */ }
+      }
+    }
+  }
+
   Future<void> download(
     YamClient api,
     Song song, {
@@ -284,6 +391,7 @@ class DeviceFiles {
 
   Future<void> clear() async {
     _closed = true;
+    for (final job in _conversionJobs.toList()) { job.cancel('Signed out.'); }
     await Future.wait(_jobs.values.toList());
     saved.clear();
     _audio.clear();

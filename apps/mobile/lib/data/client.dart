@@ -41,6 +41,39 @@ Uri serverOrigin(String address) {
   return Uri.parse(uri.origin);
 }
 
+/// Cancel a single media request without closing the profile's shared client.
+class MediaCancellation {
+  String? _reason;
+  void Function()? _abort;
+  final _signal = Completer<String>();
+  bool get cancelled => _reason != null;
+
+  void check() {
+    if (_reason != null) throw Failure(_reason!);
+  }
+
+  void onCancel(void Function()? callback) {
+    _abort = callback;
+    if (cancelled) {
+      try { callback?.call(); } catch (_) {}
+    }
+  }
+
+  void cancel([String reason = 'Playback request changed.']) {
+    if (cancelled) return;
+    _reason = reason;
+    _signal.complete(reason);
+    final abort = _abort;
+    _abort = null;
+    try { abort?.call(); } catch (_) {}
+  }
+
+  Future<T> race<T>(Future<T> pending) => Future.any([
+    pending,
+    _signal.future.then<T>((reason) => throw Failure(reason)),
+  ]);
+}
+
 /// An authenticated client belongs to exactly one server and one profile.
 /// Headers are never forwarded through redirects or placed in media URLs.
 class YamClient {
@@ -61,15 +94,19 @@ class YamClient {
     String? range,
     bool authenticate = false,
     bool media = false,
+    MediaCancellation? cancellation,
   }) async {
     final url = origin.resolve('/api/$path');
     if (url.origin != origin.origin || !url.path.startsWith('/api/')) {
       throw const Failure('Invalid server request.');
     }
     try {
+      cancellation?.check();
       final req = await _http
           .openUrl(method, url)
           .timeout(const Duration(seconds: 12));
+      cancellation?.onCancel(() => req.abort(const Failure('Playback request changed.')));
+      cancellation?.check();
       req.followRedirects = false;
       final token = session;
       if (token != null) req.cookies.add(Cookie('session', token));
@@ -83,6 +120,10 @@ class YamClient {
         req.add(utf8.encode(jsonEncode(data)));
       }
       final response = await req.close().timeout(const Duration(seconds: 35));
+      if (cancellation?.cancelled ?? false) {
+        await response.listen((_) {}).cancel();
+        cancellation!.check();
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final status = response.statusCode;
         if (status == 401 && token != null) expired?.call();
@@ -216,6 +257,7 @@ class YamClient {
     bool mp3 = false,
     bool eq = false,
     Duration offset = Duration.zero,
+    MediaCancellation? cancellation,
   }) {
     final suffix = mp3
         ? '?format=mp3&start=${offset.inMilliseconds / 1000}&eq=${eq ? 1 : 0}'
@@ -223,7 +265,7 @@ class YamClient {
     final range = mp3 || start == null
         ? null
         : 'bytes=$start-${end == null ? '' : end - 1}';
-    return _request('stream/$id$suffix', range: range, media: true);
+    return _request('stream/$id$suffix', range: range, media: true, cancellation: cancellation);
   }
 
   Future<Uint8List> artwork(String key) async {

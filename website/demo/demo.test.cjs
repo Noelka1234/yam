@@ -77,7 +77,7 @@ test('filter and replay use sample facts and consistent totals',()=>{
 });
 test('actual embedded click handlers render the demo views, queue and reset',()=>{
   const {get,click,ticks}=browserFixture();
-  assert.match(get('view').innerHTML,/Make it yours/);
+  assert.match(get('view').innerHTML,/A private DJ for your music/);
   click('nav',{page:'library'});
   assert.match(get('view').innerHTML,/16 of 16 tracks/);
   get('search').events.input({target:{value:'north atlas'}});
@@ -99,6 +99,32 @@ test('actual embedded click handlers render the demo views, queue and reset',()=
   click('period',{period:'month'});assert.match(get('view').innerHTML,/Recorded plays<\/small><strong>298<\/strong>/);
   assert.match(get('view').innerHTML,/Active days<\/small><strong>26<\/strong>/);
   assert.doesNotMatch(get('view').innerHTML,/Listening time/);
-  click('reset');assert.match(get('view').innerHTML,/Make it yours/);
+  click('reset');assert.match(get('view').innerHTML,/A private DJ for your music/);
   assert.match(get('controls').innerHTML,/Start simulation/);
+});
+
+test('transition examples compare two joins without modifying playback',()=>{
+  const {get,click,ticks}=browserFixture();
+  const home=get('view').innerHTML;
+  assert.match(home,/daily mixes/);
+  assert.match(home,/Offline listening/);
+  assert.match(home,/included in beta 2/);
+  assert.match(home,/data-mode="Auto" aria-pressed="true"/);
+  assert.match(home,/2.5 s overlap/);
+  click('mix',{id:'0'});
+  ticks[0]();
+  const now=get('now').innerHTML, before=get('seek').value;
+  for(const [mode,expected] of [['Off',['No overlap','No overlap']],['Fade',['4 s overlap','4 s overlap']],['Auto',['2.5 s overlap','1 s overlap']]]){
+    click('compare',{mode});
+    const results=[...get('join-chart').innerHTML.matchAll(/<b>(.*?)<\/b>/g)].map(m=>m[1]);
+    assert.deepEqual(results,expected);
+    assert.equal(get('now').innerHTML,now);
+    assert.equal(get('seek').value,before);
+  }
+  click('compare',{mode:'Off'});
+  click('next');
+  assert.match(get('view').innerHTML,/data-mode="Off" aria-pressed="true"/);
+  assert.match(get('now').innerHTML,/Blue Hour/);
+  click('reset');
+  assert.match(get('view').innerHTML,/data-mode="Auto" aria-pressed="true"/);
 });

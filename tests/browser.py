@@ -285,7 +285,16 @@ def exercise(url, music):
         )
         assert p.title() == "Yam"
         p.locator(".mix-index button").nth(1).click()
-        click("playMix")
+        # The play event sets body.playing before media is decoded and heard.
+        # An early skip is meaningful only after an actual listening event
+        # has been posted. Wait for that event, rather than a UI intent flag.
+        with p.expect_response(
+            lambda r: "/api/history/" in r.url and r.request.method == "POST",
+            timeout=15000,
+        ) as heard:
+            click("playMix")
+        assert heard.value.ok
+        play_id = heard.value.json()["play"]
         p.wait_for_selector("body.playing")
         # A low slider position must attenuate the media, not just its UI.
         p.eval_on_selector("#volume", "el=>{el.value=.1;el.dispatchEvent(new Event('input'))}")
@@ -299,10 +308,12 @@ def exercise(url, music):
         click("daily")
         assert p.locator(".row").count() == 6
         with p.expect_response(
-            lambda r: "/api/history/" in r.url and r.request.method == "PUT"
+            lambda r: r.url.endswith(f"/api/history/{play_id}")
+            and r.request.method == "PUT",
         ) as skipped:
             p.click("#next")
         assert skipped.value.ok
+        assert skipped.value.request.post_data_json["outcome"] == "skip"
         click("eq")
         p.click(".presets button:has-text('Bass')")
         p.locator(".bands input").first.press("ArrowUp")

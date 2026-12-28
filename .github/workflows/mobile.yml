@@ -62,28 +62,13 @@ jobs:
           path: ${{ runner.temp }}/yam-screenshots
           if-no-files-found: error
           retention-days: 7
-      - name: Build Android debug APK
-        if: matrix.target == 'Android'
-        run: flutter build apk --debug --target-platform android-arm64 --no-pub
-      - uses: actions/upload-artifact@v4
-        if: matrix.target == 'Android'
-        with:
-          name: yam-android-arm64-debug
-          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-      - name: Build isolated Android preview APK
+      # Compile the optimized Preview without distributing APKs or signing
+      # material. Only the local device build receives the Preview identity.
+      - name: Compile isolated Android Preview
         if: matrix.target == 'Android'
         env:
           YAM_TEST_INSTALL: '1'
-        run: flutter build apk --debug --target-platform android-arm64 --no-pub --build-number="$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v4
-        if: matrix.target == 'Android'
-        with:
-          name: yam-android-preview
-          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+        run: flutter build apk --release --target-platform android-arm64 --no-pub --build-number=48
       - name: Build and capture iOS simulator demo
         if: matrix.target == 'iOS'
         run: |

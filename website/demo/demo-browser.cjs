@@ -5,7 +5,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 (async()=>{
-  const browser=await chromium.launch();
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined});
   try{
     const page=await browser.newPage({viewport:{width:1366,height:900}});
     const requests=[],errors=[];
@@ -13,7 +13,12 @@ const {chromium}=require('playwright');
     page.on('pageerror',e=>errors.push(String(e)));
     const url=pathToFileURL(path.join(__dirname,'index.html')).href;
     await page.goto(url);
-    await page.getByRole('heading',{name:'A private DJ for your music.'}).waitFor();
+    await page.getByRole('heading',{name:'Your daily mixes.'}).waitFor();
+    const noHomeDj=async()=>{
+      assert.equal(await page.locator('#view [data-action="start-dj"]').count(),0);
+      assert.equal(await page.locator('#view').getByText('Yam DJ',{exact:true}).count(),0);
+    };
+    await noHomeDj();
     const compare=async()=>{
       await page.getByRole('button',{name:'Smart transitions'}).click();
       assert.equal(await page.evaluate(()=>document.activeElement.id),'transition-title');
@@ -37,7 +42,8 @@ const {chromium}=require('playwright');
     await page.locator('#queue-panel').waitFor({state:'visible'});
     await page.keyboard.press('Escape');
     await page.locator('#queue-panel').waitFor({state:'hidden'});
-    await page.locator('#desktop-nav').getByRole('button',{name:'Yam DJ'}).click();
+    await page.locator('#desktop-nav').getByRole('button',{name:'Mixes',exact:true}).click();
+    await page.getByRole('heading',{name:'Yam DJ',exact:true}).waitFor();
     await page.getByRole('button',{name:'Workout',exact:true}).click();
     await page.getByRole('button',{name:'Discover more',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Discover more',exact:true}).getAttribute('aria-pressed'),'true');
@@ -48,9 +54,13 @@ const {chromium}=require('playwright');
     await page.getByText('298',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     await page.locator('#mobile-nav').getByRole('button',{name:'Home',exact:true}).click();
-    await page.getByRole('heading',{name:'A private DJ for your music.'}).waitFor();
+    await page.getByRole('heading',{name:'Your daily mixes.'}).waitFor();
+    await noHomeDj();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await compare();
+    await page.locator('#mobile-nav').getByRole('button',{name:'Mixes',exact:true}).click();
+    await page.getByRole('heading',{name:'Yam DJ',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Start new DJ mix'}).waitFor();
     await page.locator('#mobile-nav').getByRole('button',{name:'Home',exact:true}).click();
     if(process.env.YAM_DEMO_SCREENSHOTS){
       const dir=process.env.YAM_DEMO_SCREENSHOTS;

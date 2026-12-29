@@ -9,11 +9,11 @@
 - **Smart transitions** let you set one rule for an entire list. Auto adjusts the overlap at each join.
 - **Offline listening** works with songs saved in the native client. The web player needs a connection to your server, even when installed on a phone.
 
-[![Yam Home in a browser with daily mixes and a local DJ](docs/screenshots/home.webp)](docs/screenshots/home.webp)
+[![Yam Home in a browser with daily mixes](docs/screenshots/home.webp)](docs/screenshots/home.webp)
 
 ## Try Yam
 
-**Without installing anything**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. Choose **Try Yam DJ**, then **Smart transitions** on Home. Compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
+**Without installing anything**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. Open **Mixes → Yam DJ** (the beta 2 archive labels this tab **Yam DJ**), then **Smart transitions** on Home. Compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
 
 **For real playback without sharing a music folder**, run the [disposable local player](CONTRIBUTING.md#run-the-real-player-with-disposable-data) with generated test tones. Lower your volume first.
 
@@ -70,7 +70,7 @@ Open **Equalizer** in the player or under **Profiles & settings**. Try a preset 
 
 ### Yam DJ
 
-Choose **Yam DJ** on Home or Mixes and select **For me**, **Chill**, **Focus**, or
+Open **Mixes → Yam DJ** and select **For me**, **Chill**, **Focus**, or
 **Workout**. Before launching a session, select **More familiar** for a stronger
 preference toward songs you already enjoy, **Balanced** for the original
 blend, or **Discover more** to prioritize songs outside your recent rotation.

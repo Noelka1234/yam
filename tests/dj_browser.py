@@ -29,12 +29,16 @@ def exercise(url):
         p.fill("#auth input[name=name]", "Alex")
         p.fill("#auth input[name=password]", "temporary-password")
         p.click("#auth .primary")
-        p.wait_for_selector(".dj-section")
+        p.get_by_role("heading", name="Recently added", exact=True).wait_for()
+        assert p.locator(".dj-section").count() == 0
         p.wait_for_function("""async () => {
             const response = await fetch('/api/scan');
             const {analysis} = await response.json();
             return analysis.done === 18 && !analysis.failed
         }""", timeout=60000, polling=500)
+        assert not requests, "Opening Home must not request a DJ preview"
+        p.locator('#nav [data-act="mixes"]').click()
+        p.wait_for_selector(".dj-section")
         # Planning is read-only. Changing a selector requests a preview;
         # Play DJ starts exactly the displayed batch, without another plan.
         p.get_by_text("Your first tracks", exact=True).wait_for()
@@ -117,6 +121,11 @@ def exercise(url):
         assert set(requests[-1]["exclude"]) == set(first)
         state = p.request.get(url + "api/me").json()["playback"]
         assert state["queue"][:6] == first
+        p.locator('#nav [data-act="home"]').click()
+        p.get_by_role("heading", name="Recently added", exact=True).wait_for()
+        assert p.locator(".dj-section").count() == 0
+        assert p.locator('body').evaluate("el => el.classList.contains('playing')")
+        assert p.request.get(url + "api/me").json()["playback"]["queue"] == state["queue"]
         p.locator('#nav [data-act="mixes"]').click()
         p.get_by_text("In this session", exact=True).wait_for()
         assert p.locator(".dj-tracks li").count() >= 2
@@ -141,6 +150,10 @@ def exercise(url):
         p.set_viewport_size({"width": 375, "height": 812})
         # The narrow navigation is an offscreen drawer; :visible alone
         # can match its button even when it cannot be clicked.
+        p.get_by_role("button", name="Navigation", exact=True).click()
+        p.locator('#nav [data-act="home"]').click()
+        p.get_by_role("heading", name="Recently added", exact=True).wait_for()
+        assert p.locator(".dj-section").count() == 0
         p.get_by_role("button", name="Navigation", exact=True).click()
         p.locator('#nav [data-act="mixes"]').click()
         p.wait_for_selector(".dj-section")

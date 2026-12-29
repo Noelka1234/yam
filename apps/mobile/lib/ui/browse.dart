@@ -228,7 +228,6 @@ class _HomeState extends State<_Home> {
           ),
           for (final (i, _) in tracks.indexed) _Track(tracks, i),
         ],
-        if (!library.offline && catalogue.songs.isNotEmpty) _djControls(context),
       ],
     );
   }

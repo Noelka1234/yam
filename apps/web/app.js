@@ -904,8 +904,7 @@ function render() {
     </section>`
     if (full) {
       rows = (recent.length ? recent : library).slice(0, 8)
-      html += djControls() +
-        heading(
+      html += heading(
           'Recently added',
           '<div class="actions"><button data-act="mix" class="shuffle-all">' +
             icon('shuffle', 16) +

@@ -21,15 +21,15 @@ data, not generated from the visitor's listening habits.
 
 Try these paths:
 
-- **Home** opens with a private DJ, a daily mix and the difference between
-  native downloads and web streaming. Select **Try Yam DJ** to start a
-  silent queue. Select **Smart transitions** to compare Off, Auto and
+- **Home** opens with daily mixes and the difference between native
+  downloads and web streaming. Play a daily mix to start a silent queue.
+  Select **Smart transitions** to compare Off, Auto and
   a four-second Fade across the first two joins in Daily mix 01. The
   diagrams use example timings and leave the player unchanged. These
   controls illustrate the per-list editor included in beta 2.
 - **Library:** search across songs, artists, albums and genres, filter liked
   songs, toggle likes, shuffle, and add tracks to the simulated queue.
-- **Yam DJ:** choose a mood and a discovery preset (More familiar, Balanced, Discover more); see example
+- **Mixes → Yam DJ:** choose a mood and a discovery preset (More familiar, Balanced, Discover more); see example
   explanation text and start a sample queue that appends fresh tracks as
   it advances, until the fictional library is exhausted.
 - **Replay:** switch weekly/monthly sample play counts, unique tracks, credited artists and active days, and see the illustrative

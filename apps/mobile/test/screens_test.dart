@@ -619,6 +619,49 @@ void main() {
     expect(f.player.playing, isFalse);
   });
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Yam DJ is available only in Mixes on $platform', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final f = await _start(tester, const Size(390, 844));
+      final home = find.byKey(const PageStorageKey('home'));
+      final dj = find.text('Yam DJ');
+      expect(home, findsOneWidget);
+      expect(find.text('Play mix'), findsOneWidget);
+      // The former Home card lived below the recently played tracks. Visit
+      // the bottom as well, so an offscreen, lazy ListView child can't pass.
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(home, const Offset(0, -1800));
+        await tester.pumpAndSettle();
+      }
+      expect(dj, findsNothing);
+      expect(f.api.djRequests, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const PageStorageKey('mixes')), findsOneWidget);
+      expect(dj, findsOneWidget);
+      expect(f.api.djRequests, isNotEmpty);
+      await tester.ensureVisible(find.text('Play DJ'));
+      await tester.tap(find.text('Play DJ'));
+      await tester.pumpAndSettle();
+      expect(f.player.djMood, isNotNull);
+      final queue = f.player.order.songs.map((s) => s.id).toList();
+      final calls = f.api.djRequests.length;
+      await tester.tap(find.byKey(const ValueKey('nav-0')));
+      await tester.pumpAndSettle();
+      expect(dj, findsNothing);
+      expect(f.player.djMood, isNotNull);
+      expect(f.player.order.songs.map((s) => s.id).toList(), queue);
+      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('In this session'), findsOneWidget);
+      expect(f.player.order.songs.map((s) => s.id).toList(), queue);
+      expect(f.api.djRequests.length, calls);
+      await f.player.stop();
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('DJ card uses one translucent surface in both Transparent modes', (tester) async {
     final f = await _start(tester, const Size(390, 844), artwork: true);
     await tester.tap(find.text('Mixes'));

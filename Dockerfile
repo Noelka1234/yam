@@ -1,4 +1,5 @@
-FROM python:3.12-slim-bookworm
+ARG BASE_IMAGE=python:3.12-slim-bookworm
+FROM ${BASE_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data MUSIC_DIRS=/music PORT=8080
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
@@ -6,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && groupadd -g 10001 listener && useradd --no-create-home --uid 10001 --gid listener listener \
     && mkdir /data /music && chown listener:listener /data
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --report /app/pip-install-report.json -r requirements.txt
 # Source and notice updates do not invalidate the expensive dependency layer.
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/container-distribution.md ./docs/

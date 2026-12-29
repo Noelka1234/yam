@@ -1,7 +1,7 @@
 name: Build Yam beta container (publishing paused)
 on:
   push:
-    branches: [main, review/ffprobe-metadata, review/yam-beta-improvements, review/beta-2]
+    branches: [main, review/ffprobe-metadata, review/yam-beta-improvements, review/beta-2, review/source-compose]
     paths:
       - yam.sh
       - Dockerfile
@@ -14,6 +14,8 @@ on:
       - 'apps/web/**'
       - 'packages/library_scanner/**'
       - 'scripts/collect_python_notices.py'
+      - 'scripts/collect_debian_sources.py'
+      - 'tests/test_collect_debian_sources.py'
       - '.github/workflows/container.yml'
   workflow_dispatch:
 
@@ -26,7 +28,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/review/ffprobe-metadata' || github.ref == 'refs/heads/review/yam-beta-improvements' || github.ref == 'refs/heads/review/beta-2'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/review/ffprobe-metadata' || github.ref == 'refs/heads/review/yam-beta-improvements' || github.ref == 'refs/heads/review/beta-2' || github.ref == 'refs/heads/review/source-compose'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -39,7 +41,15 @@ jobs:
           persist-credentials: false
       - name: Build exact revision
         run: |
-          docker build --pull \
+          # Pull the mutable tag once, then build with its recorded immutable digest.
+          mkdir -p "$RUNNER_TEMP/yam-container-notices"
+          docker pull python:3.12-slim-bookworm
+          base=$(docker image inspect --format '{{index .RepoDigests 0}}' python:3.12-slim-bookworm)
+          [[ "$base" == *@sha256:* ]]
+          printf '%s\n' "$base" > "$RUNNER_TEMP/yam-container-notices/base-image-ref.txt"
+          docker image inspect "$base" > "$RUNNER_TEMP/yam-container-notices/base-image.json"
+          docker build --pull --build-arg BASE_IMAGE="$base" \
+            --label org.opencontainers.image.base.name="$base" \
             --label org.opencontainers.image.source=https://github.com/Noelka1234/yam \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --label org.opencontainers.image.title=Yam \
@@ -85,9 +95,18 @@ jobs:
             --entrypoint python "$image" /collect-python-notices.py /notices/python-notices.tar.gz \
             > "$RUNNER_TEMP/yam-container-notices/python-license-inventory.json"
           docker image inspect "$image" > "$RUNNER_TEMP/yam-container-notices/image.json"
+          docker run --rm --entrypoint cat "$image" /app/pip-install-report.json \
+            > "$RUNNER_TEMP/yam-container-notices/pip-install-report.json"
+          python3 scripts/collect_debian_sources.py \
+            "$RUNNER_TEMP/yam-container-notices/debian-packages.tsv" \
+            "$RUNNER_TEMP/yam-container-notices"
+          docker run --rm --entrypoint python "$image" -c 'import os, sys; print(sys.version); print("PYTHON_VERSION=" + os.getenv("PYTHON_VERSION", "")); print("PYTHON_SHA256=" + os.getenv("PYTHON_SHA256", ""))' \
+            > "$RUNNER_TEMP/yam-container-notices/cpython-build.txt"
           docker run --rm --entrypoint tar "$image" -czf - /usr/share/doc /app/LICENSE /app/THIRD_PARTY_NOTICES.md /app/docs/container-distribution.md \
             > "$RUNNER_TEMP/yam-container-notices/installed-notices.tar.gz"
           git archive --format=tar.gz HEAD > "$RUNNER_TEMP/yam-container-notices/yam-source.tar.gz"
+      - name: Test exact Debian source collection
+        run: python3 -m unittest discover -s tests -p test_collect_debian_sources.py -v
       - uses: actions/upload-artifact@v4
         with:
           name: yam-container-notices

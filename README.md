@@ -42,6 +42,8 @@ cd yam &&
 bash yam.sh setup
 ```
 
+Prefer a single Compose file? [Build beta 2 from remote source](docs/source-compose.md) on a fresh Docker project, without a Git checkout. This still builds locally.
+
 For current development code, omit `--branch v0.1.0-beta.2` from the clone command. Without Git, follow the [source archive instructions](docs/install.md#install-without-git). If you already have Yam, follow [the upgrade instructions](#upgrading-an-existing-installation) instead.
 
 1. Enter the absolute path to your existing music folder. The first build downloads dependencies. Yam mounts your music read-only and keeps SQLite and covers in a separate Docker volume.

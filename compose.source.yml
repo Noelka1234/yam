@@ -1,0 +1,33 @@
+# Beta 2. Docker fetches and builds the exact reviewed Yam source revision.
+# For a NEW installation: see docs/source-compose.md before starting.
+services:
+  music:
+    build:
+      context: "https://github.com/Noelka1234/yam.git#57933d46d440ad2259e0d149af22e5e0c0689b0e"
+      labels:
+        org.opencontainers.image.source: "https://github.com/Noelka1234/yam"
+        org.opencontainers.image.revision: "57933d46d440ad2259e0d149af22e5e0c0689b0e"
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MUSIC_PORT:-8080}:8080"
+    environment:
+      SCAN_INTERVAL: "${SCAN_INTERVAL:-60}"
+      SETUP_KEY: "${SETUP_KEY:?Set a unique private setup key in .env}"
+      SECURE_COOKIE: "${SECURE_COOKIE:-0}"
+    volumes:
+      - type: bind
+        source: "${MUSIC_PATH:?Set the absolute path to the music folder in .env}"
+        target: /music
+        read_only: true
+        bind:
+          create_host_path: false
+      - library:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  library:

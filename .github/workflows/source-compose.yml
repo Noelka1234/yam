@@ -1,0 +1,27 @@
+name: Verify one-file source Compose
+on:
+  push:
+    paths:
+      - compose.source.yml
+      - scripts/check_source_compose.sh
+      - .github/workflows/source-compose.yml
+  pull_request:
+    paths:
+      - compose.source.yml
+      - scripts/check_source_compose.sh
+      - .github/workflows/source-compose.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  source-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      YAM_TEST_INSTALL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/check_source_compose.sh

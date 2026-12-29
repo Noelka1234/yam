@@ -24,6 +24,8 @@ jobs:
           mkdir music
           bash yam.sh setup --music "$PWD/music"
           test "$(stat -c %a .env)" = 600
+          status="$(bash yam.sh status)"
+          grep -q 'Create the first administrator' <<< "$status"
           before="$(sha256sum .env)"
           ./yam.sh setup
           test "$before" = "$(sha256sum .env)"
@@ -41,6 +43,9 @@ jobs:
           with urllib.request.urlopen(request) as response:
               assert response.status == 200
           PYTHON
+          status="$(bash yam.sh status)"
+          grep -q 'Yam is responding' <<< "$status"
+          if grep -q 'SETUP_KEY' <<< "$status"; then exit 1; fi
           bash yam.sh upgrade
           test "$before" = "$(sha256sum .env)"
           test "$(stat -c %a backups)" = 700

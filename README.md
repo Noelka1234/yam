@@ -1,14 +1,24 @@
 # Yam
 
-Stream a music collection you control from a single self-hosted container. The Python server, SQLite catalogue, FFmpeg and installable web player run together. Playback, artwork, search, authentication and playlists work on your LAN without a cloud account or an external metadata service.
+**A private DJ for the music you already own.** Run one container on your home server. Stream your files in a browser, with no cloud account or internet required for playback on your network.
 
-**Public beta:** see [beta notes and limitations](docs/public-beta.md) and [report bugs or share feedback](https://github.com/Noelka1234/yam/issues/new/choose).
+[Try the silent demo](#try-yam) · [Install the beta](#quick-start) · [Contribute](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md)
 
-## Web player preview
+- **Yam DJ** builds a queue from local listening history and the sound of your tracks. Open *Why this song?* to see what influenced a pick.
+- **Daily mixes** group similar tracks. Change the mood or explore songs you’ve overlooked.
+- **Smart transitions** let you set one rule for an entire list. Auto adjusts the overlap at each join.
+- **Offline listening** works with songs saved in the native client. The web player needs a connection to your server, even when installed on a phone.
 
-Actual browser screenshots from the public beta, captured with an isolated fictional library and demonstration listening history. [Quick start](#quick-start) to run Yam with your own music.
+[![Yam Home in a browser with daily mixes and a local DJ](docs/screenshots/home.webp)](docs/screenshots/home.webp)
 
-[![Yam Home with personalized daily mixes and Yam DJ](docs/screenshots/home.webp)](docs/screenshots/home.webp)
+## Try Yam
+
+**Without installing anything**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. Choose **Try Yam DJ**, then **Smart transitions** on Home. Compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
+
+**For real playback without sharing a music folder**, run the [disposable local player](CONTRIBUTING.md#run-the-real-player-with-disposable-data) with generated test tones. Lower your volume first.
+
+<details>
+<summary>More web player screenshots from the beta</summary>
 
 | Adaptive DJ and mixes | Now Playing and recommendation explanations |
 | --- | --- |
@@ -18,66 +28,32 @@ Actual browser screenshots from the public beta, captured with an isolated ficti
 
 [See the full-screen player for TVs and monitors](docs/screenshots/fullscreen.webp).
 
+</details>
+
 ## Quick start
 
-On a Linux host, install Docker Engine and the Docker Compose v2 plugin first. Then get the Yam source and run the local setup helper:
+[Beta 2](https://github.com/Noelka1234/yam/releases/tag/v0.1.0-beta.2) is a source prerelease with per-list Smart transitions, the visual editor and an updated installer. It builds locally. There is no official prebuilt image or public mobile binary. [Release notes and limitations](docs/public-beta.md) · [Native client source](apps/mobile/README.md)
+
+On Linux with Git and [Docker Engine and Compose](docs/install.md#before-you-start), point Yam at a folder you can already read on that host. For **beta 2**, start in a directory that doesn’t already contain a folder named `yam`.
 
 ```sh
-git clone --depth 1 https://github.com/Noelka1234/yam.git
-cd yam
-./yam.sh setup
-```
-
-**No Git on the server?** Download **Source code (tar.gz)** for a specific tag or reviewed commit from the [official Yam GitHub repository](https://github.com/Noelka1234/yam) on any computer. Copy it to the Docker host. Extract into a fresh, stable directory on a Linux filesystem, then invoke the helper with Bash:
-
-```sh
-mkdir yam
-# Replace yam-source.tar.gz with the official archive you downloaded.
-tar -xzf yam-source.tar.gz --strip-components=1 -C yam
-cd yam
+git clone --depth 1 --branch v0.1.0-beta.2 https://github.com/Noelka1234/yam.git yam &&
+cd yam &&
 bash yam.sh setup
 ```
 
-The archive contains everything needed to build Yam; neither Git nor a registry login is required on the Docker host. Keep this same `yam` directory and `.env` for later upgrades. Do not pipe downloaded scripts into a shell.
+For current development code, omit `--branch v0.1.0-beta.2` from the clone command. Without Git, follow the [source archive instructions](docs/install.md#install-without-git). If you already have Yam, follow [the upgrade instructions](#upgrading-an-existing-installation) instead.
 
-The helper asks for your existing music folder, creates a private `.env` with a random one-time administrator setup key, builds the container locally, and starts it. You do not need a registry account, a prebuilt Yam image, or another container. The initial local build still needs internet access to obtain its base image, FFmpeg and Python dependencies. Later source-only builds reuse the dependency layers from Docker’s local cache; no feature or codec has been removed.
+1. Enter the absolute path to your existing music folder. The first build downloads dependencies. Yam mounts your music read-only and keeps SQLite and covers in a separate Docker volume.
+2. Open **http://127.0.0.1:8080/** on the host. For a headless server, use [an SSH tunnel or private LAN binding](docs/install.md#connect-from-another-computer).
+3. In the installation directory, run `sed -n 's/^SETUP_KEY=//p' .env` privately. Paste the result into the first-run form, then create your own administrator name and password. Keep the key and file private.
+4. Open **Songs** and play a track as soon as it appears. Background analysis improves the mixes over time.
 
-For unattended use or a preview:
+[Custom port, OpenMediaVault and troubleshooting](docs/install.md) · [Report a problem](https://github.com/Noelka1234/yam/issues/new/choose) · [Import from Navidrome](docs/navidrome-import.md)
 
-```sh
-./yam.sh setup --music '/absolute/path/to/your/music' --port 8081 --dry-run
-./yam.sh setup --music '/absolute/path/to/your/music' --port 8081
-```
+## Your first queue
 
-Open the printed address (default `http://127.0.0.1:8080/`) **on the Docker host**. For headless servers, use an SSH local port forward, or explicitly select your private LAN address at initial setup with `--bind 192.168.1.20`. Do not forward the Yam port directly to the internet; use a trusted HTTPS reverse proxy for remote access. The bootstrap binds to localhost by default to avoid exposing your unconfigured server.
-
-Run `grep '^SETUP_KEY=' .env` on the host's terminal to find the key; paste only its value into the first-run browser form. Keep this key and your `.env` private. Create your administrator username and password. Yam automatically scans your mounted library.
-
-**Rerun:** `./yam.sh setup` reuses its unchanged private `.env` and project data. It refuses to overwrite a manually configured project, existing container volume, or custom Compose configuration. If Docker cannot start, confirm the daemon is running and your account has access to its socket; the helper will not change Docker or system permissions. For a failed build or startup, check available Docker disk space and `docker compose logs -f music`. If the port is occupied, choose a free port at initial setup; an existing `.env` can be edited deliberately with Yam stopped. Existing manual installations can continue using their usual Compose commands.
-
-**OpenMediaVault:** keep the Yam checkout/configuration and Docker data on a Linux filesystem (e.g. ext4), rather than a mixed NTFS/mergerfs storage pool. The bootstrap requires `.env` mode `600`; it won't write a setup key to an insecure filesystem. Music can remain on the media pool as a read-only mount. Give container UID 10001 read/traverse permission; the helper will not change file ownership or permissions.
-
-<details>
-<summary>Manual Compose setup (advanced)</summary>
-
-Create a private `.env` (mode 600) in the repository root with your existing music directory and a strong random setup key. Set the bind address explicitly:
-
-```dotenv
-MUSIC_PATH='/absolute/path/to/your/music'
-SETUP_KEY=replace-this-with-a-long-random-value
-BIND_ADDRESS=127.0.0.1
-```
-
-```sh
-docker compose up --build -d
-docker compose logs -f music
-```
-
-Without a setup key, the first person who reaches an unconfigured server can claim it. Finish setup on a trusted network. Preserve your existing `.env` on upgrades.
-
-</details>
-
-The music mount is read-only. Give container UID 10001 read and directory traversal permission. Add files on the host. A scan runs at startup and every minute. Use **+ → Scan library** to reread all tags. Open **Songs** to start a queue or **Shuffle all** to shuffle everything. The song menu adds items to playlists and the queue. Songs, search results and liked songs can be sorted and filtered by genre. Press `/` to focus search, Space to play/pause from the page, or Shift with the left/right arrows to change tracks.
+Add music to the folder on the host. A scan runs at startup and every minute by default. Choose **+ → Scan library** to reread tags. Use a song’s menu for playlist and queue actions. Sort and filter by genre in Songs, search and liked songs. Press `/` to search, Space to toggle playback, or Shift with the left or right arrow to change tracks.
 
 ## Daily mixes and EQ
 
@@ -144,6 +120,14 @@ stay on your own server and results are restricted to your signed-in profile.
 
 Click the current album cover in the transport bar, or open Now Playing and select its artwork or full-screen button. The display is designed for TVs and monitors, with large artwork, readable track details, a soft artwork backdrop and the same playback controls. It uses browser fullscreen where available, with a viewport-filling fallback. Exit with the button or Escape. No new player or queue is created.
 
+### Local lyrics in full-screen Now Playing
+
+Open the album artwork in Now Playing, then choose **Lyrics**. Yam reads same-name
+`.lrc` files beside tracks (e.g. `01 - Tune.wav` and `01 - Tune.lrc`), or `.txt`
+files and common embedded lyrics tags. Timed LRC text follows playback and seeking;
+untimed text remains scrollable. No lyrics are downloaded, and music files are
+never modified. Turn Lyrics off to use the original TV display.
+
 ### Mix and playlist transitions
 
 Open a mix's **Track list** or a playlist and choose **Transitions**. The two
@@ -166,8 +150,8 @@ works for an ordinary queue and applies only to that queue.
 Web playback settings retain Direct, Gapless and Crossfade for ordinary
 listening. On Android, the Gapless preference joins compatible local files.
 List fades use a second decoder when available. The playing song owns the
-queue until native completion. Android EQ uses a finite local MP3 prepared by
-your server. One successor can prepare during playback. A late or unavailable
+queue until native completion. Compatible Android devices run EQ locally. When server conversion is needed,
+Yam can prepare one finite MP3 successor during playback. A late or unavailable
 successor can still cause a pause. Both use a power-shaped fade with limited
 joint gain to reduce the midpoint volume dip. Neither platform changes playback
 speed or guarantees beat matching for unrelated tempos.
@@ -233,10 +217,14 @@ Import one account’s favorites, playlists and available listening history from
 
 ### Upgrading an existing installation
 
-For a bootstrap installation made with `yam.sh`, update source in the **original checkout** and run the upgrade helper:
+For installations made with `yam.sh`, back up your private `.env` separately and keep the **original installation path**. If you used a Git clone, start with a clean `git status --short` and review the target revision before changing the source. For source archives, use the no-Git procedure below.
+
+- For a Git clone pinned to beta 1, run `git fetch origin tag v0.1.0-beta.2`, then `git switch --detach v0.1.0-beta.2`. Confirm the tag with `git describe --tags --exact-match`. Do not use `git pull` on a detached checkout.
+- For a checkout tracking main, use `git pull --ff-only` after reviewing the changes.
+
+Once the intended source is in place, preview and run the upgrade.
 
 ```sh
-git pull --ff-only        # Review and fetch the intended revision first.
 ./yam.sh upgrade --dry-run
 ./yam.sh upgrade
 ```
@@ -308,32 +296,12 @@ Yam groups tracks on the server and shares the same album identity with web and 
 
 MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
 
-Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Gapless playback and crossfade](#gapless-playback-and-crossfade).
+Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Mix and playlist transitions](#mix-and-playlist-transitions).
 
 ## Development
 
-Use Python 3.12, FFprobe, and FFmpeg with libmp3lame on PATH. The frontend is served directly from `apps/web` and requires no JavaScript build step.
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
-python -m playwright install chromium --only-shell
-python -m tests.browser
-MUSIC_DIRS=/path/to/music DATA_DIR=./data PORT=8080 python -m apps.server.main
-```
-
-To run just the audio transition checks, use `python -m tests.transitions`. Tests use temporary WAV files with silence, tones and pulses alongside isolated accounts. Install FFmpeg for the decoder, transcoder and browser tests. Set `SCREENSHOTS` to an existing directory to capture the browser run. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Run `bash scripts/check.sh` for the quick checks with Bash and Node. Browse [starter issues](https://github.com/Noelka1234/yam/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for focused changes and ways to verify them. See the [API and architecture notes](docs/architecture.md) and [interaction checklist](docs/interactions.md).
 
 Yam’s original source is offered under the [MIT license](LICENSE). Third-party components retain their own licenses. See [Third-party notices and distribution checklist](THIRD_PARTY_NOTICES.md) before publishing a packaged APK, iOS app, or container image.
 
-Yam is an independent, self-hosted player, not affiliated with any commercial music or device platform. It does not provide music downloads or a licensed music catalogue. Only add, play and share media for which you have the appropriate rights.
-
-### Local lyrics in full-screen Now Playing
-
-Open the album artwork in Now Playing, then choose **Lyrics**. Yam reads same-name
-`.lrc` files beside tracks (e.g. `01 - Tune.wav` and `01 - Tune.lrc`), or `.txt`
-files and common embedded lyrics tags. Timed LRC text follows playback and seeking;
-untimed text remains scrollable. No lyrics are downloaded, and music files are
-never modified. Turn Lyrics off to use the original TV display.
+Yam is an independent player for your files. No third-party music catalogue is included. Only add, play and share media for which you have the appropriate rights.

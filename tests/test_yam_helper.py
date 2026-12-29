@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import tarfile
@@ -54,6 +55,10 @@ elif 'run' in args and 'navidrome-backup.XXXXXXXX' in ' '.join(args):
     Path(os.environ['FAKE_STREAM']).write_bytes(data)
     if os.environ.get('FAKE_STAGE'):
         sys.exit(subprocess.run(args[args.index('music')+1:], input=data).returncode)
+elif 'exec' in args and 'python' in args:
+    if os.environ.get('FAKE_STATUS_FAIL'):
+        sys.exit(1)
+    print(os.environ.get('FAKE_STATUS', 'login'))
 elif args == ['compose','up','--help']:
     print('old compose' if os.environ.get('FAKE_OLD_COMPOSE') else '--wait-timeout')
 elif 'build' in args and os.environ.get('FAKE_BUILD_FAIL'):
@@ -103,25 +108,33 @@ Path(os.environ['FAKE_STAGED_PATH']).write_text(str(backup))
     return project, media, run, logs, Path(env['FAKE_STREAM'])
 
 
-def test_fresh_setup_preview_and_rerun(helper):
+@pytest.fixture
+def free_port():
+    # Developers may already have Yam or another service on 8080.
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return str(sock.getsockname()[1])
+
+
+def test_fresh_setup_preview_and_rerun(helper, free_port):
     project, media, run, logs, _ = helper
     preview = run('setup', '--music', media, '--port', '8081', '--dry-run')
     assert preview.returncode == 0, preview.stderr
     assert '127.0.0.1:8081' in preview.stdout
     assert not (project / '.env').exists()
     assert not logs()
-    installed = run('setup', '--music', media, '--port', '8081',
+    installed = run('setup', '--music', media, '--port', free_port,
                     MUSIC_PATH='/wrong', SETUP_KEY='unsafe', MUSIC_PORT='666',
                     BIND_ADDRESS='0.0.0.0', COMPOSE_PROJECT_NAME='other')
     assert installed.returncode == 0, installed.stderr
     envfile = project / '.env'
     initial = envfile.read_text()
     assert f"MUSIC_PATH='{media}'" in initial
-    assert 'MUSIC_PORT=8081' in initial and 'BIND_ADDRESS=127.0.0.1' in initial
+    assert f'MUSIC_PORT={free_port}' in initial and 'BIND_ADDRESS=127.0.0.1' in initial
     assert stat.S_IMODE(envfile.stat().st_mode) == 0o600
     key = next(line.split('=',1)[1] for line in initial.splitlines() if line.startswith('SETUP_KEY='))
     assert len(key) == 64 and key not in installed.stdout + installed.stderr
-    assert 'http://127.0.0.1:8081/' in installed.stdout
+    assert f'http://127.0.0.1:{free_port}/' in installed.stdout
     up = next(entry for entry in logs() if 'up' in entry['args'] and '--help' not in entry['args'])
     assert up['args'][-6:] == ['up','--build','-d','--wait','--wait-timeout','120']
     assert all(value is None for value in up['overrides'].values())
@@ -132,35 +145,35 @@ def test_fresh_setup_preview_and_rerun(helper):
     assert envfile.read_text() == initial
 
 
-def test_existing_config_and_docker_project_are_never_replaced(helper):
+def test_existing_config_and_docker_project_are_never_replaced(helper, free_port):
     project, media, run, logs, _ = helper
     original = 'SETUP_KEY=existing-secret\nMUSIC_PATH=/custom\n'
     (project / '.env').write_text(original)
     (project / '.env').chmod(0o600)
-    result = run('setup', '--music', media)
+    result = run('setup', '--music', media, '--port', free_port)
     assert result.returncode != 0
     assert 'existing-secret' not in result.stderr
     assert (project / '.env').read_text() == original
     assert not logs()
     (project / '.env').unlink()
-    assert run('setup', '--music', media, FAKE_VOLUMES='yam-test_library').returncode != 0
+    assert run('setup', '--music', media, '--port', free_port, FAKE_VOLUMES='yam-test_library').returncode != 0
     assert not (project / '.env').exists()
-    assert run('setup', '--music', media, FAKE_NAMED_VOLUMES='yam-test_library').returncode != 0
-    assert run('setup', '--music', media, FAKE_CONTAINERS='other-container').returncode != 0
+    assert run('setup', '--music', media, '--port', free_port, FAKE_NAMED_VOLUMES='yam-test_library').returncode != 0
+    assert run('setup', '--music', media, '--port', free_port, FAKE_CONTAINERS='other-container').returncode != 0
     assert not (project / '.env').exists()
     (project / 'docker-compose.override.yml').write_text('custom config')
-    assert run('setup', '--music', media).returncode != 0
+    assert run('setup', '--music', media, '--port', free_port).returncode != 0
     assert not (project / '.env').exists()
 
 
-def test_invalid_setup_preserves_safety(helper):
+def test_invalid_setup_preserves_safety(helper, free_port):
     project, media, run, logs, _ = helper
     assert run('setup', '--music', '/nonexistent').returncode != 0
     assert run('setup', '--music', media, '--port', '65536').returncode != 0
     assert run('setup', '--music', media, '--bind', '0.0.0.999').returncode != 0
-    assert run('setup', '--music', media, FAKE_ENDPOINT='ssh://other').returncode != 0
+    assert run('setup', '--music', media, '--port', free_port, FAKE_ENDPOINT='ssh://other').returncode != 0
     assert not (project / '.env').exists()
-    fail = run('setup', '--music', media, FAKE_FAIL='1')
+    fail = run('setup', '--music', media, '--port', free_port, FAKE_FAIL='1')
     assert fail.returncode != 0
     assert (project / '.env').exists()
     original = (project / '.env').read_text()
@@ -201,11 +214,11 @@ def commands(logs):
     return [entry['args'] for entry in logs]
 
 
-def test_upgrade_builds_then_backs_up_original_data_before_restarting(helper):
+def test_upgrade_builds_then_backs_up_original_data_before_restarting(helper, free_port):
     project, media, run, logs, _ = helper
     assert run('upgrade').returncode != 0
     assert not logs()
-    assert run('setup', '--music', media).returncode == 0
+    assert run('setup', '--music', media, '--port', free_port).returncode == 0
     original = (project / '.env').read_bytes()
     before = len(logs())
     assert run('upgrade', '--dry-run').returncode == 0
@@ -230,15 +243,15 @@ def test_upgrade_builds_then_backs_up_original_data_before_restarting(helper):
     assert 'SETUP_KEY=' not in result.stderr
 
 
-def test_failed_upgrade_never_replaces_old_container_without_backup(helper):
+def test_failed_upgrade_never_replaces_old_container_without_backup(helper, free_port):
     project, media, run, logs, _ = helper
-    result = run('setup', '--music', media, FAKE_INFO_FAIL='1')
+    result = run('setup', '--music', media, '--port', free_port, FAKE_INFO_FAIL='1')
     assert result.returncode != 0 and 'Cannot reach the local Docker engine' in result.stderr
     assert not (project / '.env').exists()
-    result = run('setup', '--music', media, FAKE_OLD_COMPOSE='1')
+    result = run('setup', '--music', media, '--port', free_port, FAKE_OLD_COMPOSE='1')
     assert result.returncode != 0 and 'too old' in result.stderr
     assert not (project / '.env').exists()
-    assert run('setup', '--music', media).returncode == 0
+    assert run('setup', '--music', media, '--port', free_port).returncode == 0
     options = dict(FAKE_STATE='running', FAKE_CONTAINERS='test-container', FAKE_WORKDIR=str(project))
     before = len(logs())
     result = run('upgrade', FAKE_BUILD_FAIL='1', **options)
@@ -263,3 +276,50 @@ def test_failed_upgrade_never_replaces_old_container_without_backup(helper):
     actual = [args for args in commands(logs())[before:] if '--help' not in args]
     assert any('up' in args for args in actual) and not any('start' in args for args in actual)
     assert len(list((project / 'backups').glob('*.tar.gz'))) == 1
+
+
+def test_port_conflict_stops_before_writing_first_config(helper):
+    project, media, run, logs, _ = helper
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        port = str(listener.getsockname()[1])
+        failure = run('setup', '--music', media, '--port', port)
+        assert failure.returncode != 0
+        assert 'in use' in failure.stderr and '--port' in failure.stderr
+        assert not (project / '.env').exists()
+        assert not any('up' in args and '--help' not in args for args in commands(logs()))
+    retry = run('setup', '--music', media, '--port', port)
+    assert retry.returncode == 0, retry.stderr
+    assert f'127.0.0.1:{port}:127.0.0.1:{port} user@server' in retry.stdout
+    # Reusing a managed project must not reject the running project's own port.
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', int(port)))
+        listener.listen()
+        assert run('setup').returncode == 0
+
+
+def test_status_is_read_only_and_distinguishes_setup_from_login(helper, free_port):
+    project, media, run, logs, _ = helper
+    assert run('status').returncode != 0
+    assert not logs()
+    assert run('setup', '--music', media, '--port', free_port).returncode == 0
+    before = len(logs())
+    envfile = project / '.env'
+    initial = envfile.read_text()
+    key = initial.split('SETUP_KEY=')[1].splitlines()[0]
+    assert run('status', '--port', '1234').returncode != 0
+    setup = run('status', FAKE_STATUS='setup', MUSIC_PORT='8888')
+    assert setup.returncode == 0 and 'SETUP_KEY' in setup.stdout
+    ready = run('status')
+    assert ready.returncode == 0 and 'SETUP_KEY' not in ready.stdout
+    for result in (setup, ready):
+        assert f'http://127.0.0.1:{free_port}/' in result.stdout
+        assert str(media) not in result.stdout
+        assert key not in result.stdout + result.stderr
+    stopped = run('status', FAKE_STATUS_FAIL='1')
+    assert stopped.returncode != 0 and 'docker compose ps' in stopped.stderr
+    assert key not in stopped.stdout + stopped.stderr
+    assert envfile.read_text() == initial
+    assert not any(set(args) & {'up', 'build', 'stop', 'run', 'start'} for args in commands(logs())[before:])
+    assert run('status', FAKE_ENDPOINT='ssh://other').returncode != 0

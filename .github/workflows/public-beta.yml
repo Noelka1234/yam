@@ -1,4 +1,4 @@
-name: Publish first source beta
+name: Publish Yam source beta 2
 on:
   workflow_run:
     workflows: ["Verify Yam"]
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: yam-first-source-beta
+  group: yam-source-beta-2
   cancel-in-progress: false
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
-      TAG: v0.1.0-beta.1
+      TAG: v0.1.0-beta.2
     steps:
       - name: Publish source-only prerelease for verified main
         shell: bash
@@ -39,9 +39,15 @@ jobs:
             echo "A newer main exists; leave release for its verification."
             exit 0
           fi
+          # Never tag an unrelated later main build, even if this release is delayed.
+          subject=$(gh api "repos/$GH_REPO/git/commits/$VERIFIED_SHA" --jq '.message | split("\n")[0]')
+          if [[ "$subject" != "Release Yam 0.1.0 beta 2" ]]; then
+            echo "This is not the beta 2 release commit."
+            exit 0
+          fi
           existing=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .tag_name")
           if [[ -n "$existing" ]]; then
-            echo "The first beta already exists; no changes made."
+            echo "Beta 2 already exists; no changes made."
             exit 0
           fi
           # Only create a new tag. Never adopt or replace an unrelated tag.
@@ -52,4 +58,4 @@ jobs:
           fi
           gh api "repos/$GH_REPO/contents/docs/public-beta.md?ref=$VERIFIED_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/yam-beta-notes.md"
           test -s "$RUNNER_TEMP/yam-beta-notes.md"
-          gh release create "$TAG" --target "$VERIFIED_SHA" --title "Yam 0.1.0 Public Beta" --prerelease --notes-file "$RUNNER_TEMP/yam-beta-notes.md"
+          gh release create "$TAG" --target "$VERIFIED_SHA" --title "Yam 0.1.0 Beta 2" --prerelease --notes-file "$RUNNER_TEMP/yam-beta-notes.md"

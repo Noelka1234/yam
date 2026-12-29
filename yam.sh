@@ -12,12 +12,14 @@ usage() {
 Yam local Docker helper
 
   ./yam.sh setup [--music PATH] [--port PORT] [--bind IPv4] [--dry-run]
+  ./yam.sh status
   ./yam.sh upgrade [--dry-run]
   ./yam.sh migrate --backup FILE --source-user USER --target-user PROFILE
                    [--source-root PATH] [--source-name LABEL] [--apply]
 
 Setup builds Yam locally and creates a private .env only on a fresh checkout.
 The default address is 127.0.0.1:8080. Rerun setup without options to reuse it.
+Status checks a managed installation and shows how to connect without printing secrets.
 Upgrade builds the current source, backs up the existing library privately,
 and restarts Yam. It never fetches new source or replaces your .env.
 Migration previews a completed local Navidrome database backup by default.
@@ -128,8 +130,59 @@ upgrade_existing() (
     stock_compose up --no-build -d --wait --wait-timeout 120 || die 'Upgrade did not pass startup checks. Your backup and .env remain intact. Inspect docker compose logs music; do not delete the data volume.'
 )
 
+# Best effort only. A host without Python still gets Docker's own bind check.
+# Bind briefly without listening, probing another service or reserving the port.
+check_new_address() {
+    command -v python3 >/dev/null || return 0
+    local result=0
+    python3 -I -S - "$bind" "$port" <<'PYTHON' || result=$?
+import errno, socket, sys
+with socket.socket() as sock:
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((sys.argv[1], int(sys.argv[2])))
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            sys.exit(10)
+        if exc.errno == errno.EADDRNOTAVAIL:
+            sys.exit(11)
+PYTHON
+    case "$result" in
+        10) die "Port $port is in use on $bind. No .env created. Rerun setup with a free --port (for example 8040)." ;;
+        11) die "This host does not have address $bind. No .env created. Use the server's own IPv4 address or omit --bind." ;;
+    esac
+}
+
+show_access() {
+    local address=$bind
+    [[ "$address" != 0.0.0.0 ]] || address=127.0.0.1
+    printf '\nOpen http://%s:%s/ on this host.\n' "$address" "$port"
+    if [[ "$bind" == 127.0.0.1 ]]; then
+        printf 'From another computer, replace user@server and keep this tunnel open:\n  ssh -N -L 127.0.0.1:%s:127.0.0.1:%s user@server\nThen open the same address on that computer.\n' "$port" "$port"
+    fi
+    if [[ "$1" == setup ]]; then
+        printf '%s\n' 'Create the first administrator. To see just the setup key, run privately here:' "  sed -n 's/^SETUP_KEY=//p' .env" 'Keep the key and .env out of screenshots and reports.'
+    fi
+}
+
+show_status() {
+    local stage
+    # Ask our own container, never a service that happens to own the host port.
+    stage=$(stock_compose exec -T music python -c '
+import json, urllib.request
+with urllib.request.urlopen("http://127.0.0.1:8080/api/status", timeout=3) as response:
+    print("setup" if json.load(response)["setup"] else "login")
+') || die 'Yam is not responding. Check docker compose ps and docker compose logs --tail 30 music locally.'
+    [[ "$stage" == setup || "$stage" == login ]] || die 'Unexpected response from the Yam service.'
+    printf 'Yam is responding.\n'
+    show_access "$stage"
+}
+
 setup() {
-    local upgrading=$1; shift
+    local action=$1; shift
+    local upgrading=0
+    if [[ "$action" == upgrade ]]; then upgrading=1; fi
+    if [[ "$action" == status && $# != 0 ]]; then die 'Use ./yam.sh status without options.'; fi
     local requested_music='' requested_port='' requested_bind='' dry=0
     local music='' port=8080 bind=127.0.0.1 project='' key='' temp='' extra=''
     local fresh=1
@@ -169,6 +222,7 @@ setup() {
         resolve_music "$music"
         [[ "${config[1]}" == "MUSIC_PATH='$music'" ]] || die 'The music folder now resolves to a different directory. Review the mount before starting Yam.'
     else
+        [[ "$action" != status ]] || die 'No managed .env here. Run status in the original installation directory or use ./yam.sh setup for a new installation.'
         (( ! upgrading )) || die 'Upgrade requires an existing Yam bootstrap .env; create the initial installation with ./yam.sh setup.'
         project=$(basename -- "$repo" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
         [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Choose a checkout directory with a valid Compose project name (e.g. yam).'
@@ -185,6 +239,11 @@ setup() {
     fi
     valid_port "$port" || die 'Port must be 1–65535 (without leading zeros).'
     valid_ip "$bind" || die 'Bind must be an IPv4 address (127.0.0.1 by default).'
+    if [[ "$action" == status ]]; then
+        local_docker
+        show_status
+        return
+    fi
     printf 'Yam project: %s\nMusic (read only): %s\nAddress: %s:%s\n' "$project" "$music" "$bind" "$port"
     if [[ "$bind" != 127.0.0.1 ]]; then
         printf 'Warning: Yam will listen on a non-default address. Use HTTPS for remote access; do not expose this port to the internet directly.\n' >&2
@@ -204,6 +263,7 @@ setup() {
     compose_help=$(docker compose up --help) || die 'Cannot inspect Docker Compose capabilities.'
     [[ "$compose_help" == *--wait-timeout* ]] || die 'The Docker Compose plugin is too old for startup health checks. Update the Compose v2 plugin, then retry.'
     if (( fresh )); then
+        check_new_address
         # A previous Compose deployment could have no .env, or be down but
         # retain its data volume. Refuse to repurpose it or another same-name stack.
         local containers volumes named_volumes
@@ -244,9 +304,13 @@ setup() {
     if ! stock_compose exec -T music sh -c 'test -r /music && test -x /music'; then
         printf 'Warning: the container cannot read the music mount. Give UID 10001 read/traverse permission; do not make secrets world-readable.\n' >&2
     fi
-    printf '\nOpen http://%s:%s/ on this host.\n' "$([[ "$bind" == 0.0.0.0 ]] && printf 127.0.0.1 || printf '%s' "$bind")" "$port"
-    printf 'For the first administrator, use the SETUP_KEY from your private .env (run: grep "^SETUP_KEY=" .env).\n'
-    printf 'Once signed in, let the library scan finish. Your music files stay unchanged.\n'
+    if (( fresh )); then
+        show_access setup
+        printf 'Once signed in, let the library scan finish. Your music files stay unchanged.\n'
+    else
+        show_access login
+        printf 'Run ./yam.sh status to check whether first-time setup is still needed.\n'
+    fi
 }
 
 migrate() {
@@ -304,8 +368,7 @@ migrate() {
 }
 
 case "${1:-}" in
-    setup) shift; setup 0 "$@" ;;
-    upgrade) shift; setup 1 "$@" ;;
+    setup|upgrade|status) setup "$@" ;;
     migrate) shift; migrate "$@" ;;
     -h|--help|'') usage ;;
     *) usage >&2; die "Unknown command: $1" ;;

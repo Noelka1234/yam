@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101318">
-  <meta name="description" content="Explore a fictional local music collection in an interactive, silent Yam product demo.">
+  <meta name="description" content="Try a private DJ, daily mixes and a visual comparison of transitions in a silent, self-contained preview of Yam.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; media-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Yam · Explore the player</title>
   <style>
-    :root{color-scheme:dark;--bg:#101318;--text:#fff;--dim:#b7c0cb;--sub:#87929e;--line:#edf2ff24;--panel:#20232a;--plate:#161a20cc;--rim:#ffffff40;--accent:#ffd3c4;--ink:#221814;--rail:210px;--bar:106px;--pad:clamp(22px,3.8vw,60px);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+    :root{color-scheme:dark;--bg:#101318;--text:#fff;--dim:#b7c0cb;--sub:#a9b5c3;--line:#edf2ff24;--panel:#20232a;--plate:#161a20cc;--rim:#ffffff40;--accent:#ffd3c4;--ink:#221814;--rail:210px;--bar:106px;--pad:clamp(22px,3.8vw,60px);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
     *{box-sizing:border-box}body{margin:0;color:var(--text);background:var(--bg);min-height:100vh;isolation:isolate;-webkit-font-smoothing:antialiased}
     button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;transition:background .18s,transform .15s,opacity .18s;border-radius:12px}
     button:hover{background:#ffffff12}button:active{transform:scale(.97)}button:disabled{opacity:.35;cursor:not-allowed;transform:none}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}
@@ -25,7 +25,7 @@
     .demo-badge{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--dim);white-space:nowrap;letter-spacing:.02em}.badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;border:1px solid var(--line);padding:5px 11px;background:#ffffff09;color:var(--accent);font-weight:650;font-size:11px;letter-spacing:.04em}
     .avatar{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--rim);border-radius:50%;background:linear-gradient(140deg,#d9b8a6,#5b4c66);color:#152025;font-size:13px;font-weight:750}
     .hero{position:relative;display:grid;grid-template-columns:1.3fr minmax(150px,.8fr);align-items:end;gap:28px;padding:12px 0 25px;border-bottom:1px solid var(--line);min-height:260px}
-    .hero-copy{align-self:center}.hero .eyebrow{margin-bottom:14px}.hero h1{max-width:640px}.hero p{margin:17px 0 25px;max-width:430px;font-size:16px}.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .hero-copy{align-self:center}.hero .eyebrow{margin-bottom:14px}.hero h1{max-width:640px}.hero p{margin:17px 0 25px;max-width:505px;font-size:16px}.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .primary,.secondary{min-height:42px;padding:10px 19px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:999px}.primary{background:#e8d0c3;color:#201812;border:1px solid #fff4;box-shadow:0 5px 22px #0002}.primary:hover{background:#f9ddce}.secondary{border:1px solid var(--line);background:#ffffff0b}.secondary:hover{background:#ffffff15}
     .hero-art{position:relative;min-width:0;align-self:stretch;display:grid;align-items:center;justify-items:center;overflow:hidden;padding:18px 4px;isolation:isolate}.hero-art::before{content:"";position:absolute;inset:10%;background:radial-gradient(ellipse,#d9a98742,transparent 70%);filter:blur(16px);z-index:-1}
     .stack{position:relative;width:min(78%,265px);aspect-ratio:1/1}.stack .cover{position:absolute;width:100%;top:0;left:0;box-shadow:0 14px 40px #0005;border:1px solid #ffffff3b}.stack .cover:nth-child(1){transform:translate(11%,-5%) rotate(9deg) scale(.93);opacity:.63}.stack .cover:nth-child(2){transform:translate(-9%,-1%) rotate(-7deg) scale(.95);opacity:.88}.stack .cover:nth-child(3){transform:rotate(1deg)}
@@ -42,8 +42,7 @@
     .c5{--art:radial-gradient(ellipse at 22% 26%,#ebb993,#7f4959 40%,#2f344c 89%);--texture:repeating-radial-gradient(ellipse at 55% 0%,transparent 0 30px,#efcebb60 31px 32px,transparent 34px 46px)}
     .c6{--art:linear-gradient(25deg,#162d45,#457a90 45%,#9fb5b8 45%,#bac4af 67%,#324b61 68%);--texture:repeating-linear-gradient(0deg,#16283527 0 3px,transparent 3px 12px)}
     .c7{--art:radial-gradient(circle at 40% 42%,#d1a96b 0 20%,#815d45 21% 28%,#353b38 29% 66%,#182b27 67%);--texture:repeating-linear-gradient(122deg,transparent 0 19px,#dfbd7d3b 19px 21px)}
-    .mix-card{text-align:left;padding:0;background:none!important;min-width:0}.mix-card .cover{aspect-ratio:1.4;border-radius:11px;margin-bottom:8px}.mix-card strong{font-size:14px;display:block}.mix-card small{display:block;font-size:12px;margin-top:3px}.mix-card:hover .cover{transform:translateY(-2px)}
-    .dj-strip{display:flex;align-items:center;gap:16px;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:20px}.dj-mark{display:grid;place-items:center;width:54px;height:54px;flex:none;border-radius:16px;background:linear-gradient(155deg,#caac98,#686674);color:#241b24;box-shadow:inset 0 1px 0 #fff6}.dj-strip .copy{flex:1;min-width:0}.dj-strip p{font-size:13px;margin-top:4px}
+    .mix-card{align-self:start;text-align:left;padding:0;background:none!important;min-width:0}.mix-card .cover{aspect-ratio:1.4;border-radius:11px;margin-bottom:8px}.mix-card strong{font-size:14px;display:block}.mix-card small{display:block;font-size:12px;margin-top:3px}.mix-card:hover .cover{transform:translateY(-2px)}
     .list{border-top:1px solid var(--line)}.track{display:grid;grid-template-columns:minmax(0,1fr) 44px 42px 48px;align-items:center;gap:8px;min-height:66px;border-bottom:1px solid var(--line);padding:5px 0}
     .track-main{display:flex;align-items:center;text-align:left;gap:12px;min-width:0;padding:5px;border-radius:11px}.track-main .cover{width:46px;flex:none;border-radius:8px}.track-main strong,.track-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.track-main .track-title{min-width:0}.track-main strong{font-size:14px;font-weight:600}.track-main small{font-size:12px;color:var(--sub)}.track-main[aria-current="true"] strong{color:var(--accent)}.icon-button{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;color:var(--dim)}.icon-button[aria-pressed="true"]{color:var(--accent)}.duration{font-variant-numeric:tabular-nums;color:var(--sub);text-align:right;padding-right:5px;font-size:12px}
     .intro{padding-bottom:22px;border-bottom:1px solid var(--line)}.intro h1{font-size:clamp(34px,4.5vw,54px);margin-bottom:9px}.intro p{max-width:680px}.intro .eyebrow{margin-bottom:10px}
@@ -58,8 +57,29 @@
     .mobile-nav{display:none}.toast{position:fixed;bottom:calc(var(--bar) + 38px);left:50%;transform:translateX(-50%);z-index:15;border-radius:999px;background:#eee3db;color:#211915;padding:9px 20px;box-shadow:0 4px 20px #0003;font-size:13px;font-weight:600;max-width:calc(100vw - 30px);text-align:center}
     @media(min-width:1440px){.hero{min-height:295px}.mix-grid,.albums{gap:22px}.workspace{padding-top:32px}}
     @media(max-width:980px){:root{--rail:176px;--pad:26px}.nav button{gap:9px;padding:11px}.rail .brand{padding-inline:7px}.hero{gap:14px}.mix-grid,.albums{grid-template-columns:repeat(2,minmax(0,1fr))}.replay-grid{gap:20px}.transport{gap:12px;padding:12px 17px}.transport-end .queue-label{display:none}}
-    @media(max-width:720px){:root{--bar:132px;--pad:18px}.rail{display:none}.workspace{margin:0;padding:17px var(--pad) calc(var(--bar) + 45px + env(safe-area-inset-bottom))}header{gap:10px;flex-wrap:wrap;margin-bottom:25px}.mobile-brand{display:flex;font-size:24px}.mobile-brand svg{width:32px;height:32px}.search{order:3;max-width:none;flex-basis:100%;padding:8px 13px}.demo-badge{margin-left:auto;font-size:11px;gap:7px}.demo-badge .badge{font-size:10px;padding:4px 9px}.avatar{width:31px;height:31px}.hero{grid-template-columns:1fr .65fr;gap:8px;min-height:205px;padding:6px 0 22px}.hero h1{font-size:clamp(28px,7vw,46px)}.hero .eyebrow{font-size:10px;margin-bottom:9px}.hero p{font-size:13px;margin:10px 0 15px}.hero .actions{gap:5px}.hero .primary,.hero .secondary{font-size:12px;padding:8px 12px;min-height:37px}.hero-art{padding:8px 0}.stack{width:78%}.hero .cover-label{font-size:8px}.section{margin-top:25px}.section-heading{margin-bottom:12px}.section-heading p{font-size:12px}.mix-grid,.albums{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.mix-grid .mix-card:last-child{display:block}.mix-card .cover-label,.album .cover-label{font-size:13px}.album .cover{border-radius:10px}.album strong{font-size:13px}.dj-strip{gap:12px;padding:16px 0}.dj-mark{width:43px;height:43px;border-radius:12px}.dj-strip p{font-size:12px}.dj-strip .primary{padding:9px 12px;font-size:12px}.transport{bottom:calc(10px + env(safe-area-inset-bottom) + 58px);left:10px;right:10px;min-height:65px;border-radius:17px;padding:8px 10px;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;background:#1a2028dd}.now .cover{width:43px;border-radius:7px}.now{gap:8px}.now b{font-size:12px}.now small{font-size:10px}.controls{gap:2px}.controls .prev{display:none}.controls .play{width:37px;height:37px}.controls .icon-button{width:32px;height:36px}.controls svg{height:18px;width:18px}.progress{position:absolute;bottom:1px;left:10px;right:10px;width:auto;gap:4px;height:4px}.progress span{display:none}.progress input{height:12px;margin:0;opacity:.85;accent-color:var(--accent)}.transport .playback{position:static}.transport-end .icon-button{width:34px}.transport-end .icon-button svg{width:18px}.mobile-nav{position:fixed;z-index:11;bottom:0;left:0;right:0;height:calc(58px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px 10px env(safe-area-inset-bottom);background:#15191fe9;border-top:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}.mobile-nav button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;font-size:10px;min-width:0;color:var(--sub)}.mobile-nav button[aria-current="page"]{color:var(--accent)}.queue-panel{bottom:calc(142px + env(safe-area-inset-bottom));right:10px;left:10px;width:auto;max-height:calc(100dvh - 164px - env(safe-area-inset-bottom));border-radius:16px}.toast{bottom:calc(148px + env(safe-area-inset-bottom))}.dj-board{grid-template-columns:1fr;gap:12px;padding:23px 0}.dj-cover{display:none}.replay-grid{grid-template-columns:1fr;gap:26px}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px;padding:22px 0}.stat-grid .metric:nth-child(even){border-right:0}.stat-grid .metric{padding:0 7px 0 0}.metric small{font-size:10px}.metric strong{font-size:31px}.track{grid-template-columns:minmax(0,1fr) 34px 34px 34px;gap:2px}.track .icon-button{width:34px;height:38px}.track-main .cover{width:41px}.track-main{gap:8px}.track-main small{font-size:11px}.track-main strong{font-size:13px}.duration{font-size:11px}.intro h1{font-size:38px}.intro p{font-size:14px}.reason-row{gap:9px}.reason-row small{display:none}}
-    @media(max-width:390px){.hero{grid-template-columns:1fr}.hero-art{display:none}.demo-badge>span.muted{display:none}.dj-strip p{max-width:155px}.metric strong{font-size:28px}.reason-row{grid-template-columns:36px minmax(0,1fr)}.reason-row .cover{width:36px}}
+    @media(max-width:720px){:root{--bar:132px;--pad:18px}.rail{display:none}.workspace{margin:0;padding:17px var(--pad) calc(var(--bar) + 45px + env(safe-area-inset-bottom))}header{gap:10px;flex-wrap:wrap;margin-bottom:25px}.mobile-brand{display:flex;font-size:24px}.mobile-brand svg{width:32px;height:32px}.search{order:3;max-width:none;flex-basis:100%;padding:8px 13px}.demo-badge{margin-left:auto;font-size:11px;gap:7px}.demo-badge .badge{font-size:10px;padding:4px 9px}.avatar{width:31px;height:31px}.hero{grid-template-columns:1fr .65fr;gap:8px;min-height:205px;padding:6px 0 22px}.hero h1{font-size:clamp(28px,7vw,46px)}.hero .eyebrow{font-size:10px;margin-bottom:9px}.hero p{font-size:13px;margin:10px 0 15px}.hero .actions{gap:5px}.hero .primary,.hero .secondary{font-size:12px;padding:8px 12px;min-height:37px}.hero-art{padding:8px 0}.stack{width:78%}.hero .cover-label{font-size:8px}.section{margin-top:25px}.section-heading{margin-bottom:12px}.section-heading p{font-size:12px}.mix-grid,.albums{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.mix-grid .mix-card:last-child{display:block}.mix-card .cover-label,.album .cover-label{font-size:13px}.album .cover{border-radius:10px}.album strong{font-size:13px}.transport{bottom:calc(10px + env(safe-area-inset-bottom) + 58px);left:10px;right:10px;min-height:65px;border-radius:17px;padding:8px 10px;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;background:#1a2028dd}.now .cover{width:43px;border-radius:7px}.now{gap:8px}.now b{font-size:12px}.now small{font-size:10px}.controls{gap:2px}.controls .prev{display:none}.controls .play{width:37px;height:37px}.controls .icon-button{width:32px;height:36px}.controls svg{height:18px;width:18px}.progress{position:absolute;bottom:1px;left:10px;right:10px;width:auto;gap:4px;height:4px}.progress span{display:none}.progress input{height:12px;margin:0;opacity:.85;accent-color:var(--accent)}.transport .playback{position:static}.transport-end .icon-button{width:34px}.transport-end .icon-button svg{width:18px}.mobile-nav{position:fixed;z-index:11;bottom:0;left:0;right:0;height:calc(58px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px 10px env(safe-area-inset-bottom);background:#15191fe9;border-top:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}.mobile-nav button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;font-size:10px;min-width:0;color:var(--sub)}.mobile-nav button[aria-current="page"]{color:var(--accent)}.queue-panel{bottom:calc(142px + env(safe-area-inset-bottom));right:10px;left:10px;width:auto;max-height:calc(100dvh - 164px - env(safe-area-inset-bottom));border-radius:16px}.toast{bottom:calc(148px + env(safe-area-inset-bottom))}.dj-board{grid-template-columns:1fr;gap:12px;padding:23px 0}.dj-cover{display:none}.replay-grid{grid-template-columns:1fr;gap:26px}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px;padding:22px 0}.stat-grid .metric:nth-child(even){border-right:0}.stat-grid .metric{padding:0 7px 0 0}.metric small{font-size:10px}.metric strong{font-size:31px}.track{grid-template-columns:minmax(0,1fr) 34px 34px 34px;gap:2px}.track .icon-button{width:34px;height:38px}.track-main .cover{width:41px}.track-main{gap:8px}.track-main small{font-size:11px}.track-main strong{font-size:13px}.duration{font-size:11px}.intro h1{font-size:38px}.intro p{font-size:14px}.reason-row{gap:9px}.reason-row small{display:none}}
+    @media(max-width:390px){.hero{grid-template-columns:1fr}.hero-art{display:none}.demo-badge>span.muted{display:none}.metric strong{font-size:28px}.reason-row{grid-template-columns:36px minmax(0,1fr)}.reason-row .cover{width:36px}}
+    html{scroll-padding-bottom:calc(var(--bar) + 32px + env(safe-area-inset-bottom))}
+    .rail{overflow-y:auto}
+    .hero .eyebrow{font-size:12px;margin:0 0 14px}
+    .hero h1{text-wrap:balance;letter-spacing:-.04em}
+    .hero .offline{font-size:13px;margin:17px 0 0}
+    .offline strong{color:var(--text);font-weight:600}
+    .join-preview{display:grid;grid-template-columns:1fr 1.2fr;gap:26px;align-items:center;padding:24px 0;border-block:1px solid var(--line);scroll-margin-top:16px}
+    .join-preview p{font-size:14px;margin:7px 0 15px}
+    .join-preview .eyebrow{font-size:11px;margin:0 0 6px}
+    .join-examples{display:grid;gap:18px}
+    .join-label{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px}
+    .join-label b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+    .join-bars{position:relative;display:grid;gap:3px}
+    .join-bars::before,.join-bars::after{content:"";height:12px;border-radius:3px;width:calc(50% + var(--half));background:#edbca8}
+    .join-bars::after{justify-self:end;background:#9fcac2}
+    .join-bars i{position:absolute;inset:0 calc(50% - var(--half));background:repeating-linear-gradient(120deg,#15191f55 0 2px,transparent 2px 6px)}
+    .join-examples + small{display:block;font-size:12px;margin-top:16px}
+    @media(max-width:980px){.join-preview{grid-template-columns:1fr;gap:20px}}
+    @media(max-width:600px){.hero{grid-template-columns:1fr}.hero-art{display:none}.hero .actions{gap:8px}.hero p{font-size:14px}.hero .offline{margin-top:12px}}
+    @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.glass,.mobile-nav,.queue-panel{background:var(--panel);backdrop-filter:none}}
+    @media(forced-colors:active){button[aria-pressed="true"]{outline:2px solid Highlight}.join-bars{display:none}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}@supports not (backdrop-filter:blur(1px)){.glass{background:#20232a}.mobile-nav{background:#15191f}}
   </style>
 </head>
@@ -74,7 +94,7 @@
     <header>
       <div class="brand mobile-brand" id="mobile-brand">Yam</div>
       <label class="search" for="search"><span id="search-icon" aria-hidden="true"></span><input id="search" type="search" aria-label="Search demo music" placeholder="Search demo music" autocomplete="off"></label>
-      <div class="demo-badge"><span class="badge">INTERACTIVE DEMO</span><span class="muted">Silent · sample data</span><div class="avatar" aria-label="Demo profile" title="Fictional demo profile">D</div></div>
+      <div class="demo-badge"><span class="badge">SILENT DEMO</span><span class="muted">Fictional library</span><div class="avatar" aria-label="Demo profile" title="Fictional demo profile">D</div></div>
     </header>
     <div id="view"></div>
     <p class="footer-note">Product preview only. All songs, artists, artwork and listening statistics are fictional. Controls simulate playback silently; nothing connects to your server, stores data, or makes network requests. Yam plays the collection you provide on your own server. <button class="text-button" data-action="reset">Reset demo</button></p>
@@ -113,14 +133,14 @@
         ['Late Train','Kite Garden','Slow Motion','Hip-Hop',220,'c7',0.72,0]
       ].map((t,id)=>({id,title:t[0],artist:t[1],album:t[2],genre:t[3],duration:t[4],art:t[5],energy:t[6],plays:t[7]}));
       const mixes=[
-        {title:'Late night',sub:'Warm, unhurried selections',art:'c0',ids:[0,1,13,11,9,4]},
+        {title:'Daily mix 01',sub:'North Atlas and friends',art:'c0',ids:[0,1,13,11,9,4]},
         {title:'On rotation',sub:'Songs you always return to',art:'c2',ids:[4,6,0,10,1,14]},
         {title:'Rediscover',sub:'A little off the beaten path',art:'c5',ids:[3,7,13,15,2,11]},
         {title:'Move',sub:'Keep the energy flowing',art:'c7',ids:[14,6,15,2,3,12]},
       ];
       const moods={Balanced:.53,Chill:.24,Focus:.40,Workout:.83};
       const discoveryModes={'More familiar':0,Balanced:.5,'Discover more':1};
-      const makeState=()=>({page:'home',queue:[4,0,10,1,6],cursor:0,position:72,playing:false,likes:new Set([0,4,10]),mood:'Balanced',discovery:'Balanced',dj:false,djPlayed:new Set(),period:'week',filter:'all',search:'',queueOpen:false});
+      const makeState=()=>({page:'home',comparison:'Auto',queue:[4,0,10,1,6],cursor:0,position:72,playing:false,likes:new Set([0,4,10]),mood:'Balanced',discovery:'Balanced',dj:false,djPlayed:new Set(),period:'week',filter:'all',search:'',queueOpen:false});
       const current=s=>tracks[s.queue[s.cursor]];
       const score=(t,s)=>{const mood=1-Math.abs(t.energy-moods[s.mood]);const familiarity=Math.min(1,(t.plays+(s.likes.has(t.id)?4:0))/19);const discovery=discoveryModes[s.discovery]; return .50*mood+.50*((1-discovery)*familiarity+discovery*(1-familiarity));};
       const recommend=(s,excluded=[])=>tracks.filter(t=>!excluded.includes(t.id)).sort((a,b)=>score(b,s)-score(a,s)||a.id-b.id).map(t=>t.id);
@@ -203,15 +223,48 @@
       const rows=ts=>ts.length?'<div class="list">'+ts.map(row).join('')+'</div>':'<div class="empty">No tracks match this search or filter.</div>';
       const mixCards=()=>'<div class="mix-grid">'+mixes.map((m,i)=>'<button class="mix-card" data-action="mix" data-id="'+i+'" type="button" aria-label="Simulate '+m.title+' mix">'+cover(m,m.title)+'<strong>'+m.title+'</strong><small>'+m.sub+'</small></button>').join('')+'</div>';
       const albums=()=>'<div class="albums">'+tracks.filter((t,i)=>i%2===0).slice(0,4).map(t=>'<button class="album" type="button" data-action="album" data-id="'+t.id+'" aria-label="Simulate album '+t.album+'">'+cover(t,t.album)+'<strong>'+t.album+'</strong><span>'+t.artist+'</span></button>').join('')+'</div>';
+      // Illustrative timings only. The silent player has no decoder or audio graph.
+      const examples = {Off:[0,0], Auto:[2.5,1], Fade:[4,4]};
+      function joinExamples(mode){
+        const ids = mixes[0].ids;
+        return examples[mode].map((seconds, index) => {
+          const left = tracks[ids[index]], right = tracks[ids[index+1]];
+          return '<div><div class="join-label"><span>'+left.title+' → '+right.title+'</span>'+
+            '<b>'+(seconds ? seconds+' s overlap' : 'No overlap')+'</b></div>'+
+            '<div class="join-bars" aria-hidden="true" style="--half:'+seconds*5+'%"><i></i></div></div>';
+        }).join('');
+      }
+      function transitionPreview(){
+        const buttons = Object.keys(examples).map(mode =>
+          '<button type="button" data-action="compare" data-mode="'+mode+'" aria-pressed="'+(s.comparison===mode)+'">'+mode+'</button>'
+        ).join('');
+        return '<section class="section join-preview" aria-labelledby="transition-title">'+
+          '<div><p class="eyebrow">Daily mix 01 · Source preview</p>'+
+          '<h2 id="transition-title" tabindex="-1">Smart transitions</h2>'+
+          '<p>Choose once for a mix or playlist. Auto adapts to each pair of songs. Fade uses a fixed overlap. Off keeps songs separate.</p>'+
+          '<div class="segments" role="group" aria-label="Compare sample transitions">'+buttons+'</div></div>'+
+          '<div><div class="join-examples" id="join-chart" aria-live="polite" aria-atomic="true">'+joinExamples(s.comparison)+'</div>'+
+          '<small>Illustrative timings only. The silent player stays unchanged. Smart transitions are included in beta 2.</small></div></section>';
+      }
       function home(){
-        return '<section class="hero"><div class="hero-copy"><p class="eyebrow">YOUR LOCAL MUSIC, REIMAGINED</p><h1>Make it yours.</h1><p>Rediscover your collection with personalized mixes that stay on your own server.</p><div class="actions"><button type="button" class="primary" data-action="start-dj">'+icon('play',17)+' Try Yam DJ</button><button type="button" class="secondary" data-action="nav" data-page="library">Explore library</button></div></div><div class="hero-art" aria-hidden="true"><div class="stack">'+cover(tracks[10],'Between Stations')+cover(tracks[0],'Quiet Geometry')+cover(tracks[4],'After the Rain')+'</div></div></section><section class="section">'+section('Made for you','Sample mixes, ready to explore',more('dj','All mixes'))+mixCards()+'</section><section class="dj-strip"><div class="dj-mark">'+icon('dj',26)+'</div><div class="copy"><h3>Let Yam choose the next song</h3><p>Set the mood, tune discovery, and see why a track is chosen.</p></div><button class="primary" data-action="nav" data-page="dj">Open DJ '+icon('arrow',15)+'</button></section><section class="section">'+section('Recently added','A taste of the demo collection',more('library','View all'))+albums()+'</section><section class="section">'+section('Recently played','Fictional listening history',more('replay','Your replay'))+rows([tracks[4],tracks[6],tracks[0],tracks[10]])+'</section>';
+        return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Self-hosted music player</p>'+
+          '<h1>A private DJ for your music.</h1>'+
+          '<p>Yam builds daily mixes on your server from the sound of your songs and what you keep playing. Choose a mood and see why the DJ picked each track.</p>'+
+          '<div class="actions"><button type="button" class="primary" data-action="start-dj">'+icon('play',17)+' Try Yam DJ</button>'+
+          '<button type="button" class="secondary" data-action="show-transitions">Smart transitions '+icon('arrow',15)+'</button></div>'+
+          '<p class="offline"><strong>Offline listening</strong> · Download songs in the native app, built from source. Web playback and DJ need your server. A local network is enough.</p></div>'+
+          '<div class="hero-art" aria-hidden="true"><div class="stack">'+cover(tracks[10],'Between Stations')+cover(tracks[0],'Quiet Geometry')+cover(tracks[4],'After the Rain')+'</div></div></section>'+
+          '<section class="section">'+section('Made for you','Select a mix to start a silent queue.',more('dj','Choose a mood'))+mixCards()+'</section>'+
+          transitionPreview()+
+          '<section class="section">'+section('Recently added','Albums in the demo collection',more('library','Explore library'))+albums()+'</section>'+
+          '<section class="section">'+section('Recently played','Fictional listening history',more('replay','Your replay'))+rows([tracks[4],tracks[6],tracks[0],tracks[10]])+'</section>';
       }
       function library(){
         return '<section class="intro"><p class="eyebrow">DEMO COLLECTION</p><h1>Library</h1><p>Browse a fictional collection. Try search, likes, and adding songs to the simulated queue.</p></section><section class="section">'+section('Songs',filtered(s).length+' of '+tracks.length+' tracks','<button class="secondary" data-action="shuffle">'+icon('shuffle',16)+' Shuffle</button>')+'<div class="segments" aria-label="Filter songs" style="margin-bottom:16px">'+['all','liked','Ambient','Electronic','Indie','Jazz','Instrumental','Hip-Hop'].map(f=>'<button type="button" data-action="filter" data-filter="'+f+'" aria-pressed="'+(s.filter===f)+'">'+(f==='all'?'All':f==='liked'?'Liked':f)+'</button>').join('')+'</div>'+rows(filtered(s))+'</section>';
       }
       function dj(){
         const picks=recommend(s).slice(0,5);
-        return '<section class="intro"><p class="eyebrow">NO ALGORITHMS IN THE CLOUD</p><h1>Yam DJ</h1><p>Explore how Yam can tailor a mix to your taste using local listening data. This preview uses only the sample track facts shown here.</p></section><section class="dj-board"><div class="dj-controls"><h3>Mood</h3><p>Choose the feeling of the next set.</p><div class="segments" aria-label="DJ mood">'+Object.keys(moods).map(m=>'<button type="button" data-action="mood" data-mood="'+m+'" aria-pressed="'+(s.mood===m)+'">'+m+'</button>').join('')+'</div><h3 class="discovery-heading">Discovery balance</h3><p>Choose more familiar favorites or more of your less-played collection.</p><div class="segments discovery-modes" aria-label="DJ discovery mode">'+Object.keys(discoveryModes).map(mode=>'<button type="button" data-action="discovery" data-discovery="'+mode+'" aria-pressed="'+(s.discovery===mode)+'">'+mode+'</button>').join('')+'</div><button class="primary" data-action="start-dj">'+icon('play',16)+(s.dj?' Start new DJ mix':' Start DJ mix')+'</button></div><div class="dj-cover" aria-hidden="true">'+cover(tracks[picks[0]],'Yam / '+s.mood)+'</div></section><section class="section">'+section('Why these songs?','Illustrative recommendations from this fictional collection')+'<div class="reason-list" id="reasons">'+reasonRows(picks)+'</div></section>';
+        return '<section class="intro"><p class="eyebrow">PRIVATE RECOMMENDATIONS</p><h1>Yam DJ</h1><p>Your server uses your likes, skips and recent plays to pick songs. This demo uses a simple ranking of fictional tracks. Try Chill, then Workout, and compare the reasons below.</p></section><section class="dj-board"><div class="dj-controls"><h3>Mood</h3><p>Choose the feeling of the next set.</p><div class="segments" aria-label="DJ mood">'+Object.keys(moods).map(m=>'<button type="button" data-action="mood" data-mood="'+m+'" aria-pressed="'+(s.mood===m)+'">'+m+'</button>').join('')+'</div><h3 class="discovery-heading">Discovery balance</h3><p>Choose more familiar favorites or more of your less-played collection.</p><div class="segments discovery-modes" aria-label="DJ discovery mode">'+Object.keys(discoveryModes).map(mode=>'<button type="button" data-action="discovery" data-discovery="'+mode+'" aria-pressed="'+(s.discovery===mode)+'">'+mode+'</button>').join('')+'</div><button class="primary" data-action="start-dj">'+icon('play',16)+(s.dj?' Start new DJ mix':' Start DJ mix')+'</button></div><div class="dj-cover" aria-hidden="true">'+cover(tracks[picks[0]],'Yam / '+s.mood)+'</div></section><section class="section">'+section('Why these songs?','Illustrative recommendations from this fictional collection')+'<div class="reason-list" id="reasons">'+reasonRows(picks)+'</div></section>';
       }
       const reasonRows=ids=>ids.map(id=>{const t=tracks[id];return '<div class="reason-row">'+cover(t,'',true)+'<div><b>'+t.title+' · '+t.artist+'</b><p>'+reason(t,s)+'</p></div><small>'+t.genre+'</small></div>';}).join('');
       function replay(){
@@ -239,6 +292,17 @@
         const b=event.target.closest('button[data-action]');if(!b)return;const {action,page,mood,period,filter,discovery}=b.dataset,id=Number(b.dataset.id),hadFocus=document.activeElement===b;
         switch(action){
           case 'nav':goto(page);return;
+          case 'show-transitions':
+            $('transition-title').focus({preventScroll:true});
+            view.querySelector('.join-preview').scrollIntoView({block:'center'});
+            return;
+          case 'compare':
+            s.comparison=b.dataset.mode;
+            for(const button of document.querySelectorAll('[data-action="compare"]')){
+              button.setAttribute('aria-pressed',button.dataset.mode===s.comparison);
+            }
+            $('join-chart').innerHTML=joinExamples(s.comparison);
+            return;
           case 'reset':s=makeState();$('search').value='';refresh();window.scrollTo(0,0);message('Demo reset');return;
           case 'start-dj':startDJ(s);goto('dj');renderPlayer();message('Simulated DJ mix started');return;
           case 'mix':startQueue(s,mixes[id].ids);message(mixes[id].title+' mix queued');break;

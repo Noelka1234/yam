@@ -13,7 +13,20 @@ const {chromium}=require('playwright');
     page.on('pageerror',e=>errors.push(String(e)));
     const url=pathToFileURL(path.join(__dirname,'index.html')).href;
     await page.goto(url);
-    await page.getByRole('heading',{name:'Make it yours.'}).waitFor();
+    await page.getByRole('heading',{name:'A private DJ for your music.'}).waitFor();
+    const compare=async()=>{
+      await page.getByRole('button',{name:'Smart transitions'}).click();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'transition-title');
+      const group=page.getByRole('group',{name:'Compare sample transitions'});
+      for(const [mode,values] of [['Off',['No overlap','No overlap']],['Fade',['4 s overlap','4 s overlap']],['Auto',['2.5 s overlap','1 s overlap']]]){
+        const button=group.getByRole('button',{name:mode});
+        await button.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await button.getAttribute('aria-pressed'),'true');
+        assert.deepEqual(await page.locator('#join-chart b').allTextContents(),values);
+      }
+    };
+    await compare();
     await page.getByRole('searchbox',{name:'Search demo music'}).fill('North Atlas');
     await page.getByText('2 of 16 tracks',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Like Blue Hour',exact:true}).click();
@@ -35,8 +48,10 @@ const {chromium}=require('playwright');
     await page.getByText('298',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     await page.locator('#mobile-nav').getByRole('button',{name:'Home',exact:true}).click();
-    await page.getByRole('heading',{name:'Make it yours.'}).waitFor();
+    await page.getByRole('heading',{name:'A private DJ for your music.'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await compare();
+    await page.locator('#mobile-nav').getByRole('button',{name:'Home',exact:true}).click();
     if(process.env.YAM_DEMO_SCREENSHOTS){
       const dir=process.env.YAM_DEMO_SCREENSHOTS;
       await page.screenshot({path:path.join(dir,'yam-demo-mobile.png')});

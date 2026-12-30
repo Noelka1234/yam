@@ -77,7 +77,10 @@ test('filter and replay use sample facts and consistent totals',()=>{
 });
 test('actual embedded click handlers render the demo views, queue and reset',()=>{
   const {get,click,ticks}=browserFixture();
-  assert.match(get('view').innerHTML,/A private DJ for your music/);
+  assert.match(get('view').innerHTML,/Your daily mixes/);
+  assert.doesNotMatch(get('view').innerHTML,/Yam DJ|data-action="start-dj"/);
+  assert.match(get('desktop-nav').innerHTML,/data-page="mixes"/);
+  assert.match(get('mobile-nav').innerHTML,/data-page="mixes"/);
   click('nav',{page:'library'});
   assert.match(get('view').innerHTML,/16 of 16 tracks/);
   get('search').events.input({target:{value:'north atlas'}});
@@ -87,19 +90,29 @@ test('actual embedded click handlers render the demo views, queue and reset',()=
   click('add',{id:'15'});click('queue');assert.match(get('queue-panel').innerHTML,/Late Train/);
   assert.equal(get('queue-panel').hidden,false);
   click('queue');assert.equal(get('queue-panel').hidden,true);
-  click('nav',{page:'dj'});click('mood',{mood:'Workout'});
+  click('nav',{page:'mixes'});
+  assert.match(get('view').innerHTML,/<h1>Mixes<\/h1><h2>Yam DJ<\/h2>/);
+  assert.match(get('view').innerHTML,/Daily mixes/);
+  click('mood',{mood:'Workout'});
   assert.match(get('view').innerHTML,/data-mood="Workout" aria-pressed="true"/);
   click('discovery',{discovery:'Discover more'});
   assert.match(get('view').innerHTML,/data-discovery="Discover more" aria-pressed="true"/);
   click('start-dj');assert.match(get('controls').innerHTML,/Pause simulation/);
   assert.equal(get('seek').value,0);ticks[0]();assert.equal(get('seek').value,1);
+  const active=get('now').innerHTML;
+  click('nav',{page:'home'});
+  assert.doesNotMatch(get('view').innerHTML,/Yam DJ|data-action="start-dj"/);
+  assert.equal(get('now').innerHTML,active);
+  assert.match(get('controls').innerHTML,/Pause simulation/);
+  click('nav',{page:'mixes'});
+  assert.match(get('view').innerHTML,/Start new DJ mix/);
   click('next');assert.equal(get('seek').value,0);
   click('nav',{page:'replay'});assert.match(get('view').innerHTML,/Recorded plays<\/small><strong>76<\/strong>/);
   assert.match(get('view').innerHTML,/Active days<\/small><strong>7<\/strong>/);
   click('period',{period:'month'});assert.match(get('view').innerHTML,/Recorded plays<\/small><strong>298<\/strong>/);
   assert.match(get('view').innerHTML,/Active days<\/small><strong>26<\/strong>/);
   assert.doesNotMatch(get('view').innerHTML,/Listening time/);
-  click('reset');assert.match(get('view').innerHTML,/A private DJ for your music/);
+  click('reset');assert.match(get('view').innerHTML,/Your daily mixes/);
   assert.match(get('controls').innerHTML,/Start simulation/);
 });
 

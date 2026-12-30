@@ -20,7 +20,8 @@ def exercise(url):
         p.fill("#auth input[name=name]", "Alex")
         p.fill("#auth input[name=password]", "temporary-password")
         p.click("#auth .primary")
-        p.wait_for_selector(".dj-section")
+        p.wait_for_selector(".banner")
+        p.get_by_role("heading", name="Recently added", exact=True).wait_for()
         p.wait_for_function("""async () => {
             const {analysis} = await (await fetch('/api/scan')).json()
             return analysis.done === 3

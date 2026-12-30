@@ -195,7 +195,7 @@
       const paths={
         home:'<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z"/>',
         library:'<path d="M4 4v16M8 4v16M13 5l5-1 4 15-5 1z"/>',
-        dj:'<path d="M3 15v-6m4 10V5m5 17V2m5 17V5m4 10V9"/>',
+        mixes:'<path d="M3 15v-6m4 10V5m5 17V2m5 17V5m4 10V9"/>',
         replay:'<path d="M5 19v-5m5 5V9m5 10V3m5 16v-8"/><path d="M3 22h19"/>',
         search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
         play:'<path d="M8 4v16l13-8z" fill="currentColor" stroke="none"/>',
@@ -216,7 +216,7 @@
       const icoButton=(action,id,which,label,pressed)=>'<button class="icon-button" type="button" data-action="'+action+'" data-id="'+id+'" aria-label="'+label+'"'+(pressed===undefined?'':' aria-pressed="'+pressed+'"')+'>'+icon(which,18)+'</button>';
       const section=(title,desc,more='')=>'<div class="section-heading"><div><h2>'+title+'</h2>'+(desc?'<p>'+desc+'</p>':'')+'</div>'+more+'</div>';
       const more=(page,label)=>'<button class="text-button" data-action="nav" data-page="'+page+'">'+label+' '+icon('arrow',14)+'</button>';
-      const nav=()=>{const markup=[['home','Home'],['library','Library'],['dj','Yam DJ'],['replay','Replay']].map(([page,label])=>'<button type="button" data-action="nav" data-page="'+page+'"'+(s.page===page?' aria-current="page"':'')+'>'+icon(page,20)+'<span>'+label+'</span></button>').join('');
+      const nav=()=>{const markup=[['home','Home'],['mixes','Mixes'],['library','Library'],['replay','Replay']].map(([page,label])=>'<button type="button" data-action="nav" data-page="'+page+'"'+(s.page===page?' aria-current="page"':'')+'>'+icon(page,20)+'<span>'+label+'</span></button>').join('');
         for(const id of ['desktop-nav','mobile-nav'])$(id).innerHTML=markup;
       };
       const row=t=>'<div class="track"><button type="button" class="track-main" data-action="track" data-id="'+t.id+'" aria-label="Simulate '+t.title+'"'+(current(s)?.id===t.id?' aria-current="true"':'')+'>'+cover(t,'',true)+'<span class="track-title"><strong>'+t.title+'</strong><small>'+t.artist+' · '+t.album+'</small></span></button>'+icoButton('like',t.id,s.likes.has(t.id)?'heartFill':'heart',(s.likes.has(t.id)?'Unlike ':'Like ')+t.title,s.likes.has(t.id))+icoButton('add',t.id,'plus','Add '+t.title+' to queue')+'<span class="duration">'+fmt(t.duration)+'</span></div>';
@@ -248,13 +248,13 @@
       }
       function home(){
         return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Self-hosted music player</p>'+
-          '<h1>A private DJ for your music.</h1>'+
-          '<p>Yam builds daily mixes on your server from the sound of your songs and what you keep playing. Choose a mood and see why the DJ picked each track.</p>'+
-          '<div class="actions"><button type="button" class="primary" data-action="start-dj">'+icon('play',17)+' Try Yam DJ</button>'+
+          '<h1>Your daily mixes.</h1>'+
+          '<p>Yam builds daily mixes on your server from the sound of your songs and what you keep playing. Rediscover a familiar album or find a new favorite.</p>'+
+          '<div class="actions"><button type="button" class="primary" data-action="mix" data-id="0">'+icon('play',17)+' Play daily mix 01</button>'+
           '<button type="button" class="secondary" data-action="show-transitions">Smart transitions '+icon('arrow',15)+'</button></div>'+
-          '<p class="offline"><strong>Offline listening</strong> · Download songs in the native app, built from source. Web playback and DJ need your server. A local network is enough.</p></div>'+
+          '<p class="offline"><strong>Offline listening</strong> · Download songs in the native app, built from source. Web playback needs your server. A local network is enough.</p></div>'+
           '<div class="hero-art" aria-hidden="true"><div class="stack">'+cover(tracks[10],'Between Stations')+cover(tracks[0],'Quiet Geometry')+cover(tracks[4],'After the Rain')+'</div></div></section>'+
-          '<section class="section">'+section('Made for you','Select a mix to start a silent queue.',more('dj','Choose a mood'))+mixCards()+'</section>'+
+          '<section class="section">'+section('Made for you','Select a mix to start a silent queue.',more('mixes','All mixes'))+mixCards()+'</section>'+
           transitionPreview()+
           '<section class="section">'+section('Recently added','Albums in the demo collection',more('library','Explore library'))+albums()+'</section>'+
           '<section class="section">'+section('Recently played','Fictional listening history',more('replay','Your replay'))+rows([tracks[4],tracks[6],tracks[0],tracks[10]])+'</section>';
@@ -262,9 +262,9 @@
       function library(){
         return '<section class="intro"><p class="eyebrow">DEMO COLLECTION</p><h1>Library</h1><p>Browse a fictional collection. Try search, likes, and adding songs to the simulated queue.</p></section><section class="section">'+section('Songs',filtered(s).length+' of '+tracks.length+' tracks','<button class="secondary" data-action="shuffle">'+icon('shuffle',16)+' Shuffle</button>')+'<div class="segments" aria-label="Filter songs" style="margin-bottom:16px">'+['all','liked','Ambient','Electronic','Indie','Jazz','Instrumental','Hip-Hop'].map(f=>'<button type="button" data-action="filter" data-filter="'+f+'" aria-pressed="'+(s.filter===f)+'">'+(f==='all'?'All':f==='liked'?'Liked':f)+'</button>').join('')+'</div>'+rows(filtered(s))+'</section>';
       }
-      function dj(){
+      function mixPage(){
         const picks=recommend(s).slice(0,5);
-        return '<section class="intro"><p class="eyebrow">PRIVATE RECOMMENDATIONS</p><h1>Yam DJ</h1><p>Your server uses your likes, skips and recent plays to pick songs. This demo uses a simple ranking of fictional tracks. Try Chill, then Workout, and compare the reasons below.</p></section><section class="dj-board"><div class="dj-controls"><h3>Mood</h3><p>Choose the feeling of the next set.</p><div class="segments" aria-label="DJ mood">'+Object.keys(moods).map(m=>'<button type="button" data-action="mood" data-mood="'+m+'" aria-pressed="'+(s.mood===m)+'">'+m+'</button>').join('')+'</div><h3 class="discovery-heading">Discovery balance</h3><p>Choose more familiar favorites or more of your less-played collection.</p><div class="segments discovery-modes" aria-label="DJ discovery mode">'+Object.keys(discoveryModes).map(mode=>'<button type="button" data-action="discovery" data-discovery="'+mode+'" aria-pressed="'+(s.discovery===mode)+'">'+mode+'</button>').join('')+'</div><button class="primary" data-action="start-dj">'+icon('play',16)+(s.dj?' Start new DJ mix':' Start DJ mix')+'</button></div><div class="dj-cover" aria-hidden="true">'+cover(tracks[picks[0]],'Yam / '+s.mood)+'</div></section><section class="section">'+section('Why these songs?','Illustrative recommendations from this fictional collection')+'<div class="reason-list" id="reasons">'+reasonRows(picks)+'</div></section>';
+        return '<section class="intro"><p class="eyebrow">PRIVATE RECOMMENDATIONS</p><h1>Mixes</h1><h2>Yam DJ</h2><p>Your server uses your likes, skips and recent plays to pick songs. This demo uses a simple ranking of fictional tracks. Try Chill, then Workout, and compare the reasons below.</p></section><section class="dj-board"><div class="dj-controls"><h3>Mood</h3><p>Choose the feeling of the next set.</p><div class="segments" aria-label="DJ mood">'+Object.keys(moods).map(m=>'<button type="button" data-action="mood" data-mood="'+m+'" aria-pressed="'+(s.mood===m)+'">'+m+'</button>').join('')+'</div><h3 class="discovery-heading">Discovery balance</h3><p>Choose more familiar favorites or more of your less-played collection.</p><div class="segments discovery-modes" aria-label="DJ discovery mode">'+Object.keys(discoveryModes).map(mode=>'<button type="button" data-action="discovery" data-discovery="'+mode+'" aria-pressed="'+(s.discovery===mode)+'">'+mode+'</button>').join('')+'</div><button class="primary" data-action="start-dj">'+icon('play',16)+(s.dj?' Start new DJ mix':' Start DJ mix')+'</button></div><div class="dj-cover" aria-hidden="true">'+cover(tracks[picks[0]],'Yam / '+s.mood)+'</div></section><section class="section">'+section('Why these songs?','Illustrative recommendations from this fictional collection')+'<div class="reason-list" id="reasons">'+reasonRows(picks)+'</div></section><section class="section">'+section('Daily mixes','Select a mix to start a silent queue.')+mixCards()+'</section>';
       }
       const reasonRows=ids=>ids.map(id=>{const t=tracks[id];return '<div class="reason-row">'+cover(t,'',true)+'<div><b>'+t.title+' · '+t.artist+'</b><p>'+reason(t,s)+'</p></div><small>'+t.genre+'</small></div>';}).join('');
       function replay(){
@@ -272,7 +272,7 @@
         return '<section class="intro"><p class="eyebrow">A PRIVATE VIEW OF YOUR TASTE</p><h1>Yam Replay</h1><p>See how your listening evolves and revisit music you might have forgotten. All numbers below are fictional sample statistics.</p></section><div class="section-heading section"><h2>Listening recap</h2><div class="segments" aria-label="Replay period"><button data-action="period" data-period="week" aria-pressed="'+(s.period==='week')+'">Week</button><button data-action="period" data-period="month" aria-pressed="'+(s.period==='month')+'">Month</button></div></div><div class="stat-grid" aria-label="Sample listening statistics"><div class="metric"><small>Recorded plays</small><strong>'+r.plays+'</strong><small>Sample events</small></div><div class="metric"><small>Different tracks</small><strong>'+r.differentTracks+'</strong><small>Unique songs</small></div><div class="metric"><small>Credited artists</small><strong>'+r.artists+'</strong><small>Unique artists</small></div><div class="metric"><small>Active days</small><strong>'+r.activeDays+'</strong><small>Days with plays</small></div></div><section class="replay-grid"><div><h3>Listening rhythm</h3><p class="caption">Illustrative plays by period</p><div class="bars" aria-label="Sample plays by period">'+r.days.map((n,i)=>'<div class="bar-wrap" title="'+r.labels[i]+': '+n+' plays"><span>'+n+'</span><i style="--height:'+Math.round(n/max*72)+'%"></i><span>'+r.labels[i]+'</span></div>').join('')+'</div></div><div><h3>Top tracks</h3><p class="caption">Fictional favorites from this period</p>'+r.ranks.map(([id,n],i)=>'<div class="rank"><span>'+(i+1)+'</span><div class="rank-cover">'+cover(tracks[id],'',true)+'</div><b>'+tracks[id].title+'</b><small>'+n+' plays</small></div>').join('')+'</div><div><h3>Your genre mix</h3><p class="caption">Sample share of plays</p>'+r.genres.map(([g,n])=>'<div class="genre"><span>'+g+'</span><div class="meter" aria-hidden="true"><i style="--fill:'+n+'%"></i></div><span>'+n+'%</span></div>').join('')+'</div><div><h3>Top artists</h3><p class="caption">Sample plays across each credited artist</p>'+r.artistRanks.map(([name,n],i)=>'<div class="rank"><span>'+(i+1)+'</span><div class="rank-cover">'+cover(tracks.find(t=>t.artist===name),'',true)+'</div><b>'+name+'</b><small>'+n+' plays</small></div>').join('')+'</div></section><section class="section">'+section('Rediscover','Less-played songs from the sample collection')+rows([tracks[3],tracks[7],tracks[13]])+'</section>';
       }
       function renderView({focus=false}={}){
-        nav();view.innerHTML=({home,library,dj,replay})[s.page]();
+        nav();view.innerHTML=({home,library,mixes:mixPage,replay})[s.page]();
         if(focus){const heading=view.querySelector('h1');heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});window.scrollTo(0,0);}
       }
       function renderProgress(){const t=current(s);$('seek').max=t?.duration||1;$('seek').value=s.position;$('elapsed').textContent=fmt(s.position);$('duration').textContent=fmt(t?.duration||0);}
@@ -304,7 +304,7 @@
             $('join-chart').innerHTML=joinExamples(s.comparison);
             return;
           case 'reset':s=makeState();$('search').value='';refresh();window.scrollTo(0,0);message('Demo reset');return;
-          case 'start-dj':startDJ(s);goto('dj');renderPlayer();message('Simulated DJ mix started');return;
+          case 'start-dj':startDJ(s);goto('mixes');renderPlayer();message('Simulated DJ mix started');return;
           case 'mix':startQueue(s,mixes[id].ids);message(mixes[id].title+' mix queued');break;
           case 'album':startQueue(s,tracks.filter(t=>t.album===tracks[id].album).map(t=>t.id));message(tracks[id].album+' queued');break;
           case 'track':startQueue(s,[id,...filtered(s).filter(t=>t.id!==id).map(t=>t.id)]);break;

@@ -47,7 +47,7 @@ def sha256(path):
 def verify_source(directory, source, version):
     """Verify exact identity and all files listed by a single Debian .dsc."""
     descriptors = list(directory.glob("*.dsc"))
-    if len(descriptors) != 1 or descriptors[0].is_symlink():
+    if len(descriptors) != 1 or descriptors[0].is_symlink() or not descriptors[0].is_file():
         raise ValueError("Expected exactly one regular source descriptor")
     dsc = descriptors[0]
     fields = {}
@@ -87,6 +87,22 @@ def verify_source(directory, source, version):
         files.append({"name": name, "bytes": int(size), "sha256": digest.lower()})
     if len(files) < 2:
         raise ValueError("Descriptor has no SHA256-listed source files")
+    # A truncated SHA256 section can look self-consistent when the missing
+    # archive is also absent from disk. Cross-check the other declared lists.
+    verified = {entry["name"]: entry["bytes"] for entry in files[1:]}
+    for field in ("Files", "Checksums-Sha1"):
+        if field not in fields:
+            continue
+        listed = {}
+        for line in fields[field].splitlines():
+            if not line.strip():
+                continue
+            columns = line.split()
+            if len(columns) != 3 or not columns[1].isdecimal() or columns[2] in listed:
+                raise ValueError(f"Invalid or duplicate record in {field}")
+            listed[columns[2]] = int(columns[1])
+        if listed != verified:
+            raise ValueError(f"{field} does not match the SHA256 source file list")
     if {p.name for p in directory.iterdir()} != seen:
         raise ValueError("Unexpected extra files in source package directory")
     return files

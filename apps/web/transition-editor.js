@@ -156,7 +156,7 @@ export function openTransitionEditor({ dialog, player, profile, notify, list, ap
     </div>
     <label class="join-range" for="join-range">Adjust overlap<input id="join-range" type="range" min="0.25" max="10" step=".05" value="4"></label>
     <p><output id="join-result" aria-live="polite"></output></p>
-    <p class="join-note">Auto adapts each join. With Gapless, supported playback can skip confirmed silent outros. Fade and Custom use one duration throughout.</p>
+    <p class="join-note">${player.nativeBackground ? 'iPhone / iPad Home Screen playback uses native audio for background listening. Saved transitions are not applied here.' : 'Auto adapts each join. With Gapless, supported playback can skip confirmed silent outros. Fade and Custom use one duration throughout.'}</p>
     <details class="join-note"><summary>About timing and preview</summary>
       <p>The envelopes are a guide, not a detected beat grid. Auto uses this list’s strength and maximum. It previews the estimated overlap before optional beat-phase refinement. Short tracks, buffering and browser support may shorten the join.</p>
       <p>Both songs stay intact. In direct mode, applying can briefly restart timed streaming at the same position; no files are edited. Pause playback before opening the editor to audition.</p>

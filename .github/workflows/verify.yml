@@ -84,6 +84,7 @@ jobs:
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
           node --test tests/quiet_outro_timeline.test.mjs
+          node --test tests/native_background_player.test.mjs
           node --test tests/transition_editor.test.mjs
           node --test website/demo/demo.test.cjs
           python -m tests.albums_browser

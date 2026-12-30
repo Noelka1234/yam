@@ -74,3 +74,15 @@ class SourceCollectorTest(unittest.TestCase):
         self.inventory.write_text("name\t1.0\t../../etc\t1.0\n")
         with self.assertRaises(ValueError):
             load_inventory(self.inventory)
+
+    def test_incomplete_sha256_list_cannot_mark_source_complete(self):
+        folder = self.root / "source"
+        archive = self.generate_source(folder)
+        descriptor = folder / "ffmpeg.dsc"
+        with descriptor.open("a") as out:
+            out.write(f"Files:\n {'0' * 32} {archive.stat().st_size} {archive.name}\n")
+        self.assertEqual(len(verify_source(folder, "ffmpeg", "7:5.1.9-0+deb12u1")), 2)
+        with descriptor.open("a") as out:
+            out.write(f" {'0' * 32} 123 missing-patch.tar.gz\n")
+        with self.assertRaisesRegex(ValueError, "Files"):
+            verify_source(folder, "ffmpeg", "7:5.1.9-0+deb12u1")

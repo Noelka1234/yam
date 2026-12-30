@@ -19,6 +19,8 @@
 
 **For real playback without sharing a music folder**, run the [disposable local player](CONTRIBUTING.md#run-the-real-player-with-disposable-data) with generated test tones. Lower your volume first.
 
+**Trying Yam on Linux or a NAS?** [Tell us where you got to](https://github.com/Noelka1234/yam/issues/17), even if installation failed. If you already run Navidrome, you can test with a small folder and a different port. No migration needed.
+
 <details>
 <summary>More web player screenshots from the beta</summary>
 
@@ -58,6 +60,14 @@ For current development code, omit `--branch v0.1.0-beta.2` from the clone comma
 ## Your first queue
 
 Add music to the folder on the host. A scan runs at startup and every minute by default. Choose **+ → Scan library** to reread tags. Use a song’s menu for playlist and queue actions. Sort and filter by genre in Songs, search and liked songs. Press `/` to search, Space to toggle playback, or Shift with the left or right arrow to change tracks.
+
+### Fit a playlist to your walk
+
+In the **web player from this source checkout** (newer than beta 2), open **Mixes → Timed mix**. Enter 1–120 minutes and choose **For me**, **Chill**, **Focus** or **Workout**. Preview the order and total before you save. Adjust the request or close it without touching your queue or listening history.
+
+Yam uses your profile and local audio analysis to fit whole songs into the time available. It considers up to 256 top matches. **For me** also works while analysis is pending. Other moods need analyzed songs. A short library may finish early. The estimate uses track lengths before fades, and normal repeat and autoplay settings still apply.
+
+Save to a regular playlist for playback on your devices. To listen away from the server, download the songs in the [native client](apps/mobile/README.md) first. The web player still needs your server.
 
 ## Daily mixes and EQ
 

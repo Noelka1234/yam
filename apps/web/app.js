@@ -597,6 +597,86 @@ async function requestDjPreview(force = false) {
     if (request === djRequest) { djLoading = false; updateDjCard() }
   }
 }
+function timedMix() {
+  const profile = me.profileKey
+  const heading = `<div class="heading"><h2>Timed mix</h2>${btn('dismiss', 'close', 'Close', 'type="button"')}</div>`
+  const error = '<div class="error" role="alert"></div>'
+  dialog.innerHTML = '<form class="timed-mix"></form>'
+  const form = dialog.querySelector('form')
+  const active = () => dialog.open && form.isConnected && me?.profileKey === profile
+  let minutes = 30, mood = 'auto', preview = null
+
+  function settings() {
+    preview = null
+    form.innerHTML = heading + `<p>How much time do you have? Pick a length and preview whole songs from your library.</p>
+      <div class="dj-preferences">
+        <label>Minutes<input autofocus name="minutes" type="number" inputmode="numeric" min="1" max="120" required value="${minutes}"></label>
+        <label>Mood<select name="mood">${djMoods.map(([value, name]) =>
+          `<option value="${value}" ${mood === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      </div>${error}<button class="primary">Preview</button>`
+    if (dialog.open) form.elements.minutes.focus()
+  }
+
+  function showPreview(result) {
+    const songs = fromIds(result.tracks)
+    if (!songs.length) throw Error(mood === 'auto'
+      ? 'No whole songs fit. Try a longer time.'
+      : 'No analyzed songs fit. Try For me or a longer time.')
+    if (songs.length !== result.tracks.length) throw Error('Your library changed. Refresh and try again.')
+    preview = result.tracks
+    const title = djMoods.find(([value]) => value === mood)[1] + ' · ' + minutes + ' min'
+    let name = title
+    const names = new Set(me.playlists.map(list => list.name.toLowerCase()))
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = title + ' (' + n + ')'
+    form.innerHTML = heading + `<div id="timedPreview">
+      <p tabindex="-1">${counted(songs.length, 'song')} · ${clock(result.duration)} of ${minutes} min before fades</p>
+      <ol class="dj-tracks" tabindex="0" aria-label="Songs in order">${songs.map(song =>
+        `<li class="dj-track">${cover(song)}<div><b>${esc(song.title)}</b><span>${esc(song.artist)}</span></div><i>${clock(song.duration)}</i></li>`
+      ).join('')}</ol></div>
+      <label>Playlist name<input name="name" required maxlength="60" value="${esc(name)}"></label>
+      ${error}<button class="primary">Save playlist</button>
+      <button type="button" class="secondary">Adjust mix</button>`
+    form.querySelector('.secondary').onclick = settings
+    form.querySelector('p').focus()
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (form.ariaBusy === 'true') return
+    form.ariaBusy = 'true'
+    const controls = [...form.querySelectorAll('input, select, .primary, .secondary')]
+    controls.forEach(control => { control.disabled = true })
+    form.querySelector('.error').textContent = ''
+    try {
+      if (!preview) {
+        minutes = Number(form.elements.minutes.value)
+        mood = form.elements.mood.value
+        const result = await api('mixes/timed', 'POST', { minutes, mood })
+        if (active()) showPreview(result)
+      } else {
+        const name = form.elements.name.value.trim()
+        const result = await api('playlists', 'POST', { name, tracks: preview })
+        if (me?.profileKey !== profile) return
+        // The server saved exactly these tracks. No second request to retry
+        // (and accidentally duplicate) a successful write after a disconnect.
+        if (!me.playlists.some(list => list.id === result.id))
+          me.playlists.push({ id: result.id, name, tracks: preview })
+        navigation()
+        if (!active()) return
+        dialog.close()
+        go('playlist', result.id)
+        notify('Playlist saved', true)
+      }
+    } catch (error) {
+      if (active()) fail(form, error.message)
+    } finally {
+      controls.forEach(control => { control.disabled = false })
+      form.ariaBusy = 'false'
+    }
+  }
+  settings()
+  dialog.showModal()
+}
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
 
@@ -618,7 +698,7 @@ function mixLibrary() {
       .join('')}</div></section>`
   }
   return (
-    '<h1>Mixes</h1>' + djControls() +
+    `<div class="heading"><h1>Mixes</h1><button class="secondary" data-act="timedMix">${icon('time', 18)} Timed mix</button></div>` + djControls() +
     section('daily', 'Daily mixes', 'Songs grouped by sound, refreshed each day.') +
     section('mixes', 'For you', 'Based on your likes, plays and skips.') +
     (section('moods', 'By mood', 'Selected by tempo, energy and tone.') ||
@@ -1102,6 +1182,9 @@ async function action(b) {
   if (act === 'artist') return go('artist', b.dataset.artist || trackArtists(tracks.get(id))[0])
   if (Object.hasOwn(labels, act) || ['playlist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'timedMix':
+      timedMix()
+      break
     case 'replayPeriod':
       if (id === 7 || id === 30) {
         replayPeriod = id

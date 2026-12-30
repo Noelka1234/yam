@@ -579,9 +579,11 @@ export function createPlayer({
     notify(label)
     document.dispatchEvent(new Event('yam:player'))
   }
-  el('convert').checked = localStorage.mp3 === 'true'
+  try { el('convert').checked = localStorage.getItem('mp3') === 'true' }
+  catch { el('convert').checked = false }
   el('convert').onchange = (e) => {
-    localStorage.mp3 = e.target.checked
+    try { localStorage.setItem('mp3', String(e.target.checked)) }
+    catch { notify('Playback settings apply until this tab closes.') }
     if (current()) source(position(), isPlaying(), e.target.checked)
   }
   audio.onplay = () => {

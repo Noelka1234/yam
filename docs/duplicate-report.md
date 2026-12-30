@@ -17,6 +17,8 @@ python -m packages.library_scanner.normalizer "$report_dir/scan.json" --output "
 
 The scanner writes `scan.json`. If a track contains embedded artwork, the scanner copies it into `scan_artwork/` next to that JSON; it creates this folder only when it has artwork to save. The normalizer reads `scan.json` and writes `duplicates.json` without changing the scanner input or the source music. Check the printed summary for failures before relying on your report; unreadable files cannot be included in the duplicate groups.
 
+Keep the two output names separate. In a current source checkout, a failed export returns a nonzero exit code and leaves the previous report intact. The tools skip symbolic links to tracks and refuse to replace a linked file, the normalizer input or an existing file without a `.json` extension. They can still replace an unrelated JSON file, so use a fresh directory.
+
 ## Understand both groups
 
 Open `duplicates.json` in a local text editor. Its `tracks` list contains normalized metadata, `summary` gives counts, and two collections describe different kinds of matches:

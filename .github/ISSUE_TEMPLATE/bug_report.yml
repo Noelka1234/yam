@@ -11,7 +11,7 @@ body:
     attributes:
       label: Yam version or commit
       description: Include the GitHub release or revision you installed.
-      placeholder: v0.1.0-beta.1 or commit SHA
+      placeholder: v0.1.0-beta.2 or commit SHA
     validations:
       required: true
   - type: dropdown

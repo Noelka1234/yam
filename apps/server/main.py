@@ -20,7 +20,8 @@ from aiohttp import web
 from . import artists, audio, lyrics
 from .library import Library, connect
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
-                    autoplay_batch, daily_mixes, dj_batch, song_radio)
+                    TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
+                    song_radio, timed_mix)
 from .replay import PERIODS, listening_report
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -637,6 +638,17 @@ async def mixes(request):
     )
 
 
+@routes.post("/api/mixes/timed")
+async def preview_timed_mix(request):
+    body = request[BODY]
+    minutes, mood = body.get("minutes"), body.get("mood", "auto")
+    require(type(minutes) is int and 1 <= minutes <= 120, "Choose 1 to 120 whole minutes")
+    require(isinstance(mood, str) and mood in DJ_MOODS, "Choose a mix mood")
+    return reply(await asyncio.to_thread(
+        timed_mix, request.app[LIB].data, request[UID], minutes, mood
+    ))
+
+
 @routes.get("/api/replay")
 async def replay(request):
     period = request.query.get("days", "7")
@@ -686,11 +698,25 @@ async def autoplay(request):
 @routes.post("/api/playlists")
 async def create_playlist(request):
     db = request.app[DB]
+    tracks = request[BODY].get("tracks", [])
+    require(isinstance(tracks, list) and len(tracks) <= TIMED_CANDIDATES
+            and all(type(tid) is int and 0 < tid < 2**63 for tid in tracks)
+            and len(set(tracks)) == len(tracks), "Choose a list of distinct tracks")
     with db:
         pid = db.execute(
             "INSERT INTO playlists(user,name) VALUES(?,?)",
             (request[UID], name_of(request[BODY])),
         ).lastrowid
+        if tracks:
+            # Validate after taking the write lock. One disappeared track
+            # must roll back the playlist as well as all of its entries.
+            params = ",".join("?" for _ in tracks)
+            count = db.execute(
+                f"SELECT COUNT(*) FROM available_tracks WHERE id IN ({params})", tracks
+            ).fetchone()[0]
+            require(count == len(tracks), "Track unavailable. Preview again.", 409)
+            db.executemany("INSERT INTO entries(playlist,track) VALUES(?,?)",
+                           ((pid, tid) for tid in tracks))
     return reply({"id": pid}, status=201)
 
 

@@ -2,6 +2,7 @@
 # Run from a checked-out Yam repository on a local Docker host.
 set +x
 set -euo pipefail
+unset CDPATH  # Relative paths must resolve within this checkout.
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cd -- "$repo"
@@ -165,7 +166,18 @@ show_access() {
     fi
 }
 
+check_project_owner() {
+    # Check that any old container with this project name actually belongs to
+    # this checkout; never take over another running stack on the host.
+    local id containers
+    containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project") || die 'Cannot inspect Docker project.'
+    for id in $containers; do
+        [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$repo" ]] || die 'Another checkout is using this Compose project name; no container changed.'
+    done
+}
+
 show_status() {
+    check_project_owner
     local stage
     # Ask our own container, never a service that happens to own the host port.
     stage=$(stock_compose exec -T music python -c '
@@ -219,8 +231,14 @@ setup() {
         key=${config[4]#SETUP_KEY=}; project=${config[5]#COMPOSE_PROJECT_NAME=}
         [[ "$key" =~ ^[a-f0-9]{64}$ && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Existing .env has unexpected values. It was not changed.'
         [[ -z "$requested_music" && -z "$requested_port" && -z "$requested_bind" ]] || die 'Setup already exists; rerun without configuration options. Existing .env was not changed.'
-        resolve_music "$music"
-        [[ "${config[1]}" == "MUSIC_PATH='$music'" ]] || die 'The music folder now resolves to a different directory. Review the mount before starting Yam.'
+        if [[ "$action" == status && ! -d "$music" ]]; then
+            # A missing NAS mount must not hide service diagnostics or reveal its path.
+            [[ "$music" == /* ]] && valid_dotenv_path "$music" || die 'Invalid managed music path.'
+            printf 'Warning: host music folder unavailable. Check your mount before restarting or scanning.\n' >&2
+        else
+            resolve_music "$music"
+            [[ "${config[1]}" == "MUSIC_PATH='$music'" ]] || die 'The music folder now resolves to a different directory. Review the mount before starting Yam.'
+        fi
     else
         [[ "$action" != status ]] || die 'No managed .env here. Run status in the original installation directory or use ./yam.sh setup for a new installation.'
         (( ! upgrading )) || die 'Upgrade requires an existing Yam bootstrap .env; create the initial installation with ./yam.sh setup.'
@@ -289,13 +307,7 @@ setup() {
     else
         printf 'Reusing existing .env without changes.\n'
     fi
-    # Check that any old container with this project name actually belongs to
-    # this checkout; never take over another running stack on the host.
-    local id workdirs
-    workdirs=$(docker ps -aq --filter "label=com.docker.compose.project=$project") || die 'Cannot inspect Docker project.'
-    for id in $workdirs; do
-        [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$repo" ]] || die 'Another checkout is using this Compose project name; no container changed.'
-    done
+    check_project_owner
     if (( upgrading )); then
         upgrade_existing
     else

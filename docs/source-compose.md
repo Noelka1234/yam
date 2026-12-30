@@ -24,11 +24,21 @@ or retained volume exists. Never delete existing data to make room.
 Create a private `.env`; do not overwrite any existing `.env`:
 
 ```sh
-umask 077
-(set -C; printf 'MUSIC_PATH=/absolute/path/to/music\nSETUP_KEY=%s\n' \
-  "$(openssl rand -hex 32)" > .env)
-chmod 600 .env
+(
+  set -eu
+  umask 077
+  key=$(openssl rand -hex 32)
+  test "${#key}" = 64
+  tmp=$(mktemp .env.yam-XXXXXXXX)
+  trap 'rm -f -- "$tmp"' EXIT
+  test "$(stat -c '%a' "$tmp")" = 600
+  printf 'MUSIC_PATH=/absolute/path/to/music\nSETUP_KEY=%s\n' "$key" > "$tmp"
+  ln -T -- "$tmp" .env
+)
 ```
+
+Stop if this command fails. It requires a filesystem with hard links and
+private file permissions. An existing configuration remains untouched.
 
 Edit `MUSIC_PATH` to the actual absolute directory on the Docker host. If the
 path has spaces or dollar signs, surround it with single quotes in `.env`.

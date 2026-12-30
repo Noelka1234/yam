@@ -1642,6 +1642,14 @@ dialog,
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+.timed-mix .dj-preferences { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.timed-mix .dj-preferences label { margin: 0; min-width: 0; }
+.timed-mix .dj-preferences select { width: 100%; margin-top: 8px; min-height: 50px; }
+.timed-mix .secondary { width: 100%; margin-top: 8px; justify-content: center; }
+.timed-mix[aria-busy="true"] .primary { cursor: progress; opacity: .65; }
+#timedPreview ol { overflow-y: auto; max-height: min(32vh, 300px); }
+#timedPreview .dj-track { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; }
+#timedPreview .cover { width: 38px; height: 38px; }
 .dj-reason {
   margin: 0 0 16px;
   font-size: 14px;

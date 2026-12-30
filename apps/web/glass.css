@@ -540,7 +540,7 @@ button[data-act='resetTheme'] {
       content: '';
       pointer-events: none;
       position: absolute;
-      inset: -1px;
+      inset: var(--rim-inset, -1px);
       border-radius: inherit;
       padding: 2px;
       background: linear-gradient(
@@ -560,6 +560,8 @@ button[data-act='resetTheme'] {
         linear-gradient(#000 0 0);
       mask-composite: exclude;
     }
+    /* A negative inset makes a scrollable dialog one pixel wider than its viewport. */
+    [data-glass] dialog:not(.customize) { --rim-inset: 0; }
     @supports (backdrop-filter: url(#rim)) {
       [data-glass] footer::before {
         backdrop-filter: url(#rim) saturate(155%);

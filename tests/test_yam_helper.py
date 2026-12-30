@@ -323,3 +323,31 @@ def test_status_is_read_only_and_distinguishes_setup_from_login(helper, free_por
     assert envfile.read_text() == initial
     assert not any(set(args) & {'up', 'build', 'stop', 'run', 'start'} for args in commands(logs())[before:])
     assert run('status', FAKE_ENDPOINT='ssh://other').returncode != 0
+
+
+def test_relative_music_path_ignores_shell_cdpath(helper):
+    project, _, run, _, _ = helper
+    music = project / 'media'
+    music.mkdir()
+    (project.parent / 'media').mkdir()
+    result = run('setup', '--music', 'media', '--dry-run', CDPATH=str(project.parent))
+    assert result.returncode == 0, result.stderr
+    assert f'Music (read only): {music}' in result.stdout
+
+
+def test_status_checks_ownership_and_handles_missing_media(helper, free_port):
+    project, media, run, logs, _ = helper
+    assert run('setup', '--music', media, '--port', free_port).returncode == 0
+    before = len(logs())
+    wrong = run('status', FAKE_CONTAINERS='other-container', FAKE_WORKDIR='/other')
+    assert wrong.returncode != 0 and 'Another checkout' in wrong.stderr
+    assert not any('exec' in args for args in commands(logs())[before:])
+
+    media.rmdir()
+    result = run('status', FAKE_CONTAINERS='our-container', FAKE_WORKDIR=str(project))
+    assert result.returncode == 0, result.stderr
+    assert 'music folder' in result.stderr.lower()
+    assert str(media) not in result.stderr + result.stdout
+    assert f'http://127.0.0.1:{free_port}/' in result.stdout
+    assert run('setup').returncode != 0
+    assert run('upgrade').returncode != 0

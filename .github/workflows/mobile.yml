@@ -1,9 +1,9 @@
 name: Verify mobile clients
 on:
   push:
-    paths: ['apps/mobile/**', 'tests/mobile.py', '.github/workflows/mobile.yml']
+    paths: ['apps/mobile/**', 'tests/mobile.py', 'compose.source.yml', '.github/workflows/mobile.yml']
   pull_request:
-    paths: ['apps/mobile/**', 'tests/mobile.py', '.github/workflows/mobile.yml']
+    paths: ['apps/mobile/**', 'tests/mobile.py', 'compose.source.yml', '.github/workflows/mobile.yml']
 permissions:
   contents: read
 env:

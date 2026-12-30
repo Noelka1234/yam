@@ -1,9 +1,13 @@
-# Install beta 2 from one Compose file
+# Install beta 3 from one Compose file
 
 For a **fresh** installation on Linux or a NAS with Docker Engine, Compose v2
 and BuildKit, download only [`compose.source.yml`](../compose.source.yml) from
-this repository. Docker downloads the exact reviewed Yam beta 2 source commit
-and builds it locally. No Git checkout, separate Git installation, registry
+this repository. Docker downloads the exact reviewed Yam beta 3 source commit
+and builds it locally. The pin is application snapshot
+`0de6d28bbfa747bea27553f80ca9bca5da5bc443`; the beta 3 tag additionally
+contains release packaging and documentation without changing application
+code. The Compose file and its image revision label use the same immutable
+commit, not a mutable branch or tag. No Git checkout, separate Git installation, registry
 account, or Yam image is needed. It still needs internet for the first build;
 subsequent listening on your own network works without internet.
 
@@ -16,9 +20,9 @@ first backing up and reviewing your deployment. Do not mix the two methods.
 
 Create a **new empty directory** on a Linux filesystem supporting private file
 permissions (e.g. ext4), and save the Compose file there as `compose.yaml`.
-Choose a project name that is not already in use; the examples use `yam-beta2`.
+Choose a project name that is not already in use; the examples use `yam-beta3`.
 Before proceeding, check `docker compose ls -a` and
-`docker volume ls --filter name=yam-beta2_library`; stop if a matching project
+`docker volume ls --filter name=yam-beta3_library`; stop if a matching project
 or retained volume exists. Never delete existing data to make room.
 
 Create a private `.env`; do not overwrite any existing `.env`:
@@ -50,7 +54,7 @@ enter it privately in `.env`. Never use the example path or a shared secret.
 From that directory:
 
 ```sh
-docker compose -p yam-beta2 up --build -d --wait --wait-timeout 120
+docker compose -p yam-beta3 up --build -d --wait --wait-timeout 120
 ```
 
 Open `http://127.0.0.1:8080/` **on the Docker host** (or use an SSH tunnel
@@ -61,7 +65,7 @@ from the administrator password. Wait for imported songs to appear.
 
 ## OpenMediaVault / another Compose UI
 
-Create a fresh Compose project (e.g. `yam-beta2`) in the UI and paste the
+Create a fresh Compose project (e.g. `yam-beta3`) in the UI and paste the
 contents of `compose.source.yml`. Use the separate environment configuration
 to set `MUSIC_PATH` and a unique random `SETUP_KEY`. Ensure that environment
 file is private and stored on ext4 or another Linux filesystem. Your music
@@ -79,13 +83,13 @@ and audio unencrypted. Use a trusted HTTPS reverse proxy for remote access,
 and do not forward the raw port to the internet. Keep keys, addresses and
 personal media out of shared logs and issue reports.
 
-- `docker compose -p yam-beta2 ps` shows the published address and health.
-- `docker compose -p yam-beta2 logs --tail 30 music` shows recent logs privately.
+- `docker compose -p yam-beta3 ps` shows the published address and health.
+- `docker compose -p yam-beta3 logs --tail 30 music` shows recent logs privately.
 - A missing music path or setup key causes Compose configuration/startup to fail
   instead of silently creating an empty folder or enabling unprotected setup.
 - A port conflict can be corrected in `.env` before retrying. Keep the same
   project name and directory every time.
-- The source revision and build label are pinned to beta 2; upstream dependency
+- The source revision and build label are pinned to beta 3; upstream dependency
   repositories still resolve at build time. This is not a bit-for-bit image
   pin or guaranteed reproducible build. There is intentionally no automatic
   newest-version pull. Before upgrading, stop and back up the entire `library`

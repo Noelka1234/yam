@@ -40,7 +40,7 @@ method. No user media, config or credentials are part of these artifacts.
 ## Current low-friction option (source build, not a binary release)
 
 The [one-file Compose option](source-compose.md) uses Docker's remote source
-context pinned to the reviewed beta 2 commit. It avoids Git checkout and a
+context pinned to the reviewed beta 3 application snapshot. It avoids Git checkout and a
 Yam registry login while retaining a locally built container, read-only media
 and private first setup. It is not a substitute for reviewing licenses before
 publishing a prebuilt image. The [Compose build specification](https://docs.docker.com/reference/compose-file/build/)

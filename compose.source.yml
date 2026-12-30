@@ -1,12 +1,13 @@
-# Beta 2. Docker fetches and builds the exact reviewed Yam source revision.
+# Beta 3. Docker fetches and builds the exact reviewed application snapshot.
+# The release tag adds packaging and documentation after this application commit.
 # For a NEW installation: see docs/source-compose.md before starting.
 services:
   music:
     build:
-      context: "https://github.com/Noelka1234/yam.git#57933d46d440ad2259e0d149af22e5e0c0689b0e"
+      context: "https://github.com/Noelka1234/yam.git#0de6d28bbfa747bea27553f80ca9bca5da5bc443"
       labels:
         org.opencontainers.image.source: "https://github.com/Noelka1234/yam"
-        org.opencontainers.image.revision: "57933d46d440ad2259e0d149af22e5e0c0689b0e"
+        org.opencontainers.image.revision: "0de6d28bbfa747bea27553f80ca9bca5da5bc443"
     restart: unless-stopped
     init: true
     ports:

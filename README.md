@@ -9,13 +9,13 @@
 - **Smart transitions** let you set one rule for an entire list. Auto adjusts the overlap at each join.
 - **Offline listening** works with songs saved in the native client. The web player needs a connection to your server, even when installed on a phone.
 
-[![Yam Home in a browser with daily mixes (development version)](docs/screenshots/home.webp)](docs/screenshots/home.webp)
+[![Yam Home in a browser with daily mixes (Beta 3)](docs/screenshots/home.webp)](docs/screenshots/home.webp)
 
 ## Try Yam
 
-[Open the live interactive demo](https://useyam.org/demo/) to explore the web player with fictional music and artwork, without signing in or running a server. Playback in the demo is silent. [Website and installation guide](https://useyam.org/download/).
+[Open the live interactive demo](https://useyam.org/demo/) to explore the web player with fictional music and artwork, without signing in or running a server. Playback in the demo is silent. The hosted demo may still show the beta 2 layout until its separate website update; the standalone beta 3 demo below has the new Mixes layout. [Website and installation guide](https://useyam.org/download/).
 
-**For the standalone offline demo**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. In the development version, open **Mixes → Yam DJ**; the beta 2 demo instead labels that tab **Yam DJ**. Open **Smart transitions** on Home to compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
+**For the standalone offline demo**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.3/website/demo/index.html) from beta 3, or open [website/demo/index.html](website/demo/index.html) in your checkout. Open **Mixes → Yam DJ**. Open **Smart transitions** on Home to compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
 
 **For real playback without sharing a music folder**, run the [disposable local player](CONTRIBUTING.md#run-the-real-player-with-disposable-data) with generated test tones. Lower your volume first.
 
@@ -36,19 +36,19 @@
 
 ## Quick start
 
-[Beta 2](https://github.com/Noelka1234/yam/releases/tag/v0.1.0-beta.2) is a source prerelease with per-list Smart transitions, the visual editor and an updated installer. It builds locally. There is no official prebuilt image or public mobile binary. [Release notes and limitations](docs/public-beta.md) · [Native client source](apps/mobile/README.md)
+[Beta 3](https://github.com/Noelka1234/yam/releases/tag/v0.1.0-beta.3) is a source prerelease with an optional one-file Compose installation, timed mixes in the web player, and Yam DJ exclusively in Mixes across web and native clients. It retains beta 2’s per-list Smart transitions and visual editor. It builds locally. There is no official prebuilt image or public mobile binary. [Release notes and limitations](docs/public-beta.md) · [Native client source](apps/mobile/README.md)
 
-On Linux with Git and [Docker Engine and Compose](docs/install.md#before-you-start), point Yam at a folder you can already read on that host. For **beta 2**, start in a directory that doesn’t already contain a folder named `yam`.
+On Linux with Git and [Docker Engine and Compose](docs/install.md#before-you-start), point Yam at a folder you can already read on that host. For **beta 3**, start in a directory that doesn’t already contain a folder named `yam`.
 
 ```sh
-git clone --depth 1 --branch v0.1.0-beta.2 https://github.com/Noelka1234/yam.git yam &&
+git clone --depth 1 --branch v0.1.0-beta.3 https://github.com/Noelka1234/yam.git yam &&
 cd yam &&
 bash yam.sh setup
 ```
 
-Prefer a single Compose file? [Build beta 2 from remote source](docs/source-compose.md) on a fresh Docker project, without a Git checkout. This still builds locally.
+Prefer a single Compose file? [Build beta 3 from remote source](docs/source-compose.md) on a fresh Docker project, without a Git checkout. This still builds locally.
 
-For current development code, omit `--branch v0.1.0-beta.2` from the clone command. Without Git, follow the [source archive instructions](docs/install.md#install-without-git). If you already have Yam, follow [the upgrade instructions](#upgrading-an-existing-installation) instead.
+For current development code, omit `--branch v0.1.0-beta.3` from the clone command. Without Git, follow the [source archive instructions](docs/install.md#install-without-git). If you already have Yam, follow [the upgrade instructions](#upgrading-an-existing-installation) instead.
 
 1. Enter the absolute path to your existing music folder. The first build downloads dependencies. Yam mounts your music read-only and keeps SQLite and covers in a separate Docker volume.
 2. Open **http://127.0.0.1:8080/** on the host. For a headless server, use [an SSH tunnel or private LAN binding](docs/install.md#connect-from-another-computer).
@@ -63,7 +63,7 @@ Add music to the folder on the host. A scan runs at startup and every minute by 
 
 ### Fit a playlist to your walk
 
-In the **web player from this source checkout** (newer than beta 2), open **Mixes → Timed mix**. Enter 1–120 minutes and choose **For me**, **Chill**, **Focus** or **Workout**. Preview the order and total before you save. Adjust the request or close it without touching your queue or listening history.
+In the **beta 3 web player**, open **Mixes → Timed mix**. Enter 1–120 minutes and choose **For me**, **Chill**, **Focus** or **Workout**. Preview the order and total before you save. Adjust the request or close it without touching your queue or listening history.
 
 Yam uses your profile and local audio analysis to fit whole songs into the time available. It considers up to 256 top matches. **For me** also works while analysis is pending. Other moods need analyzed songs. A short library may finish early. The estimate uses track lengths before fades, and normal repeat and autoplay settings still apply.
 
@@ -84,7 +84,7 @@ Open **Equalizer** in the player or under **Profiles & settings**. Try a preset 
 
 ### Yam DJ
 
-Open **Mixes → Yam DJ** (beta 2 also shows Yam DJ on Home) and select **For me**, **Chill**, **Focus**, or
+Open **Mixes → Yam DJ** and select **For me**, **Chill**, **Focus**, or
 **Workout**. Before launching a session, select **More familiar** for a stronger
 preference toward songs you already enjoy, **Balanced** for the original
 blend, or **Discover more** to prioritize songs outside your recent rotation.
@@ -233,7 +233,7 @@ Import one account’s favorites, playlists and available listening history from
 
 For installations made with `yam.sh`, back up your private `.env` separately and keep the **original installation path**. If you used a Git clone, start with a clean `git status --short` and review the target revision before changing the source. For source archives, use the no-Git procedure below.
 
-- For a Git clone pinned to beta 1, run `git fetch origin tag v0.1.0-beta.2`, then `git switch --detach v0.1.0-beta.2`. Confirm the tag with `git describe --tags --exact-match`. Do not use `git pull` on a detached checkout.
+- For a Git clone pinned to beta 1 or 2, run `git fetch origin tag v0.1.0-beta.3`, then `git switch --detach v0.1.0-beta.3`. Confirm the tag with `git describe --tags --exact-match`. Do not use `git pull` on a detached checkout.
 - For a checkout tracking main, use `git pull --ff-only` after reviewing the changes.
 
 Once the intended source is in place, preview and run the upgrade.

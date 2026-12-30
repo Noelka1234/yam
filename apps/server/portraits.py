@@ -100,6 +100,35 @@ def get_art(manifest_rows, artist_names):
     return {name: manifest_rows[key(name)]["file"] for name in artist_names if key(name) in manifest_rows}
 
 
+def get_credits(manifest_rows, artist_names):
+    """Return only explicitly public, bounded credit strings, never paths.
+
+    URLs are displayed as text by clients: no external request is implied.
+    Local administrators must not put private information in credit fields.
+    """
+    result = {}
+    for name in artist_names:
+        row = manifest_rows.get(key(name))
+        if not row:
+            continue
+        attribution = row.get("attribution")
+        attribution = attribution if isinstance(attribution, dict) else {}
+        values = {"title": attribution.get("title"), "creator": row.get("creator"),
+                  "license": attribution.get("license") or row.get("license"),
+                  "license_url": attribution.get("license_url") or row.get("license"),
+                  "source": row.get("source"), "changes": attribution.get("changes")}
+        public = {}
+        for field, value in values.items():
+            if not isinstance(value, str) or not value.strip() or len(value) > 1024:
+                continue
+            if field in ("source", "license_url") and not value.startswith("https://"):
+                continue
+            public[field] = value
+        if public:
+            result[name] = public
+    return result
+
+
 def image_extension(blob):
     if blob.startswith(b"\xff\xd8\xff"):
         return "jpg"

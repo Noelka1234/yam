@@ -180,6 +180,23 @@ class _Collection extends StatelessWidget {
                   ].nonNulls.join(' · '),
                   style: context.note,
                 ),
+                if (artistAvatar != null && library.catalogue.artistPortraitCredits[artistAvatar] != null)
+                  TextButton(
+                    onPressed: () {
+                      final credit = library.catalogue.artistPortraitCredits[artistAvatar]!;
+                      const labels = {'title': 'Photo', 'creator': 'By', 'source': 'Source',
+                        'license': 'License', 'license_url': 'License URL', 'changes': 'Changes'};
+                      showDialog<void>(context: context, builder: (context) => AlertDialog(
+                        title: const Text('Photo credit'),
+                        content: SingleChildScrollView(child: SelectableText([
+                          for (final entry in labels.entries)
+                            if (credit[entry.key] != null) '${entry.value}: ${credit[entry.key]}',
+                        ].join('\n\n'))),
+                        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+                      ));
+                    },
+                    child: const Text('Photo credit'),
+                  ),
                 const SizedBox(height: 18),
                 if (songs.isEmpty)
                   Text(

@@ -841,6 +841,8 @@ def catalogue(data, before, limit):
             item['artist_names'] = credits.get((item['artist'], tag), [item['artist']])
             if art := portraits.get_art(portrait_rows, item['artist_names']):
                 item['artist_portraits'] = art
+                if credit := portraits.get_credits(portrait_rows, list(art)):
+                    item['artist_portrait_credits'] = credit
             result.append(item)
         return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()
 

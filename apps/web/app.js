@@ -26,6 +26,7 @@ const btn = (action, symbol, label, attr = '') =>
   `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
 const tracks = new Map()
 const artistPortraits = new Map()
+const artistPortraitCredits = new Map()
 const libraryViews = new Map()
 const sortablePage = () => ['songs', 'search', 'likes'].includes(page)
 const libraryView = () => {
@@ -426,6 +427,12 @@ function artistAvatar(name) {
   const portrait = /^[a-f0-9]{64}\.(jpg|png|webp)$/.test(art || '')
     ? `<img class="artist-portrait" loading="lazy" src="/api/art/${esc(art)}" alt="">` : ''
   return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}${portrait}</span>`
+}
+function artistPhotoCredit(name) {
+  const credit = artistPortraitCredits.get(name)
+  if (!credit) return ''
+  const fields = [['title', 'Photo'], ['creator', 'By'], ['source', 'Source'], ['license', 'License'], ['license_url', 'License URL'], ['changes', 'Changes']]
+  return `<details class="artist-photo-credit"><summary>Photo credit</summary>${fields.filter(([key]) => credit[key]).map(([key, label]) => `<p><b>${label}:</b> ${esc(credit[key])}</p>`).join('')}</details>`
 }
 const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
@@ -1207,6 +1214,7 @@ function render() {
     html =
       `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : page === 'artist' ? artistAvatar(title) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
+      ${page === 'artist' ? artistPhotoCredit(title) : ''}
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
@@ -1695,6 +1703,7 @@ async function catalogue() {
   daily = mixes
   tracks.clear()
   artistPortraits.clear()
+  artistPortraitCredits.clear()
   const records = new Map(),
     artists = new Set()
   for (const t of data) {
@@ -1704,7 +1713,11 @@ async function catalogue() {
     if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
     for (const name of trackArtists(t)) {
       artists.add(name)
-      if (t.artist_portraits?.[name]) artistPortraits.set(name, t.artist_portraits[name])
+      if (t.artist_portraits?.[name]) {
+        artistPortraits.set(name, t.artist_portraits[name])
+        if (t.artist_portrait_credits?.[name]) artistPortraitCredits.set(name, t.artist_portrait_credits[name])
+        else artistPortraitCredits.delete(name)
+      }
     }
   }
   albums = [...records.values()]

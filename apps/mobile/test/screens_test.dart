@@ -378,6 +378,34 @@ void main() {
     expect(find.descendant(of: avatars.last, matching: find.byType(Image)), findsNothing);
   });
 
+  testWidgets('Artist detail shows local portrait attribution without opening external links', (tester) async {
+    final f = await _start(tester, const Size(390, 844), artwork: true);
+    final song = Song.fromJson({...tone(0).toJson(),
+      'artist_portraits': {'June Ellis': '${'a' * 64}.png'},
+      'artist_portrait_credits': {'June Ellis': {
+        'creator': 'Fixture photographer', 'source': 'https://example.org/photo',
+        'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+        'changes': 'Resized',
+      }},
+    });
+    f.library.catalogue = Catalogue([song]);
+    expect(song.toJson()['artist_portrait_credits'], song.artistPortraitCredits);
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Artists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('June Ellis'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo credit'));
+    await tester.pumpAndSettle();
+    final text = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(text.data, contains('Fixture photographer'));
+    expect(text.data, contains('https://example.org/photo'));
+    expect(text.data, contains('https://creativecommons.org/licenses/by/4.0/'));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Other-device presence is visible without starting local playback', (tester) async {
     final fixture = await _start(tester, const Size(360, 740));
     fixture.library.remotePresence = 'Playing on another device · Browser · Diagnostic tone';

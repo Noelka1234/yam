@@ -19,7 +19,9 @@ python -m apps.server.portraits "Example Artist" /path/to/portrait.jpg \
 ```
 
 Only local file contents are copied; the optional source string is attribution,
-not a fetch target. The original image and music library are left unchanged.
+not a fetch target. The supplied credit strings are visible to signed-in Yam
+users on the artist detail page; keep them public and avoid sensitive paths or
+personal contact details. The original image and music library are left unchanged.
 Use a reasonably small square (256–384 px) portrait, and remove unnecessary EXIF
 from the input before importing. Imports of the same name replace that name's
 mapping. Reload the library afterwards to see the image; older app versions
@@ -49,8 +51,9 @@ mappings. The review pilot is opt-in and not part of Docker's default install.
 It contains two actual photos, Nas and Kendrick Lamar, at 256×256 px. It is not
 a 500-artist pack. `portrait-packs/pilot/CREDITS.md` explains each image's source,
 author, license, and transformations; full provenance remains in the manifest
-and installed data. Before any public pack release, add an in-app credits screen
-and independently review every image and artist identity. This review only tests
+and installed data. Artist detail pages display the photo credit, source, license and modifications
+without contacting the source websites. Before public pack release, independently
+review every image, artist identity, and applicable image/personality rights. This review only tests
 manual, name-based mapping; a QID/MBID in the pack is audit metadata, not yet a
 runtime music-library identity match.
 
@@ -66,7 +69,7 @@ and [Commons machine-readable metadata](https://commons.wikimedia.org/wiki/Commo
 
 Before distributing any pack, preserve the correct per-image creator, title,
 source, license URL and modification notes (including crop/recompression),
-maintain a local credits screen and notices, honor share-alike where required,
+maintain in-app credits and notices, honor share-alike where required,
 and avoid suggesting artist endorsement. Images are not automatically MIT
 licensed along with Yam's code. Do not copy arbitrary photos, album artwork, or artwork from subscription
 services, and do not infer identity based on name similarity alone. The pilot

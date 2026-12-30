@@ -31,6 +31,10 @@ def exercise(url):
         assert unmatched.locator('.artist-avatar').inner_text() == 'G'
         matched.click()
         page.locator('.collection .artist-portrait').evaluate('(img) => img.decode()')
+        page.locator('.artist-photo-credit summary').click()
+        credit = page.locator('.artist-photo-credit').inner_text()
+        assert 'Fixture creator <script>' in credit and 'https://example.org/photo' in credit and 'https://creativecommons.org/licenses/by/4.0/' in credit
+        assert page.locator('.artist-photo-credit script').count() == 0
         # Force a real image load failure; the initials stay in place.
         page.route('**/api/art/**', lambda route: route.abort())
         page.reload()
@@ -49,7 +53,7 @@ async def main():
             path = root/'music'/artist/f'{i}.wav'
             sample(path)
             write_wav_id3(path, {'TIT2': f'Track {i}', 'TPE1': artist, 'TALB': 'Album'})
-        portraits.import_portrait(root/'data', 'Example', Path('apps/web/icon-192.png'))
+        portraits.import_portrait(root/'data', 'Example', Path('apps/web/icon-192.png'), creator='Fixture creator <script>', license='https://creativecommons.org/licenses/by/4.0/', origin='https://example.org/photo', attribution={'changes': 'Resized'})
         os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='private-fixture-key', SECURE_COOKIE='0')
         async with TestServer(create_app()) as server:
             async with asyncio.timeout(15):

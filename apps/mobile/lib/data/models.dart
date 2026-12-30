@@ -17,6 +17,7 @@ class Song {
       artist = json['artist'],
       artistNames = List<String>.from(json['artist_names'] as List? ?? [json['artist']]),
       artistPortraits = Map<String, String>.from(json['artist_portraits'] as Map? ?? const {}),
+      artistPortraitCredits = (json['artist_portrait_credits'] as Map? ?? const {}).map<String, Map<String, String>>((name, credit) => MapEntry(name as String, Map<String, String>.from(credit as Map))),
       album = json['album'],
       albumArtist = json['album_artist'] ?? json['artist'],
       albumId = json['album_id'],
@@ -41,6 +42,7 @@ class Song {
   final String title, artist, album, albumArtist, format;
   final List<String> artistNames;
   final Map<String, String> artistPortraits;
+  final Map<String, Map<String, String>> artistPortraitCredits;
   List<String> get browseArtists => artistNames.isEmpty ? [artist] : artistNames;
   final String? genre, year, art, key, albumId;
   final String albumTitle, albumDisplayArtist;
@@ -76,6 +78,7 @@ class Song {
     'artist': artist,
     'artist_names': browseArtists,
     if (artistPortraits.isNotEmpty) 'artist_portraits': artistPortraits,
+    if (artistPortraitCredits.isNotEmpty) 'artist_portrait_credits': artistPortraitCredits,
     'album': album,
     'album_artist': albumArtist,
     'album_id': albumId,
@@ -173,6 +176,10 @@ class Catalogue {
         final portrait = song.artistPortraits[name];
         if (portrait != null && RegExp(r'^[a-f0-9]{64}\.(jpg|png|webp)$').hasMatch(portrait)) {
           artistPortraits.putIfAbsent(name, () => portrait);
+          final credit = song.artistPortraitCredits[name];
+          if (credit != null && artistPortraits[name] == portrait) {
+            artistPortraitCredits.putIfAbsent(name, () => credit);
+          }
         }
       }
     }
@@ -189,6 +196,7 @@ class Catalogue {
   final albums = <(String, String), List<Song>>{};
   final artists = <String, List<Song>>{};
   final artistPortraits = <String, String>{};
+  final artistPortraitCredits = <String, Map<String, String>>{};
 
   List<Song> resolve(Iterable<int> ids) =>
       ids.map((id) => songs[id]).nonNulls.toList();

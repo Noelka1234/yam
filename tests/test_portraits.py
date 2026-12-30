@@ -66,9 +66,13 @@ async def test_auth_catalogue_and_artwork(server):
     name = tracks[0]['artist_names'][0]
     assert 'artist_portraits' not in tracks[0]
     source = Path('apps/web/icon-192.png')
-    filename = portraits.import_portrait(c.app[LIB].data, name, source)
+    filename = portraits.import_portrait(c.app[LIB].data, name, source, creator='Fixture photographer', license='https://creativecommons.org/licenses/by/4.0/', origin='https://example.org/photo', attribution={'title': 'Fixture', 'changes': 'Resized', 'private_field': '/secret/path'})
     tracks = await (await c.get('/api/tracks')).json()
     assert tracks[0]['artist_portraits'] == {name: filename}
+    credit = tracks[0]['artist_portrait_credits'][name]
+    assert credit['creator'] == 'Fixture photographer' and credit['source'] == 'https://example.org/photo'
+    assert credit['license_url'] == 'https://creativecommons.org/licenses/by/4.0/' and credit['changes'] == 'Resized'
+    assert 'private_field' not in credit and '/secret/path' not in str(credit)
     art = await c.get('/api/art/' + filename)
     assert art.status == 200 and art.content_type == 'image/png'
     assert await art.read() == source.read_bytes()
@@ -77,3 +81,9 @@ async def test_auth_catalogue_and_artwork(server):
     assert (await c.get('/api/art/' + filename)).status == 404
     await c.post('/api/logout', json={})
     assert (await c.get('/api/art/' + filename)).status == 401
+
+
+def test_credit_does_not_expose_unrecognized_fields_or_local_source_paths(tmp_path):
+    portraits.import_portrait(tmp_path, 'Example', Path('apps/web/icon-192.png'), creator='Test', origin='/home/private/photo', attribution={'title': 'Local Photo', 'private_path': '/secret', 'changes': 'x' * 1025})
+    credit = portraits.get_credits(portraits.manifest(tmp_path), ['Example'])
+    assert credit == {'Example': {'title': 'Local Photo', 'creator': 'Test'}}

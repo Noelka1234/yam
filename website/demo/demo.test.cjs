@@ -31,6 +31,9 @@ test('demo has no external assets, media, network or credentials',()=>{
   assert.match(html,/All songs, artists, artwork and listening statistics are fictional/);
   assert.doesNotMatch(html,/<(?:audio|video|iframe|form)\b/i);
   assert.doesNotMatch(html,/<(?:script|link|img)[^>]+(?:src|href)\s*=/i);
+  const links=[...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>/g)];
+  assert.deepEqual(links.map(m=>m[1]),['https://github.com/Noelka1234/yam#quick-start','https://github.com/Noelka1234/yam/issues/17']);
+  for(const [tag] of links) assert.match(tag,/rel="noopener noreferrer"/);
 });
 test('local catalogue and mood/discovery ranking change coherently',()=>{
   const m=plain(),s=m.makeState();

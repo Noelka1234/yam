@@ -363,10 +363,10 @@ function shell() {
         ${btn('', 'shuffle', 'Shuffle', 'id="shuffle" aria-pressed="false"')}
         ${btn('', 'prev', 'Previous', 'id="prev"')}${btn('', 'play', 'Play', 'id="toggle"')}
         ${btn('', 'next', 'Next', 'id="next"')}${btn('', 'repeat', 'Repeat queue', 'id="repeat" aria-pressed="false"')}</div>
-        <div class="timeline"><span id="elapsed">0:00</span><input id="seek" aria-label="Seek" type="range" min="0" step=".1" value="0"><span id="duration">0:00</span></div>
+        <div class="timeline"><span id="elapsed">0:00</span><input id="seek" aria-label="Seek" aria-valuetext="No track loaded" type="range" min="0" step=".1" value="0"><span id="duration">0:00</span></div>
       </div>
       <div class="tools">${btn('eq', 'eq', 'Equalizer', 'id="equalizer"')}${btn('queue', 'queue', 'Play queue')}${btn('', 'volume', 'Mute', 'id="mute"')}
-        <input id="volume" aria-label="Volume" type="range" min="0" max="1" step=".01" value="1"></div>
+        <input id="volume" aria-label="Volume" aria-valuetext="100%" type="range" min="0" max="1" step=".01" value="1"></div>
     </footer>
     <label id="conversion" hidden><input type="checkbox" id="convert"><span class="box">${icon('check', 16)}</span>Stream as MP3 on this device</label>`
   navigation()

@@ -9,6 +9,21 @@ export const clock = (seconds) => {
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
+export const spokenTime = (seconds) => {
+  const t = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(t / 3600)
+  const minutes = Math.floor((t % 3600) / 60)
+  const rest = t % 60
+  const parts = []
+  if (hours) parts.push(hours + (hours === 1 ? ' hour' : ' hours'))
+  if (minutes) parts.push(minutes + (minutes === 1 ? ' minute' : ' minutes'))
+  if (rest || !parts.length) parts.push(rest + (rest === 1 ? ' second' : ' seconds'))
+  return parts.join(', ')
+}
+
+const seekValueText = (elapsed, duration) =>
+  duration > 0 ? spokenTime(elapsed) + ' of ' + spokenTime(duration) : 'No track loaded'
+
 export function createPlayer({
   tracks,
   state,
@@ -296,6 +311,7 @@ export function createPlayer({
     el('duration').textContent = clock(duration)
     el('seek').max = duration || 1
     el('seek').value = elapsed
+    el('seek').setAttribute('aria-valuetext', seekValueText(elapsed, duration))
     el('seek').style.setProperty('--progress', (elapsed / (duration || 1)) * 100 + '%')
     if (duration && navigator.mediaSession?.setPositionState && !audio.seeking) {
       navigator.mediaSession.setPositionState({ duration, position: elapsed, playbackRate: 1 })
@@ -540,11 +556,21 @@ export function createPlayer({
     el('mute').innerHTML = icon(silent ? 'mute' : 'volume')
     el('mute').setAttribute('aria-label', silent ? 'Unmute' : 'Mute')
     el('volume').value = muted ? 0 : volumeLevel
+    const percent = Math.round(volumeLevel * 100) + '%'
+    el('volume').setAttribute(
+      'aria-valuetext', muted ? 'Muted, ' + percent + ' when unmuted' : percent)
     el('volume').style.setProperty('--progress', el('volume').value * 100 + '%')
   }
   el('toggle').onclick = toggle
   el('prev').onclick = () => step(-1)
   el('next').onclick = () => step(1)
+  el('seek').oninput = (e) => {
+    // Preview the readable value while arrowing or dragging; the native
+    // change event below still performs the actual seek.
+    const duration = current()?.duration || 0
+    e.target.setAttribute(
+      'aria-valuetext', seekValueText(Math.min(duration, Number(e.target.value)), duration))
+  }
   el('seek').onchange = (e) => seek(Number(e.target.value))
   el('volume').oninput = (e) => {
     muted = false

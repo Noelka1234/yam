@@ -181,6 +181,7 @@ def exercise_editor(p, url, shot):
     p.click('[data-act="clearQueue"]')
     p.click("dialog .primary")
     p.wait_for_selector("#toggle:disabled")
+    assert p.locator("#seek").get_attribute("aria-valuetext") == "No track loaded"
     p.locator('#nav [data-act="home"]').click()
 
 
@@ -300,11 +301,26 @@ def exercise(url, music):
         p.eval_on_selector("#volume", "el=>{el.value=.1;el.dispatchEvent(new Event('input'))}")
         assert abs(p.evaluate("document.querySelector('audio').volume") - .01) < .000001
         assert p.locator("#volume").input_value() == "0.1"
+        assert p.locator("#volume").get_attribute("aria-valuetext") == "10%"
         p.click("#mute")
         assert p.evaluate("document.querySelector('audio').muted")
+        assert p.locator("#volume").get_attribute("aria-valuetext") == "Muted, 10% when unmuted"
         p.click("#mute")
         assert p.locator("#volume").input_value() == "0.1"
+        assert p.locator("#volume").get_attribute("aria-valuetext") == "10%"
+        # The slider percentage is reported, not the squared audio gain.
+        p.eval_on_selector("#volume", "el=>{el.value=.5;el.dispatchEvent(new Event('input'))}")
+        assert abs(p.evaluate("document.querySelector('audio').volume") - .25) < .000001
+        assert p.locator("#volume").get_attribute("aria-valuetext") == "50%"
         p.eval_on_selector("#volume", "el=>{el.value=1;el.dispatchEvent(new Event('input'))}")
+        assert p.locator("#volume").get_attribute("aria-valuetext") == "100%"
+        # Keyboard seeking updates the readable elapsed/total value.
+        p.locator("#seek").focus()
+        p.keyboard.press("Home")
+        for _ in range(10):
+            p.keyboard.press("ArrowRight")
+        seek_text = p.locator("#seek").get_attribute("aria-valuetext")
+        assert seek_text.endswith(" of 45 seconds") and "second" in seek_text, seek_text
         click("daily")
         assert p.locator(".row").count() == 6
         with p.expect_response(
@@ -314,6 +330,8 @@ def exercise(url, music):
             p.click("#next")
         assert skipped.value.ok
         assert skipped.value.request.post_data_json["outcome"] == "skip"
+        # A track change refreshes the seek value for the new track.
+        assert p.locator("#seek").get_attribute("aria-valuetext").endswith(" of 45 seconds")
         click("eq")
         p.click(".presets button:has-text('Bass')")
         p.locator(".bands input").first.press("ArrowUp")

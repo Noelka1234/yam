@@ -4,6 +4,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from math import ceil
 
 import numpy as np
 
@@ -14,6 +15,7 @@ from .library import connect
 WEIGHTS = dict(audio=0.40, behavior=0.30, preference=0.20, discovery=0.10)
 HALF_LIFE_DAYS = 21
 MAX_TRACKS = 25
+TIMED_CANDIDATES = 256
 DAILY_BALANCE_TARGET = 10
 MIN_DAILY_AFFINITY = 0.35
 MAX_DAILY_REGRET = 0.20
@@ -247,13 +249,44 @@ def balance_daily_clusters(affinity, valid, seeds):
     return assigned
 
 
+def fit_tracks(ranked, durations, seconds):
+    """Fit whole songs from a bounded shortlist, preserving preference order.
+
+    Bit n is set when some subset fits exactly n tenths of a second. Round
+    up per track so a preview cannot run over its budget. Stop as soon as
+    the strongest prefix gets close, instead of padding with weaker picks.
+    """
+    budget = seconds * 10
+    mask = (1 << (budget + 1)) - 1
+    tolerance = min(120, budget // 100)
+    history = [1]
+    choices = []
+    for index in ranked:
+        ticks = ceil(durations[index] * 10)
+        if not 0 < ticks <= budget:
+            continue
+        previous = history[-1]
+        history.append(previous | ((previous << ticks) & mask))
+        choices.append((index, ticks))
+        if history[-1].bit_length() - 1 >= budget - tolerance:
+            break
+    remaining = history[-1].bit_length() - 1
+    selected = []
+    for (index, ticks), previous in zip(reversed(choices), reversed(history[:-1])):
+        # Skip a lower-ranked track if an earlier combination already fits.
+        if not (previous >> remaining) & 1:
+            selected.append(index)
+            remaining -= ticks
+    return selected[::-1]
+
+
 class Recommendations:
     def __init__(self, data, uid, now):
         self.day = now.date().isoformat()
         with closing(connect(data)) as db:
             db.execute("BEGIN")
             self.rows = db.execute("""
-                SELECT t.id,artist,genre,album,album_artist,bpm,energy,loudness_db,
+                SELECT t.id,t.duration,artist,genre,album,album_artist,bpm,energy,loudness_db,
                        musical_key,centroid_hz,flatness,bass,dynamics_db,pulse
                 FROM available_tracks t LEFT JOIN audio_features f ON t.id=f.track
                 ORDER BY t.id
@@ -312,6 +345,29 @@ class Recommendations:
                 -np.inf,
             )
         return ids
+
+    def timed(self, minutes, mood):
+        seconds = minutes * 60
+        durations = np.array([row["duration"] for row in self.rows], dtype=float)
+        usable = self.eligible & (durations > 0) & (durations <= seconds)
+        scores = self.score(self.match)
+        if mood != "auto":
+            match = dict(self.sound.moods())[mood.title()]
+            usable &= self.sound.valid & np.isfinite(match)
+            if usable.any():
+                # Use the same relative mood cutoff as the daily mood mixes.
+                cutoff = max(np.median(match[usable]), match[usable].max() - 0.22)
+                usable &= match >= cutoff
+                scores = 0.48 * scores + 0.52 * match
+        candidates = np.flatnonzero(usable)
+        ranked = candidates[np.argsort(-scores[candidates], kind="stable")[:TIMED_CANDIDATES]]
+        chosen = fit_tracks(ranked, durations, seconds)
+        mask = np.zeros(len(self.ids), dtype=bool)
+        mask[chosen] = True
+        return {
+            "tracks": self.sequence(scores, mask, TIMED_CANDIDATES),
+            "duration": float(durations[chosen].sum()),
+        }
 
     def clusters(self):
         """Seed with a favorite, then choose distant, high-affinity exemplars."""
@@ -534,6 +590,10 @@ def daily_mixes(data, uid, now=None):
         "daily": model.clusters(),
         "moods": model.mood_mixes(),
     }
+
+
+def timed_mix(data, uid, minutes, mood):
+    return Recommendations(data, uid, datetime.now(timezone.utc)).timed(minutes, mood)
 
 
 def song_radio(data, uid, tid):

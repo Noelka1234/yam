@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import artists, audio, bootstrap, lyrics, taste
+from . import artists, audio, bootstrap, lyrics, portraits, taste
 from .library import Library, connect
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
                     TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
@@ -834,10 +834,13 @@ def catalogue(data, before, limit):
             (before, limit),
         )
         result = []
+        portrait_rows = portraits.manifest(data)
         for row in rows:
             item = dict(row)
             tag = item.pop('album_artist_tag')
             item['artist_names'] = credits.get((item['artist'], tag), [item['artist']])
+            if art := portraits.get_art(portrait_rows, item['artist_names']):
+                item['artist_portraits'] = art
             result.append(item)
         return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()
 
@@ -892,7 +895,14 @@ async def artwork(request):
     require(
         re.fullmatch(r"[a-f0-9]{64}\.(jpg|png|gif|webp)", name), "Unknown cover", 404
     )
-    return web.FileResponse(request.app[LIB].data / "art" / name)
+    data = request.app[LIB].data
+    cover = data / "art" / name
+    if cover.is_file():
+        return web.FileResponse(cover)
+    if (blob := await asyncio.to_thread(portraits.asset_bytes, data, name)) is not None:
+        mime = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+        return web.Response(body=blob, content_type=mime[name.rsplit(".", 1)[-1]])
+    return web.FileResponse(cover)
 
 
 def equalizer_filters(request):

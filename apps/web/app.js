@@ -25,6 +25,7 @@ const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Yam</di
 const btn = (action, symbol, label, attr = '') =>
   `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
 const tracks = new Map()
+const artistPortraits = new Map()
 const libraryViews = new Map()
 const sortablePage = () => ['songs', 'search', 'likes'].includes(page)
 const libraryView = () => {
@@ -415,13 +416,16 @@ function cover(t) {
   for (const char of t.album + t.album_artist) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return `<span class="cover abstract motif${hash % 4}" style="--h:${hash % 360};--rot:${hash % 120}deg"></span>`
 }
-// Offline artist identity: never represent a guest with another artist's cover.
+// Offline artist identity: optional local portrait, otherwise initials.
 function artistAvatar(name) {
   const words = String(name).normalize('NFC').match(/[\p{L}\p{N}]+/gu) || []
   const initials = words.slice(0, 2).map(word => Array.from(word)[0].toLocaleUpperCase()).join('') || '?'
   let hash = 0
   for (const char of String(name).normalize('NFC')) hash = (hash * 31 + char.codePointAt(0)) >>> 0
-  return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}</span>`
+  const art = artistPortraits.get(name)
+  const portrait = /^[a-f0-9]{64}\.(jpg|png|webp)$/.test(art || '')
+    ? `<img class="artist-portrait" loading="lazy" src="/api/art/${esc(art)}" alt="">` : ''
+  return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}${portrait}</span>`
 }
 const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
@@ -1690,6 +1694,7 @@ async function catalogue() {
   const [data, mixes] = await Promise.all([loadTracks(), api('mixes')])
   daily = mixes
   tracks.clear()
+  artistPortraits.clear()
   const records = new Map(),
     artists = new Set()
   for (const t of data) {
@@ -1697,7 +1702,10 @@ async function catalogue() {
     tracks.set(t.id, t)
     const key = albumKey(t)
     if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
-    for (const name of trackArtists(t)) artists.add(name)
+    for (const name of trackArtists(t)) {
+      artists.add(name)
+      if (t.artist_portraits?.[name]) artistPortraits.set(name, t.artist_portraits[name])
+    }
   }
   albums = [...records.values()]
   artistNames = [...artists].sort((a, b) => a.localeCompare(b))
@@ -1706,7 +1714,8 @@ document.addEventListener(
   'error',
   (event) => {
     const img = event.target
-    if (img instanceof HTMLImageElement && img.matches('.cover') && !img.src.endsWith('/icon.svg'))
+    if (img instanceof HTMLImageElement && img.matches('.artist-portrait')) img.remove()
+    else if (img instanceof HTMLImageElement && img.matches('.cover') && !img.src.endsWith('/icon.svg'))
       img.src = '/icon.svg'
   },
   true,

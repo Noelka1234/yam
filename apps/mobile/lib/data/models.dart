@@ -16,6 +16,7 @@ class Song {
       title = json['title'],
       artist = json['artist'],
       artistNames = List<String>.from(json['artist_names'] as List? ?? [json['artist']]),
+      artistPortraits = Map<String, String>.from(json['artist_portraits'] as Map? ?? const {}),
       album = json['album'],
       albumArtist = json['album_artist'] ?? json['artist'],
       albumId = json['album_id'],
@@ -39,6 +40,7 @@ class Song {
   final Duration duration;
   final String title, artist, album, albumArtist, format;
   final List<String> artistNames;
+  final Map<String, String> artistPortraits;
   List<String> get browseArtists => artistNames.isEmpty ? [artist] : artistNames;
   final String? genre, year, art, key, albumId;
   final String albumTitle, albumDisplayArtist;
@@ -73,6 +75,7 @@ class Song {
     'title': title,
     'artist': artist,
     'artist_names': browseArtists,
+    if (artistPortraits.isNotEmpty) 'artist_portraits': artistPortraits,
     'album': album,
     'album_artist': albumArtist,
     'album_id': albumId,
@@ -167,6 +170,10 @@ class Catalogue {
       albums.putIfAbsent(song.albumKey, () => []).add(song);
       for (final name in song.browseArtists.toSet()) {
         artists.putIfAbsent(name, () => []).add(song);
+        final portrait = song.artistPortraits[name];
+        if (portrait != null && RegExp(r'^[a-f0-9]{64}\.(jpg|png|webp)$').hasMatch(portrait)) {
+          artistPortraits.putIfAbsent(name, () => portrait);
+        }
       }
     }
     for (final album in albums.values) {
@@ -181,6 +188,7 @@ class Catalogue {
   final songs = <int, Song>{};
   final albums = <(String, String), List<Song>>{};
   final artists = <String, List<Song>>{};
+  final artistPortraits = <String, String>{};
 
   List<Song> resolve(Iterable<int> ids) =>
       ids.map((id) => songs[id]).nonNulls.toList();

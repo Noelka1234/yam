@@ -348,6 +348,36 @@ void main() {
     expect(f.player.playing, isFalse);
   });
 
+  testWidgets('Artist portraits use local cache bytes and unmatched names use initials', (tester) async {
+    final fixture = _AppFixture();
+    fixture.connect(artwork: true);
+    addTearDown(fixture.dispose);
+    final source = tone(0).toJson();
+    final photo = '${'a' * 64}.png';
+    final song = Song.fromJson({...source, 'artist_portraits': {'June Ellis': photo}});
+    fixture.library.catalogue = Catalogue([song, tone(1)]);
+    expect(song.toJson()['artist_portraits'], {'June Ellis': photo});
+    expect(fixture.library.catalogue.artistPortraits, {'June Ellis': photo});
+    await tester.pumpWidget(YamApp(fixture.library, previewHome: const Scaffold(
+      body: Column(children: [
+        ArtistAvatar('June Ellis', size: 96),
+        ArtistAvatar('Marin', size: 96),
+      ]),
+    )));
+    await tester.pumpAndSettle();
+    final avatars = find.byType(ArtistAvatar);
+    final photoImage = find.descendant(of: avatars.first, matching: find.byType(Image));
+    expect(photoImage, findsOneWidget);
+    final element = photoImage.evaluate().single;
+    await tester.runAsync(() async {
+      await precacheImage((element.widget as Image).image, element).timeout(const Duration(seconds: 8));
+    });
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<RawImage>(find.descendant(of: avatars.first, matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
+    expect(find.descendant(of: avatars.last, matching: find.text('M')), findsOneWidget);
+    expect(find.descendant(of: avatars.last, matching: find.byType(Image)), findsNothing);
+  });
+
   testWidgets('Other-device presence is visible without starting local playback', (tester) async {
     final fixture = await _start(tester, const Size(360, 740));
     fixture.library.remotePresence = 'Playing on another device · Browser · Diagnostic tone';

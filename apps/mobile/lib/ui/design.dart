@@ -392,7 +392,7 @@ class _ArtistAvatarState extends State<ArtistAvatar> {
           final bytes = snapshot.data;
           if (snapshot.connectionState != ConnectionState.done || bytes == null) return placeholder;
           return ClipOval(child: Image.memory(bytes, fit: BoxFit.cover,
-            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(64, 768),
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(64, 768).toInt(),
             frameBuilder: (_, child, frame, synchronous) => synchronous || frame != null ? child : placeholder,
             errorBuilder: (_, _, _) => placeholder,
           ));

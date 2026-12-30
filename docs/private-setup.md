@@ -1,7 +1,7 @@
 # First launch: your private setup link
 
-This guide applies to the development checkout with private-link setup. Existing
-published beta 2/3 source archives and their pinned one-file Compose installers
+This guide applies to the development checkout with private-link setup. The
+beta 2 and beta 3 source archives and their pinned one-file Compose installers
 use the original setup key: follow the instructions in the archive you installed.
 
 On a new development installation, no permanent setup key is generated. Run
@@ -60,7 +60,8 @@ Once the first account exists, neither setup method creates another admin.
 
 ## One-file installation release staging
 
-`compose.source.yml` remains pinned to the older beta server and retains its
+`compose.source.yml` remains pinned to the beta 3 application snapshot
+`0de6d28bbfa747bea27553f80ca9bca5da5bc443` and retains its
 required setup key. Removing that key before pinning new server code would
 allow arbitrary clients to claim the old application; do not do so.
 

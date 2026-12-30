@@ -2,7 +2,7 @@
 // the UI and retire finished tracks. All scheduling math uses integer frames.
 import {
   isSmartSetting, PHASE_WINDOW, bufferOverlap, plannedOverlap,
-  measureBeatPhase, alignOverlap, measureQuietEdge, scheduleBlend,
+  measureBeatPhase, alignOverlap, measureQuietEdge, scheduleBlend, verifiedSilentOutro,
 } from './smart-transition.js'
 
 const secondsPerPart = 16
@@ -20,6 +20,7 @@ export function createTimeline({
   tick,
   fallback,
   profile,
+  trimQuietOutro = () => false,
 }) {
   const rate = context.sampleRate
   const partSize = secondsPerPart * rate
@@ -182,26 +183,39 @@ export function createTimeline({
     if (length <= 0) throw Error('Past end of track')
     const ready = now() + Math.ceil(rate * 0.045)
     let start = deck.through ?? ready
+    let join = null
     if (deck === upcoming && deck.through === null) {
+      // A verified silent tail is optional. Only shorten a Smart + Gapless
+      // join after its successor decoded, with enough scheduling headroom.
+      // The untrimmed source remains available if the plan is cancelled.
+      const originalEnd = active.end
+      const trim = isSmartSetting(deck.setting) && trimQuietOutro() && deck.plannedOverlap > 0
+        ? Math.round((active.verifiedSilentOutro ?? 0) * rate) : 0
+      const requestedFrames = Math.floor(deck.plannedOverlap * rate)
+      const shortenedEnd = originalEnd - trim
+      const applyTrim = trim > 0 && shortenedEnd - ready >= requestedFrames &&
+        shortenedEnd - (active.soloAt ?? active.start) >= requestedFrames &&
+        shortenedEnd > active.start
+      const end = applyTrim ? shortenedEnd : originalEnd
       // Short recordings cannot have intersecting fade-in and fade-out.
       const limit = Math.max(0, Math.floor(Math.min(
         bufferOverlap(deck.setting) * rate,
-        (active.end - active.start) / 2,
-        active.end - (active.soloAt ?? active.start),
+        (end - active.start) / 2,
+        end - (active.soloAt ?? active.start),
         block.last ? length / 2 : Infinity,
-        active.end - ready,
+        end - ready,
       )))
       let overlap = Math.min(limit, Math.floor(deck.plannedOverlap * rate))
       if (isSmartSetting(deck.setting) && deck.plannedOverlap > 0) {
         const incoming = tracks.get(deck.id)
         const leadLength = Math.min(length, PHASE_WINDOW * rate)
         const introQuiet = measureQuietEdge(block.buffer, block.offset + skip, leadLength, 'intro')
-        const quietSum = (active.endingQuiet ?? 0) + introQuiet
+        const quietSum = Math.max(0, (active.endingQuiet ?? 0) - (applyTrim ? trim / rate : 0)) + introQuiet
         // A normal inter-beat gap is not a silent outro/intro.
         const quietFloor = Math.min(limit / rate, quietSum >= 1 ? quietSum + .6 : .6)
         const target = Math.min(limit / rate, Math.max(deck.plannedOverlap, quietFloor))
         overlap = Math.min(limit, Math.floor(target * rate))
-        if (deck.plannedOverlap >= 1.5 && active.endingBeat) {
+        if (!applyTrim && deck.plannedOverlap >= 1.5 && active.endingBeat) {
           // The incoming deck begins at zero. Inspect the decoded first
           // window once before scheduling, not during the playback pump.
           const firstBeat = measureBeatPhase(block.buffer, block.offset + skip,
@@ -210,17 +224,24 @@ export function createTimeline({
           if (aligned != null) overlap = Math.min(limit, Math.floor(aligned * rate))
         }
       }
-      start = Math.max(ready, active.end - overlap)
-      deck.soloAt = active.end
-      if (overlap > 0) {
-        const out = active.gain.gain,
-          into = deck.gain.gain
-        scheduleBlend(out, into, start / rate, active.end / rate)
-      }
+      // Do not truncate a tail when a zero-overlap fallback is necessary.
+      const boundary = overlap > 0 ? end : originalEnd
+      start = Math.max(ready, boundary - overlap)
+      deck.soloAt = boundary
+      if (overlap > 0) join = { predecessor: active, boundary }
     }
     // A stalled connection may miss the render deadline. Resume from the
     // first unsent frame without dropping samples or counting the stall.
-    if (start < now()) start = ready
+    if (start < now()) {
+      start = now() + Math.ceil(rate * .045)
+      // If the render clock passed our planned overlap during preparation,
+      // retain the original ending rather than scheduling an inverted fade.
+      if (join && start >= join.boundary) {
+        start = Math.max(start, active.end)
+        deck.soloAt = active.end
+        join = null
+      }
+    }
     if (deck.through === null) deck.start = start
     deck.origin = start - partStart - skip
     deck.through = start + length
@@ -236,8 +257,23 @@ export function createTimeline({
       pump()
     }
     node.start(start / rate, (block.offset + skip) / rate, length / rate)
+    if (join) {
+      const {predecessor, boundary} = join
+      scheduleBlend(predecessor.gain.gain, deck.gain.gain, start / rate, boundary / rate)
+      if (boundary < predecessor.end) {
+        predecessor.untrimmedEnd = predecessor.end
+        predecessor.end = boundary
+      }
+    }
+    const audioWindow = {buffer: block.buffer, offset: block.offset + skip, length}
+    if (!block.last) deck.previousAudio = audioWindow
     if (block.last) {
       const song = tracks.get(deck.id)
+      if (isSmartSetting(fade) && song?.duration >= 12) {
+        const windows = [deck.previousAudio, audioWindow].filter(Boolean)
+        deck.verifiedSilentOutro = verifiedSilentOutro(windows, rate)
+      }
+      deck.previousAudio = null
       if (isSmartSetting(fade) ||
           (deck === active && isSmartSetting(pairOverlap(deck.id, next()?.id, fade)))) {
         const count = Math.min(length, PHASE_WINDOW * rate)
@@ -343,6 +379,10 @@ export function createTimeline({
       }
       retire(upcoming)
       upcoming = null
+      if (active.untrimmedEnd != null) {
+        active.end = active.untrimmedEnd
+        active.untrimmedEnd = null
+      }
       const gain = active.gain.gain
       // Preserve the fade-in if this track is still crossing its predecessor.
       const restore = Math.max(context.currentTime, (tail?.end ?? 0) / rate)

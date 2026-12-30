@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   SMART_TRANSITION, SMART_MAX_OVERLAP, smartOverlap, smartSetting,
-  plannedOverlap, bufferOverlap, measureBeatPhase, alignOverlap, blendGains, measureQuietEdge, scheduleBlend,
+  plannedOverlap, bufferOverlap, measureBeatPhase, alignOverlap, blendGains, measureQuietEdge, scheduleBlend, verifiedSilentOutro,
 } from '../apps/web/smart-transition.js'
 
 const base = {id: 1, bpm: 120, pulse: .8, energy: .5, loudness_db: -18, musical_key: 'C major'}
@@ -122,4 +122,32 @@ test('Power-shaped gains and quiet edge detection stay bounded', () => {
   assert.ok(events.some(([id,v,t])=>id==='out' && t===15 && Math.abs(v-.625)<.00001))
   assert.ok(events.some(([id,v,t])=>id==='in' && t===15 && Math.abs(v-.625)<.00001))
   assert.deepEqual(events.slice(-2),[['out',0,20],['in',1,20]])
+})
+
+
+test('Full-sample silent outro verification protects real audio across decoded blocks', () => {
+  const tail = new Float32Array(10 * rate)
+  const right = tail.slice()
+  tail.fill(.24, 0, rate * 3)
+  right.fill(.24, 0, rate * 3)
+  const make = (left, right) => ({
+    sampleRate:rate, numberOfChannels:2, length:left.length,
+    getChannelData: (i) => i ? right : left,
+  })
+  const windows = (left, right) => [
+    {buffer:make(left.subarray(0, 7*rate), right.subarray(0, 7*rate)),offset:0,length:7*rate},
+    {buffer:make(left.subarray(7*rate), right.subarray(7*rate)),offset:0,length:3*rate},
+  ]
+  // Bounded deadline means an overloaded process may retain EOF. Warm up
+  // before measuring the positive case, just as phase tests do.
+  let trimmed = 0
+  for (let attempt=0; attempt<12 && !trimmed; attempt++) trimmed = verifiedSilentOutro(windows(tail,right), rate)
+  assert.equal(trimmed,6.5)
+  right[right.length-1] = .00001
+  assert.equal(verifiedSilentOutro(windows(tail,right),rate),0)
+  right[right.length-1] = 0
+  assert.equal(verifiedSilentOutro(windows(tail,right).slice(1),rate),0)
+  assert.equal(verifiedSilentOutro(windows(new Float32Array(10*rate),new Float32Array(10*rate)),rate),0)
+  tail.fill(.24,0,9*rate)
+  assert.equal(verifiedSilentOutro(windows(tail,right),rate),0)
 })

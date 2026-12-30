@@ -227,3 +227,67 @@ export function measureQuietEdge(buffer, offset, length, edge) {
   }
   return 0
 }
+
+// Verify the last ten seconds of already-decoded PCM, across adjacent
+// scheduled blocks when the final block is short. Use every sample on
+// every channel (not the sparse RMS waveform) and keep half a second.
+// A dynamic web EQ may amplify faint material, so only digital zeros
+// are eligible. On an uncertain, incomplete or overloaded path keep EOF.
+export function verifiedSilentOutro(windows, rate) {
+  const hop = rate / 10
+  if (![44100, 48000].includes(rate) || !windows.length ||
+      windows.reduce((n, w) => n + w.length, 0) < rate * 10) return 0
+  let wi = windows.length - 1, remaining = windows[wi].length
+  let channels, offset
+  function load() {
+    const w = windows[wi]
+    if (!w || w.buffer.sampleRate !== rate || ![1, 2].includes(w.buffer.numberOfChannels) ||
+        !Number.isInteger(w.offset) || !Number.isInteger(w.length) ||
+        w.offset < 0 || w.length <= 0 || w.offset + w.length > w.buffer.length) return false
+    channels = Array.from({length: w.buffer.numberOfChannels}, (_, i) => w.buffer.getChannelData(i))
+    offset = w.offset
+    return true
+  }
+  if (!load()) return 0
+  let quiet = 0, audible = 0, reference = 0, stillQuiet = true
+  const deadline = performance.now() + 24
+  for (let bin = 0; bin < 100; bin++) {
+    if (performance.now() > deadline) return 0
+    let peak = 0, left = hop
+    while (left > 0) {
+      if (!remaining) {
+        --wi
+        if (!load()) return 0
+        remaining = windows[wi].length
+      }
+      const take = Math.min(left, remaining)
+      for (const channel of channels) {
+        for (let j = offset + remaining - take; j < offset + remaining; j++) {
+          const sample = channel[j]
+          // Fast path for the digital zeros this detector is designed for.
+          // A non-finite value cannot be evidence of a safe cut.
+          if (sample !== 0) {
+            const amplitude = Math.abs(sample)
+            if (!Number.isFinite(amplitude)) return 0
+            if (amplitude > peak) peak = amplitude
+          }
+        }
+      }
+      remaining -= take
+      left -= take
+    }
+    if (stillQuiet && peak === 0) quiet++
+    else {
+      stillQuiet = false
+      // Once a late nonzero sample appears, there cannot be 1.8 s of
+      // proven trailing silence. Avoid scanning ordinary audible endings.
+      if (quiet < 18) return 0
+    }
+    if (peak >= .02) audible++
+    reference = Math.max(reference, peak)
+    // Once we proved the complete quiet suffix and enough earlier audio,
+    // the rest of the prefix is irrelevant to the safe boundary.
+    if (quiet >= 18 && audible >= 10 && reference >= .05) return (quiet - 5) / 10
+  }
+  return 0
+}

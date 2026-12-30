@@ -362,6 +362,7 @@ export function createPlayer({
       serverEq: !graph && eq.enabled,
       ...graph,
       profile,
+      trimQuietOutro: () => mode === 'gapless',
       next: scheduledNext,
       queueNext: nextChoice,
       tick,

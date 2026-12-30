@@ -2,7 +2,7 @@
 
 **A private DJ for the music you already own.** Run one container on your home server. Stream your files in a browser, with no cloud account or internet required for playback on your network.
 
-[Try the silent demo](#try-yam) · [Install the beta](#quick-start) · [Contribute](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md)
+[Website](https://useyam.org/) · [Live demo](https://useyam.org/demo/) · [Install the beta](#quick-start) · [Contribute](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md)
 
 - **Yam DJ** builds a queue from local listening history and the sound of your tracks. Open *Why this song?* to see what influenced a pick.
 - **Daily mixes** group similar tracks. Change the mood or explore songs you’ve overlooked.
@@ -13,7 +13,9 @@
 
 ## Try Yam
 
-**Without installing anything**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. Choose **Try Yam DJ**, then **Smart transitions** on Home. Compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
+[Open the live interactive demo](https://useyam.org/demo/) to explore the web player with fictional music and artwork, without signing in or running a server. Playback in the demo is silent. [Website and installation guide](https://useyam.org/download/).
+
+**For the standalone offline demo**, download [the standalone HTML demo](https://github.com/Noelka1234/yam/raw/refs/tags/v0.1.0-beta.2/website/demo/index.html) from beta 2, or open [website/demo/index.html](website/demo/index.html) in your checkout. Choose **Try Yam DJ**, then **Smart transitions** on Home. Compare Auto and Fade across two joins. The demo uses fictional listening data, plays no audio and needs no server. [Demo guide](website/demo/README.md)
 
 **For real playback without sharing a music folder**, run the [disposable local player](CONTRIBUTING.md#run-the-real-player-with-disposable-data) with generated test tones. Lower your volume first.
 
@@ -296,7 +298,7 @@ Yam groups tracks on the server and shares the same album identity with web and 
 
 ### Audio and metadata
 
-MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`.
+MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`; see the [read-only duplicate report walkthrough](docs/duplicate-report.md).
 
 Original files support HTTP byte ranges and seeking. Select **Stream as MP3** for 192 kbps conversion on this device. The client also attempts conversion after unsupported format or decoding errors. Converted streams seek by restarting FFmpeg at a time offset. For scheduled transitions, see [Mix and playlist transitions](#mix-and-playlist-transitions).
 

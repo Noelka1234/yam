@@ -121,7 +121,7 @@ def atomic_write(path, data):
             staging.unlink(missing_ok=True)
 
 
-def import_portrait(data, artist, source, *, creator="", license="", origin=""):
+def import_portrait(data, artist, source, *, creator="", license="", origin="", attribution=None):
     """Host-admin import only. Importing does not grant redistribution rights."""
     artist = " ".join(str(artist).split())
     if not artist or len(artist) > 200:
@@ -155,6 +155,8 @@ def import_portrait(data, artist, source, *, creator="", license="", origin=""):
         del rows[name]
     rows[key(artist)] = {"file": filename, "artist": artist, "creator": creator,
                          "license": license, "source": origin}
+    if attribution is not None:
+        rows[key(artist)]["attribution"] = attribution
     manifest_bytes = json.dumps(rows, ensure_ascii=False, indent=2).encode()
     if len(manifest_bytes) > MAX_MANIFEST:
         raise ValueError("Portrait manifest is full")

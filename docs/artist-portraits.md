@@ -34,7 +34,27 @@ project. The photo and metadata will be in the existing data volume under
 `artist-portraits/`, separate from track art. Back up that data directory the
 same way as the rest of the Yam data. No browser upload API is introduced.
 
-## Optional public portrait pack (not shipped)
+## Optional local portrait pack (review pilot)
+
+A curated pack can be checked and imported without contacting any external service:
+
+```sh
+python -m scripts.install_artist_portrait_pack portrait-packs/pilot
+DATA_DIR=/path/to/yam-data python -m scripts.install_artist_portrait_pack portrait-packs/pilot --install
+```
+
+Run the import on the host as Yam's operating-system user. It validates every
+pack entry before writing and preserves existing recognized local-portrait
+mappings. The review pilot is opt-in and not part of Docker's default install.
+It contains two actual photos, Nas and Kendrick Lamar, at 256×256 px. It is not
+a 500-artist pack. `portrait-packs/pilot/CREDITS.md` explains each image's source,
+author, license, and transformations; full provenance remains in the manifest
+and installed data. Before any public pack release, add an in-app credits screen
+and independently review every image and artist identity. This review only tests
+manual, name-based mapping; a QID/MBID in the pack is audit metadata, not yet a
+runtime music-library identity match.
+
+## Scaling the optional portrait pack
 
 A separately licensed, versioned pack could include a few hundred popular
 artists. A 500-image pack at 20–60 KB/image is an estimated 10–30 MB. Choose
@@ -48,5 +68,7 @@ Before distributing any pack, preserve the correct per-image creator, title,
 source, license URL and modification notes (including crop/recompression),
 maintain a local credits screen and notices, honor share-alike where required,
 and avoid suggesting artist endorsement. Images are not automatically MIT
-licensed along with Yam's code. This review does not bundle any real portraits
-or authorize redistribution of user-provided files.
+licensed along with Yam's code. Do not copy arbitrary photos, album artwork, or artwork from subscription
+services, and do not infer identity based on name similarity alone. The pilot
+contains only its explicitly listed Commons images; user-provided files remain
+private to the user's deployment and are never automatically redistributed.

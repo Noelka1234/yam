@@ -48,8 +48,12 @@ DATA_DIR=/path/to/yam-data python -m scripts.install_artist_portrait_pack portra
 Run the import on the host as Yam's operating-system user. It validates every
 pack entry before writing and preserves existing recognized local-portrait
 mappings. The review pilot is opt-in and not part of Docker's default install.
-It contains two actual photos, Nas and Kendrick Lamar, at 256×256 px. It is not
-a 500-artist pack. `portrait-packs/pilot/CREDITS.md` explains each image's source,
+It contains eleven actual, individually reviewed photos at 256×256 px: Nas,
+Kendrick Lamar, J. Cole, JAŸ-Z, John Legend, Drake, Future, Ariana Grande,
+Kanye West, Kid Cudi and Nicki Minaj. It is not a 500-artist pack. These
+images total about 110 KB. Name matching is exact after normalization; if
+your library tags the artist as Jay-Z instead of JAŸ-Z, use the manual local
+import to choose that verified artist explicitly. `portrait-packs/pilot/CREDITS.md` explains each image's source,
 author, license, and transformations; full provenance remains in the manifest
 and installed data. Artist detail pages display the photo credit, source, license and modifications
 without contacting the source websites. Before public pack release, independently

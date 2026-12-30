@@ -140,7 +140,7 @@ Open the album artwork in Now Playing, then choose **Lyrics**. Yam reads same-na
 `.lrc` files beside tracks (e.g. `01 - Tune.wav` and `01 - Tune.lrc`), or `.txt`
 files and common embedded lyrics tags. Timed LRC text follows playback and seeking;
 untimed text remains scrollable. No lyrics are downloaded, and music files are
-never modified. Turn Lyrics off to use the original TV display.
+never modified. Turn Lyrics off to use the original TV display. If lyrics are missing or an older file keeps winning, see the [local lyrics guide](docs/lyrics.md) for the search order and a checklist.
 
 ### Mix and playlist transitions
 

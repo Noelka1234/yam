@@ -1,61 +1,113 @@
-name: Publish Yam source beta 2
+name: Publish Yam source beta 3
 on:
   workflow_run:
-    workflows: ["Verify Yam"]
+    workflows: ["Verify Yam", "Verify one-file source Compose", "Verify mobile clients"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: yam-source-beta-2
+  group: yam-source-beta-3
   cancel-in-progress: false
 
 jobs:
   source-beta:
+    # Never publish based on a pull request, fork, failed check or non-main dispatch.
     if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
-      TAG: v0.1.0-beta.2
+      TAG: v0.1.0-beta.3
+      APPLICATION_SHA: f78beda39361626f2c590be61795b593f443b46a
+      RELEASE_SUBJECT: Release Yam 0.1.0 beta 3
     steps:
-      - name: Publish source-only prerelease for verified main
+      - name: Publish only when the exact source beta is fully verified
         shell: bash
         run: |
           set -euo pipefail
-          # Never publish an untested branch, untrusted PR or a superseded revision.
           test "$GH_REPO" = "Noelka1234/yam"
-          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
-          if [[ "$current" != "$VERIFIED_SHA" ]]; then
-            echo "A newer main exists; leave release for its verification."
+          release_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          [[ "$release_sha" =~ ^[a-f0-9]{40}$ ]]
+          # Manual retries have exactly the same gate as automated events.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_SHA" != "$release_sha" ]]; then
+            echo 'Main advanced after dispatch; refusing to publish.'
             exit 0
           fi
-          # Never tag an unrelated later main build, even if this release is delayed.
-          subject=$(gh api "repos/$GH_REPO/git/commits/$VERIFIED_SHA" --jq '.message | split("\n")[0]')
-          if [[ "$subject" != "Release Yam 0.1.0 beta 2" ]]; then
-            echo "This is not the beta 2 release commit."
+          commit=$(gh api "repos/$GH_REPO/git/commits/$release_sha")
+          subject=$(jq -r '.message | split("\n")[0]' <<< "$commit")
+          if [[ "$subject" != "$RELEASE_SUBJECT" ]]; then
+            echo 'Current main is not the designated beta 3 release commit.'
             exit 0
           fi
+          # A single packaging-only commit sits on the immutable verified application.
+          jq -e --arg app "$APPLICATION_SHA" '.parents | length == 1 and .[0].sha == $app' <<< "$commit" >/dev/null
+          comparison=$(gh api "repos/$GH_REPO/compare/$APPLICATION_SHA...$release_sha")
+          jq -e '.status == "ahead" and .ahead_by == 1 and .behind_by == 0 and (.files | length > 0 and length < 20)' <<< "$comparison" >/dev/null
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/public-beta.yml|README.md|compose.source.yml|docs/public-beta.md|docs/install.md|docs/source-compose.md|docs/container-distribution.md) ;;
+              *) printf 'Unexpected change in packaging commit: %s\n' "$path"; exit 1 ;;
+            esac
+          done < <(jq -r '.files[].filename, (.files[].previous_filename // empty)' <<< "$comparison")
+          compose=$(gh api "repos/$GH_REPO/contents/compose.source.yml?ref=$release_sha" --jq .content | base64 --decode)
+          [[ "$(sed -n 's/.*\.git#\([a-f0-9]\{40\}\)"$/\1/p' <<< "$compose")" == "$APPLICATION_SHA" ]]
+          [[ "$(sed -n 's/.*org.opencontainers.image.revision: "\([a-f0-9]\{40\}\)"$/\1/p' <<< "$compose")" == "$APPLICATION_SHA" ]]
+
+          # Look up the actual named workflow file and exact trusted push SHA. A
+          # successful aggregate run with a skipped required job is insufficient.
+          require_run() {
+            local workflow=$1 expected_sha=$2; shift 2
+            local workflow_info workflow_id runs run_id jobs
+            workflow_info=$(gh api "repos/$GH_REPO/actions/workflows/$workflow") || return 1
+            workflow_id=$(jq -er --arg path ".github/workflows/$workflow" 'select(.path == $path and (.id | type == "number")) | .id' <<< "$workflow_info") || return 1
+            [[ "$workflow_id" =~ ^[0-9]+$ ]] || return 1
+            runs=$(gh api "repos/$GH_REPO/actions/workflows/$workflow_id/runs?branch=main&event=push&head_sha=$expected_sha&per_page=100") || return 1
+            run_id=$(jq -r --arg repo "$GH_REPO" --arg sha "$expected_sha" --argjson workflow "$workflow_id" '
+              [.workflow_runs[] | select(.workflow_id == $workflow and .head_repository.full_name == $repo and .head_branch == "main" and .event == "push" and .head_sha == $sha)]
+              | sort_by(.created_at) | last | select(.status == "completed" and .conclusion == "success") | .id // empty
+            ' <<< "$runs") || return 1
+            if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then return 1; fi
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$run_id/jobs?filter=latest&per_page=100") || return 1
+            for name in "$@"; do
+              jq -e --arg name "$name" --argjson run "$run_id" 'any(.jobs[]; .run_id == $run and .name == $name and .status == "completed" and .conclusion == "success")' <<< "$jobs" >/dev/null || return 1
+            done
+          }
+          if ! require_run verify.yml "$release_sha" verify ||
+             ! require_run source-compose.yml "$release_sha" source-compose ||
+             ! require_run mobile.yml "$APPLICATION_SHA" 'Build Android' 'Build iOS'; then
+            echo 'Waiting for exact source, Compose and Android/iOS verification. No release created.'
+            exit 0
+          fi
+
           existing=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .tag_name")
           if [[ -n "$existing" ]]; then
-            echo "Beta 2 already exists; no changes made."
+            echo 'Beta 3 already exists; no changes made.'
             exit 0
           fi
-          # Only create a new tag. Never adopt or replace an unrelated tag.
           tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")
           if [[ -n "$tags" ]]; then
-            echo "Tag exists without a release; refusing to overwrite or adopt it."
+            echo 'Tag exists without a release; refusing to overwrite or adopt it.'
             exit 1
           fi
-          gh api "repos/$GH_REPO/contents/docs/public-beta.md?ref=$VERIFIED_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/yam-beta-notes.md"
+          gh api "repos/$GH_REPO/contents/docs/public-beta.md?ref=$release_sha" --jq .content | base64 --decode > "$RUNNER_TEMP/yam-beta-notes.md"
           test -s "$RUNNER_TEMP/yam-beta-notes.md"
-          gh release create "$TAG" --target "$VERIFIED_SHA" --title "Yam 0.1.0 Beta 2" --prerelease --notes-file "$RUNNER_TEMP/yam-beta-notes.md"
+          # Recheck the live branch, atomically create the new tag (fails on a
+          # competing tag), then verify the exact tag before creating a release.
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$release_sha"
+          gh api -X POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$release_sha" --jq .object.sha | grep -Fxq "$release_sha"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$release_sha"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$release_sha"
+          gh release create "$TAG" --verify-tag --title 'Yam 0.1.0 Beta 3' --prerelease --notes-file "$RUNNER_TEMP/yam-beta-notes.md"

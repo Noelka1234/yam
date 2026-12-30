@@ -30,18 +30,32 @@ jobs:
           ./yam.sh setup
           test "$before" = "$(sha256sum .env)"
           curl -fsS http://127.0.0.1:8080/api/status | grep '"setup": true'
-          curl -fsS http://127.0.0.1:8080/api/status | grep '"keyRequired": true'
+          curl -fsS http://127.0.0.1:8080/api/status | grep '"keyRequired": false'
+          curl -fsS http://127.0.0.1:8080/api/status | grep '"localSetupRequired": true'
           curl -fsS http://127.0.0.1:8080/ | grep 'Yam'
           docker compose exec -T music ffmpeg -version
           docker compose exec -T music ffprobe -version
           docker compose exec -T music python -c 'import importlib.util; assert importlib.util.find_spec("mutagen") is None'
           python - <<'PYTHON'
-          import json, urllib.request
-          key = next(line.split("=", 1)[1] for line in open(".env").read().splitlines() if line.startswith("SETUP_KEY="))
-          data = json.dumps({"name": "CI admin", "password": "ci-test-password", "key": key}).encode()
-          request = urllib.request.Request("http://127.0.0.1:8080/api/setup", data=data, headers={"Content-Type": "application/json"})
-          with urllib.request.urlopen(request) as response:
-              assert response.status == 200
+          import json, subprocess, urllib.error, urllib.request
+          from urllib.parse import urlsplit
+          url = "http://127.0.0.1:8080/api/setup"
+          data = {"name": "CI admin", "password": "ci-test-password"}
+          def setup(details, headers=None):
+              req = urllib.request.Request(url, data=json.dumps(details).encode(),
+                                          headers={"Content-Type": "application/json", **(headers or {})})
+              try:
+                  with urllib.request.urlopen(req) as response:
+                      return response.status
+              except urllib.error.HTTPError as error:
+                  return error.code
+          assert setup(data, {"X-Forwarded-For": "127.0.0.1", "Host": "127.0.0.1:8080"}) == 403
+          issued = subprocess.check_output(["docker", "compose", "exec", "-T", "music",
+                                            "python", "-m", "apps.server.bootstrap"], text=True)
+          link = next(line for line in issued.splitlines() if line.startswith("http:"))
+          token = urlsplit(link).fragment.removeprefix("yam-setup=")
+          assert setup({**data, "setupToken": token}) == 200
+          assert setup({**data, "setupToken": token}) == 409
           PYTHON
           status="$(bash yam.sh status)"
           grep -q 'Yam is responding' <<< "$status"

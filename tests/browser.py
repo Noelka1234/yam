@@ -247,6 +247,8 @@ def exercise(url, music):
         shot("auth")
         p.fill("#auth input[name=name]", "Alex")
         p.fill("#auth input[name=password]", "temporary-password")
+        if p.locator("#auth input[name=key]").count():
+            p.fill("#auth input[name=key]", "private-fixture-key")
         with p.expect_response("**/api/tracks?*") as result:
             p.click("#auth .primary")
         assert result.value.ok
@@ -507,7 +509,7 @@ async def main():
             DATA_DIR=str(root / "data"),
             MUSIC_DIRS=str(music),
             SCAN_INTERVAL="2",
-            SETUP_KEY="",
+            SETUP_KEY="private-fixture-key",
             SECURE_COOKIE="0",
         )
         async with TestServer(create_app()) as server:

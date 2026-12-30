@@ -21,7 +21,7 @@ def exercise(url):
         p.set_default_timeout(12000)
         errors = []
         p.on("pageerror", lambda error: errors.append(str(error)))
-        assert p.request.post(url + "api/setup", data={"name": "Smart controls", "password": "temporary-password"}).ok
+        assert p.request.post(url + "api/setup", data={"name": "Smart controls", "password": "temporary-password", "key": "private-fixture-key"}).ok
         tracks = sorted(p.request.get(url + "api/tracks").json(), key=lambda t: t["title"])
         ids = [t["id"] for t in tracks]
         assert p.request.put(url + "api/me", data={"playback": {"queue": ids, "position": 0, "index": 0}}).ok
@@ -98,7 +98,7 @@ async def main():
                 file.setparams((1, 2, rate, 0, "NONE", "NONE"))
                 file.writeframes((signal*32767).astype("<i2").tobytes())
         os.environ.update(DATA_DIR=str(root/"data"), MUSIC_DIRS=str(music),
-                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+                          SCAN_INTERVAL="600", SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             for _ in range(500):
                 if server.app[LIB].status.get("analysis", {}).get("done") == 2:

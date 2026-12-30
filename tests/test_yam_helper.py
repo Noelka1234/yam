@@ -55,6 +55,8 @@ elif 'run' in args and 'navidrome-backup.XXXXXXXX' in ' '.join(args):
     Path(os.environ['FAKE_STREAM']).write_bytes(data)
     if os.environ.get('FAKE_STAGE'):
         sys.exit(subprocess.run(args[args.index('music')+1:], input=data).returncode)
+elif 'exec' in args and 'apps.server.bootstrap' in args:
+    print(args[args.index('--url')+1] + '/#yam-setup=fixture-link-not-real')
 elif 'exec' in args and 'python' in args:
     if os.environ.get('FAKE_STATUS_FAIL'):
         sys.exit(1)
@@ -132,8 +134,9 @@ def test_fresh_setup_preview_and_rerun(helper, free_port):
     assert f"MUSIC_PATH='{media}'" in initial
     assert f'MUSIC_PORT={free_port}' in initial and 'BIND_ADDRESS=127.0.0.1' in initial
     assert stat.S_IMODE(envfile.stat().st_mode) == 0o600
-    key = next(line.split('=',1)[1] for line in initial.splitlines() if line.startswith('SETUP_KEY='))
-    assert len(key) == 64 and key not in installed.stdout + installed.stderr
+    assert 'SETUP_KEY=' not in initial and initial.startswith('# Yam bootstrap v2\n')
+    assert 'bash yam.sh bootstrap' in installed.stdout
+    assert '#yam-setup=' not in installed.stdout
     assert f'http://127.0.0.1:{free_port}/' in installed.stdout
     up = next(entry for entry in logs() if 'up' in entry['args'] and '--help' not in entry['args'])
     assert up['args'][-6:] == ['up','--build','-d','--wait','--wait-timeout','120']
@@ -307,19 +310,19 @@ def test_status_is_read_only_and_distinguishes_setup_from_login(helper, free_por
     before = len(logs())
     envfile = project / '.env'
     initial = envfile.read_text()
-    key = initial.split('SETUP_KEY=')[1].splitlines()[0]
+    assert 'SETUP_KEY=' not in initial
     assert run('status', '--port', '1234').returncode != 0
     setup = run('status', FAKE_STATUS='setup', MUSIC_PORT='8888')
-    assert setup.returncode == 0 and 'SETUP_KEY' in setup.stdout
+    assert setup.returncode == 0 and 'bash yam.sh bootstrap' in setup.stdout
     ready = run('status')
-    assert ready.returncode == 0 and 'SETUP_KEY' not in ready.stdout
+    assert ready.returncode == 0 and 'bash yam.sh bootstrap' not in ready.stdout
     for result in (setup, ready):
         assert f'http://127.0.0.1:{free_port}/' in result.stdout
         assert str(media) not in result.stdout
-        assert key not in result.stdout + result.stderr
+        assert '#yam-setup=' not in result.stdout + result.stderr
     stopped = run('status', FAKE_STATUS_FAIL='1')
     assert stopped.returncode != 0 and 'docker compose ps' in stopped.stderr
-    assert key not in stopped.stdout + stopped.stderr
+    assert '#yam-setup=' not in stopped.stdout + stopped.stderr
     assert envfile.read_text() == initial
     assert not any(set(args) & {'up', 'build', 'stop', 'run', 'start'} for args in commands(logs())[before:])
     assert run('status', FAKE_ENDPOINT='ssh://other').returncode != 0
@@ -351,3 +354,22 @@ def test_status_checks_ownership_and_handles_missing_media(helper, free_port):
     assert f'http://127.0.0.1:{free_port}/' in result.stdout
     assert run('setup').returncode != 0
     assert run('upgrade').returncode != 0
+
+def test_bootstrap_link_and_legacy_config(helper, free_port):
+    project, media, run, logs, _ = helper
+    assert run('setup', '--music', media, '--port', free_port).returncode == 0
+    config = project / '.env'
+    initial = config.read_text()
+    result = run('bootstrap')
+    assert result.returncode == 0, result.stderr
+    assert f'http://127.0.0.1:{free_port}/#yam-setup=' in result.stdout
+    assert config.read_text() == initial
+    legacy = initial.replace('# Yam bootstrap v2', '# Yam bootstrap v1').replace(
+        'COMPOSE_PROJECT_NAME=', 'SETUP_KEY=' + 'a' * 64 + '\nCOMPOSE_PROJECT_NAME=')
+    config.write_text(legacy)
+    assert run('setup').returncode == 0
+    assert config.read_text() == legacy
+    status = run('status', FAKE_STATUS='setup')
+    assert status.returncode == 0 and 'SETUP_KEY' in status.stdout
+    assert 'a' * 64 not in status.stdout
+    assert run('bootstrap').returncode != 0

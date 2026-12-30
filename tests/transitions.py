@@ -55,7 +55,7 @@ def exercise(url):
         errors = []
         p.on("pageerror", lambda err: errors.append(str(err)))
         assert p.request.post(
-            url + "api/setup", data={"name": "Test", "password": "test-profile"}
+            url + "api/setup", data={"name": "Test", "password": "test-profile", "key": "private-fixture-key"}
         ).ok
         assert p.request.put(
             url + "api/me",
@@ -260,7 +260,7 @@ def exercise_preload(url):
             )
             assert p.request.post(
                 url + "api/" + ("setup" if precise else "login"),
-                data={"name": "Test", "password": "test-profile"},
+                data={"name": "Test", "password": "test-profile", "key": "private-fixture-key"},
             ).ok
             ids = [
                 t["id"]
@@ -336,7 +336,7 @@ async def preload():
             DATA_DIR=str(root / "data"),
             MUSIC_DIRS=str(music),
             SCAN_INTERVAL="300",
-            SETUP_KEY="",
+            SETUP_KEY="private-fixture-key",
             SECURE_COOKIE="0",
         )
         async with TestServer(create_app()) as server:
@@ -368,7 +368,7 @@ async def main():
             DATA_DIR=str(root / "data"),
             MUSIC_DIRS=str(music),
             SCAN_INTERVAL="300",
-            SETUP_KEY="",
+            SETUP_KEY="private-fixture-key",
             SECURE_COOKIE="0",
         )
         async with TestServer(create_app()) as server:

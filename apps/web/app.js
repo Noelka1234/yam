@@ -238,7 +238,33 @@ const credentials = (
   setup,
 ) => `<label>Username<span class="field">${icon('user')}<input name="name" autocomplete="username" required maxlength="60" placeholder="Your name"></span></label>
   <label>Password<span class="field">${icon('lock')}<input name="password" type="password" required minlength="8" maxlength="256" placeholder="${setup ? 'At least 8 characters' : 'Your password'}" autocomplete="${setup ? 'new' : 'current'}-password"></span></label>`
-function signIn({ setup, keyRequired }) {
+// A setup link is an ephemeral capability, never an address parameter or
+// saved setting. Strip the fragment before rendering or fetching API state.
+let setupToken = /^#yam-setup=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]
+if (location.hash.startsWith('#yam-setup=')) {
+  history.replaceState(history.state, '', location.pathname + location.search)
+}
+// Paste/open a fresh fragment on the existing setup tab as well as a new tab.
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#yam-setup=')) location.reload()
+})
+
+function signIn({ setup, keyRequired, localSetupRequired }) {
+  if (setup && localSetupRequired && !setupToken) {
+    root.innerHTML = `<main class="welcome">
+      <section class="poster">${brand}${sleeve(0)}<div class="tagline">Your Audio Machine</div></section>
+      <section class="entry"><form id="auth">
+        <small><i class="dot"></i> SERVER SETUP</small>
+        <h1>Set up Yam privately</h1>
+        <p>To protect your new library, create the first profile from a private setup link. On the Docker host, open a terminal in your Yam installation directory and run:</p>
+        <p class="setup-help"><code>docker compose exec music python -m apps.server.bootstrap</code></p>
+        <p>Open the link it prints here and choose your username and password. If this server uses another port, add <code>--url http://127.0.0.1:YOUR_PORT</code>. On a remote host use an SSH tunnel or a trusted HTTPS address.</p>
+        <button type="button" class="primary" id="setup-refresh">Check again ${icon('arrow')}</button>
+      </form></section></main>`
+    $('#setup-refresh').onclick = () => location.reload()
+    return
+  }
+  if (!setup || keyRequired) setupToken = undefined
   root.innerHTML = `<main class="welcome">
     <section class="poster">${brand}${sleeve(0)}<div class="tagline">Your Audio Machine</div></section>
     <section class="entry"><form id="auth">
@@ -246,7 +272,7 @@ function signIn({ setup, keyRequired }) {
       <h1>${setup ? 'Create your profile' : 'Welcome back'}</h1>
       <p>${setup ? 'Your first profile is the administrator. It manages listeners and the music library.' : 'Sign in to your music library.'}</p>
       ${credentials(setup)}
-      ${keyRequired ? '<label>Setup key<input name="key" type="password" autocomplete="off" required aria-describedby="setup-help"></label><p class="setup-help" id="setup-help">Find SETUP_KEY in the server’s private .env file. Enter only its value.</p>' : setup ? '<p class="setup-help">No setup key is configured. Create your administrator on a trusted network before opening your server to others.</p>' : ''}
+      ${keyRequired ? '<label>Setup key<input name="key" type="password" autocomplete="off" required aria-describedby="setup-help"></label><p class="setup-help" id="setup-help">Find SETUP_KEY in the server’s private .env file. Enter only its value.</p>' : setup && localSetupRequired ? '<p class="setup-help">Private setup link ready. Choose your administrator credentials. If it expires, run the setup link command again.</p>' : ''}
       <div class="error" role="alert"></div>
       <button class="primary">${setup ? 'Create profile' : 'Sign in'} ${icon('arrow')}</button>
       <button type="button" class="address" data-act="server">${icon('server', 17)} ${esc(location.host)} ${icon('down', 15)}</button>
@@ -256,7 +282,10 @@ function signIn({ setup, keyRequired }) {
     const form = e.target
     form.querySelector('.primary').disabled = true
     try {
-      await api(setup ? 'setup' : 'login', 'POST', Object.fromEntries(new FormData(form)))
+      const details = Object.fromEntries(new FormData(form))
+      if (setup && localSetupRequired) details.setupToken = setupToken
+      await api(setup ? 'setup' : 'login', 'POST', details)
+      setupToken = undefined
       await boot()
       notify('Connected to your server', true)
     } catch (error) {

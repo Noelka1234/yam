@@ -32,8 +32,7 @@ def exercise(url):
             }
           })""")
         assert p.request.post(url + "api/setup", data={
-            "name": "Animation test", "password": "temporary-password",
-        }).ok
+            "name": "Animation test", "password": "temporary-password", "key": "private-fixture-key"}).ok
         def catalogue():
             return p.request.get(url + "api/tracks").json()
 
@@ -160,7 +159,7 @@ async def main():
                 file.setparams((1, 2, 8000, 0, "NONE", "NONE"))
                 file.writeframes(bytes(8000 * 2 * 15))
         os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(root / "music"),
-                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+                          SCAN_INTERVAL="600", SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             await asyncio.to_thread(exercise, str(server.make_url("/")))
     print("Track animations: manual skip, natural end, fullscreen, mobile layout, and reduced motion passed.")

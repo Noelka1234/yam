@@ -28,6 +28,8 @@ def exercise(url):
         p.goto(url)
         p.fill("#auth input[name=name]", "Alex")
         p.fill("#auth input[name=password]", "temporary-password")
+        if p.locator("#auth input[name=key]").count():
+            p.fill("#auth input[name=key]", "private-fixture-key")
         p.click("#auth .primary")
         p.get_by_role("heading", name="Recently added", exact=True).wait_for()
         assert p.locator(".dj-section").count() == 0
@@ -172,7 +174,7 @@ async def main():
         music = root / "music"
         fixture(music)
         os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(music),
-                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+                          SCAN_INTERVAL="600", SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             await asyncio.to_thread(exercise, str(server.make_url("/")))
 

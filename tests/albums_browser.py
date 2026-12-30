@@ -16,7 +16,7 @@ def exercise(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         p = browser.new_page(viewport={'width': 1366, 'height': 850})
-        assert p.request.post(url+'api/setup',data={'name':'Test','password':'isolated-pass'}).ok
+        assert p.request.post(url+'api/setup',data={'name':'Test','password':'isolated-pass', "key": "private-fixture-key"}).ok
         p.goto(url)
         p.click('#nav [data-act="albums"]')
         p.wait_for_selector('.open-album')
@@ -60,7 +60,7 @@ async def main():
             if album_artist:
                 tags["TPE2"] = album_artist
             write_wav_id3(path, tags)
-        os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='', SECURE_COOKIE='0')
+        os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='private-fixture-key', SECURE_COOKIE='0')
         async with TestServer(create_app()) as server:
             async with asyncio.timeout(15):
                 while server.app[LIB].status['revision'] < 1:

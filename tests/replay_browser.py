@@ -20,7 +20,7 @@ def exercise(url, data):
         page = browser.new_page(viewport={"width": 1366, "height": 900}, service_workers="block")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        assert page.request.post(url + "api/setup", data={"name": "Replay tester", "password": "isolated-pass"}).ok
+        assert page.request.post(url + "api/setup", data={"name": "Replay tester", "password": "isolated-pass", "key": "private-fixture-key"}).ok
         page.goto(url)
         page.wait_for_selector("#now b")
         page.wait_for_function("""async () =>
@@ -70,7 +70,7 @@ async def main():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         fixture(root / "music")
-        os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(root / "music"), SETUP_KEY="", SECURE_COOKIE="0")
+        os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(root / "music"), SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             await asyncio.to_thread(exercise, str(server.make_url("/")), root / "data")
     print("Replay browser check passed")

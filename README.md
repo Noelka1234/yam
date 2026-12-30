@@ -52,7 +52,7 @@ For current development code, omit `--branch v0.1.0-beta.3` from the clone comma
 
 1. Enter the absolute path to your existing music folder. The first build downloads dependencies. Yam mounts your music read-only and keeps SQLite and covers in a separate Docker volume.
 2. Open **http://127.0.0.1:8080/** on the host. For a headless server, use [an SSH tunnel or private LAN binding](docs/install.md#connect-from-another-computer).
-3. In the installation directory, run `sed -n 's/^SETUP_KEY=//p' .env` privately. Paste the result into the first-run form, then create your own administrator name and password. Keep the key and file private.
+3. For the beta 3 (or beta 2) source archive, find its private setup key with `sed -n 's/^SETUP_KEY=//p' .env` and enter it in the first-run form. For development source with private-link setup, open the link printed by the helper or run `bash yam.sh bootstrap`, then choose your administrator username and password. [Private setup guide](docs/private-setup.md).
 4. Open **Songs** and play a track as soon as it appears. Background analysis improves the mixes over time.
 
 [Custom port, OpenMediaVault and troubleshooting](docs/install.md) · [Report a problem](https://github.com/Noelka1234/yam/issues/new/choose) · [Import from Navidrome](docs/navidrome-import.md)
@@ -259,7 +259,7 @@ The first start migrates the database automatically and analyzes previously inde
 | MUSIC_PORT | 8080 | Published HTTP port |
 | BIND_ADDRESS | 0.0.0.0 (legacy Compose), 127.0.0.1 (bootstrap) | Use 127.0.0.1 for host-only access |
 | SCAN_INTERVAL | 60 | Seconds between directory walks, minimum 2 |
-| SETUP_KEY | empty | Optional one-time administrator setup secret |
+| SETUP_KEY | empty | Optional legacy setup secret; development source requires a locally generated private link when empty |
 | SECURE_COOKIE | 0 | Set to 1 when serving over HTTPS |
 
 To index multiple roots, add another read-only bind mount to the service, such as `/mnt/records:/records:ro`, and set `MUSIC_DIRS: /music:/records` in its environment. Keep roots separate from each other and from `DATA_DIR` (default container path `/data`). Make sure mounts are present before startup. An unreadable directory preserves its index. A successful scan of an empty directory or removal of a configured root marks missing tracks unavailable. Returning files at their previous paths restores their likes, playlist entries and history. Unavailable metadata stays in SQLite.

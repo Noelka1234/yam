@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS users (
     salt BLOB NOT NULL, password BLOB NOT NULL, admin INTEGER NOT NULL,
     theme TEXT DEFAULT 'glass', playback TEXT DEFAULT '{}'
 );
+-- Only a local shell can issue a setup link; store the digest, not the token.
+CREATE TABLE IF NOT EXISTS bootstrap_token (
+    id INTEGER PRIMARY KEY CHECK(id=1), digest BLOB NOT NULL, expires INTEGER NOT NULL
+);
+-- Existing installations never retain a usable onboarding capability.
+DELETE FROM bootstrap_token WHERE EXISTS(SELECT 1 FROM users);
 CREATE TABLE IF NOT EXISTS sessions (
     digest BLOB PRIMARY KEY, user INTEGER REFERENCES users ON DELETE CASCADE,
     expires INTEGER NOT NULL

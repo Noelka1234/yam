@@ -64,6 +64,7 @@ jobs:
           python -m pytest -q
           node tests/dj_player.mjs
           node tests/autoplay_player.mjs
+          node --test tests/offline_shell.test.mjs
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
@@ -74,6 +75,7 @@ jobs:
           python -m tests.smart_controls_browser
           python -m tests.transition_editor_browser
           python -m tests.dj_browser
+          python -m tests.timed_mix_browser
           python -m tests.autoplay_browser
           python -m tests.setup_browser
           python -m tests.handoff_browser

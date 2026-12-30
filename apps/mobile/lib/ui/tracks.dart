@@ -157,8 +157,15 @@ class _Collection extends StatelessWidget {
         itemCount: songs.length + 1,
         padding: const EdgeInsets.only(bottom: 18),
         itemBuilder: (context, index) {
-          if (index > 0) return _Track(songs, index - 1, playlist: list, scope: scope,
-            reason: reasons[songs[index - 1].id]?.firstOrNull);
+          if (index > 0) {
+            return _Track(
+              songs,
+              index - 1,
+              playlist: list,
+              scope: scope,
+              reason: reasons[songs[index - 1].id]?.firstOrNull,
+            );
+          }
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 14),
             child: Column(

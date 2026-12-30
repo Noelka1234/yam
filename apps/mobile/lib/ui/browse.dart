@@ -26,14 +26,20 @@ void _artist(BuildContext context, Song song, {String? name}) {
 
 String _artists(Iterable<Song> songs) =>
     songs.map((t) => t.artist).toSet().take(3).join(' · ');
-String _mixNote(Mix mix, List<Song> songs) => switch (mix.title) {
-  'Workout' => 'Up-tempo and high energy',
-  'Focus' => 'Steady levels and a gentler pace',
-  'Chill' => 'Softer sounds and slower beats',
-  'On Rotation' => 'Recent favorites and familiar sounds',
-  'Discover' => 'Outside your recent rotation',
-  _ => _artists(songs),
-};
+String _mixNote(Mix mix, List<Song> songs) => [
+  mix.artists.isEmpty ? _artists(songs) : mix.artists.join(' · '),
+  if (mix.genres.isNotEmpty) mix.genres.join(' / '),
+  if (mix.duration != null) '${(mix.duration!.inSeconds / 60).round()} min',
+  mix.description ?? (switch (mix.title) {
+    'Workout' => 'Up-tempo and high energy',
+    'Focus' => 'Steady levels and a gentler pace',
+    'Chill' => 'Softer sounds and slower beats',
+    'On Rotation' => 'Recent favorites and familiar sounds',
+    'Discover' => 'Outside your recent rotation',
+    _ => null,
+  }),
+].nonNulls.join(' · ');
+
 
 class _Home extends StatefulWidget {
   const _Home();
@@ -69,7 +75,7 @@ class _HomeState extends State<_Home> {
               ),
               TextButton.icon(
                 onPressed: () => context.open(
-                  _Collection(mix.title, picks, mixKey: 'mix:${mix.title}', subtitle: _artists(picks)),
+                  _Collection(mix.title, picks, mixKey: 'mix:${mix.title}', subtitle: _mixNote(mix, picks), reasons: mix.reasons),
                 ),
                 label: const Text('Track list'),
                 icon: const Icon(Icons.arrow_forward, size: 17),
@@ -264,7 +270,7 @@ class _DjCardState extends State<_DjCard> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final library = context.library;
-    final identity = (library.api, library.profile?.key, library.offline);
+    final identity = (library.api, library.profile?.key, library.offline, library.tasteRevision);
     if (_identity == identity) return;
     _identity = identity;
     _library = library;
@@ -385,6 +391,8 @@ class _DjCardState extends State<_DjCard> {
                           Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                           Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.note),
+                          Text([song.album, song.year, song.genre, if (song.bpm != null) '${song.bpm} BPM'].nonNulls.join(' · '),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: context.note),
                           Text((active ? player.djReason(song.id) : plan?.reasons(song.id) ?? const <String>[])
                               .firstOrNull ?? 'Selected for this session',
                               maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -455,6 +463,9 @@ class _Mixes extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 28),
       children: [
+        ListTile(leading: const Icon(Icons.tune), title: const Text('Your music taste'),
+          subtitle: const Text('Favorite artists, genres and imported preferences'),
+          onTap: () => context.open(const _TasteProfile())),
         if (library.catalogue.songs.isNotEmpty) _djControls(context),
         for (final (title, mixes) in sections)
           if (mixes.isNotEmpty) ...[
@@ -498,6 +509,7 @@ class _Mixes extends StatelessWidget {
                               list,
                               mixKey: 'mix:${mix.title}',
                               subtitle: _mixNote(mix, list),
+                              reasons: mix.reasons,
                             ),
                           ),
                         ),

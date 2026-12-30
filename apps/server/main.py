@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import artists, audio, bootstrap, lyrics
+from . import artists, audio, bootstrap, lyrics, taste
 from .library import Library, connect
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
                     TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
@@ -658,6 +658,40 @@ async def mixes(request):
     return reply(
         await asyncio.to_thread(daily_mixes, request.app[LIB].data, request[UID])
     )
+
+
+@routes.get("/api/taste")
+async def taste_summary(request):
+    return reply(await asyncio.to_thread(taste.summary_for_data, request.app[LIB].data, request[UID]))
+
+
+@routes.put("/api/taste/manual")
+async def set_manual_taste(request):
+    try:
+        values = taste.normalize_manual(request[BODY])
+    except ValueError as exc:
+        raise Problem(str(exc), 400) from exc
+    taste.replace_manual(request.app[DB], request[UID], values)
+    return reply(await asyncio.to_thread(taste.summary_for_data, request.app[LIB].data, request[UID]))
+
+
+@routes.post("/api/taste/spotify/preview")
+@routes.put("/api/taste/spotify")
+async def spotify_taste(request):
+    try:
+        entries = taste.normalize_import(request[BODY])
+    except ValueError as exc:
+        raise Problem(str(exc), 400) from exc
+    db, uid = request.app[DB], request[UID]
+    if request.method == 'PUT':
+        taste.replace_import(db, uid, entries)
+    return reply(await asyncio.to_thread(taste.summary_for_data, request.app[LIB].data, uid, entries))
+
+
+@routes.delete("/api/taste/spotify")
+async def remove_spotify_taste(request):
+    taste.replace_import(request.app[DB], request[UID], [])
+    return reply(await asyncio.to_thread(taste.summary_for_data, request.app[LIB].data, request[UID]))
 
 
 @routes.post("/api/mixes/timed")

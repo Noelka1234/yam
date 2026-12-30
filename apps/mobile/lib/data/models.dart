@@ -95,9 +95,21 @@ class Song {
 }
 
 class Mix {
-  Mix.fromJson(Json json) : title = json['title'], tracks = ids(json['tracks']);
+  Mix.fromJson(Json json)
+    : title = json['title'],
+      tracks = ids(json['tracks']),
+      description = json['description'] as String?,
+      duration = json['duration'] is num ? seconds(json['duration']) : null,
+      artists = List<String>.from(json['artists'] as List? ?? const []),
+      genres = List<String>.from(json['genres'] as List? ?? const []),
+      reasons = (json['reasons'] as Map? ?? const {}).map<int, List<String>>((key, value) =>
+        MapEntry(int.parse(key.toString()), List<String>.from(value as List)));
   final String title;
   final List<int> tracks;
+  final String? description;
+  final Duration? duration;
+  final List<String> artists, genres;
+  final Map<int, List<String>> reasons;
 }
 
 class Playlist {

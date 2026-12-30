@@ -365,6 +365,14 @@ class Library extends ChangeNotifier {
     }
   }
 
+  int tasteRevision = 0;
+
+  Future<void> tasteChanged() async {
+    tasteRevision++;
+    notifyListeners();
+    await refresh(all: false);
+  }
+
   Future<List<Song>> radio(Song song) async {
     final mix = await online.get('radio/${song.id}');
     final tracks = catalogue.resolve(ids(mix['tracks']));

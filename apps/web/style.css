@@ -2205,3 +2205,13 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
   .dj-section { grid-template-columns:minmax(0,1fr); margin:22px 0; }
   .dj-preview { border-inline-start:0; border-top:1px solid var(--line); }
 }
+
+/* Taste files are parsed only by the locally served player. */
+.taste-profile { overflow-wrap: anywhere; }
+.taste-profile form { display: grid; gap: .75rem; margin-block: 1.2rem; }
+.taste-profile textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; }
+.taste-profile input[type=file] { min-width: 0; max-width: 100%; }
+.taste-profile .actions { flex-wrap: wrap; }
+.mix-track-reason { display: block; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-name small { color: var(--dim); font-size: 11px; }
+@media (max-width: 600px) { #content > .heading .actions { flex-wrap: wrap; justify-content: flex-end; } }

@@ -8,6 +8,7 @@ from math import ceil
 
 import numpy as np
 
+from . import taste as seeds
 from .audio import NOTES
 from .library import connect
 
@@ -53,9 +54,13 @@ class Taste:
     liked: np.ndarray
     last: np.ndarray
     favorite: str | None
+    anchors: np.ndarray
+    imported: np.ndarray
+    imported_artist: np.ndarray
+    manual: np.ndarray
 
 
-def taste_profile(rows, history, likes, timestamp):
+def taste_profile(rows, history, likes, timestamp, preferences=None, imported=()):
     """Repeated listens accumulate before saturation. Starts alone are weak evidence."""
     scores, last = Counter(), {}
     for tid, played, outcome in history:
@@ -67,7 +72,7 @@ def taste_profile(rows, history, likes, timestamp):
         scores[tid] += 5
 
     artists, genres = Counter(), Counter()
-    preferences = []
+    preference_pairs = []
     for row in rows:
         artist = row["artist"].casefold()
         genre = (row["genre"] or "").casefold()
@@ -76,17 +81,28 @@ def taste_profile(rows, history, likes, timestamp):
             artists[artist] += signal
         if genre:
             genres[genre] += signal
-        preferences.append((artist, genre))
+        preference_pairs.append((artist, genre))
 
     signal = np.array([scores[r["id"]] for r in rows], dtype=float)
-    behavior = 0.5 + 0.5 * np.tanh(signal / 5)
+    # Prior taste is separate from real feedback; a rejected local track must
+    # remain rejected even if an old export favored it. Each song's prior is
+    # bounded so large imports cannot swamp newer Yam history.
+    track_seeds, manual_seeds, artist_seeds, _ = seeds.resolve(
+        rows, preferences or {'artists': [], 'genres': []}, imported)
+    imported_track = np.array([track_seeds.get(r['id'], 0) for r in rows], dtype=float)
+    imported_artist = np.array([artist_seeds.get(r['id'], 0) for r in rows], dtype=float)
+    manual = np.array([manual_seeds.get(r['id'], 0) for r in rows], dtype=float)
+    prior = np.minimum(4, imported_track + 0.45 * imported_artist + 0.75 * manual)
+    anchors = np.where(signal < 0, signal, signal + prior)
+    behavior = 0.5 + 0.5 * np.tanh(anchors / 5)
     affinities = np.array(
-        [0.65 * artists[a] + 0.35 * genres[g] for a, g in preferences]
+        [0.65 * artists[a] + 0.35 * genres[g] for a, g in preference_pairs]
     )
-    preference = 0.5 + 0.5 * np.tanh(affinities / 9)
+    prior_affinity = np.minimum(7, 1.15 * imported_artist + 1.5 * manual)
+    preference = 0.5 + 0.5 * np.tanh((affinities + prior_affinity) / 9)
     liked = np.array([r["id"] in likes for r in rows], dtype=bool)
     days = np.array([last.get(r["id"], np.inf) for r in rows])
-    novelty = np.minimum(days / 60, 1) * np.where(liked, 0.2, 1.0)
+    novelty = np.minimum(days / 60, 1) * np.where(liked, 0.2, np.where(imported_track > 0, 0.25, 1.0))
     best = max(artists, key=artists.get, default=None)
     favorite = next(
         (
@@ -96,7 +112,7 @@ def taste_profile(rows, history, likes, timestamp):
         ),
         None,
     )
-    return Taste(signal, behavior, preference, novelty, liked, days, favorite)
+    return Taste(signal, behavior, preference, novelty, liked, days, favorite, anchors, imported_track, imported_artist, manual)
 
 
 def fifths(key):
@@ -157,13 +173,13 @@ class Sound:
     def taste_match(self, taste):
         # Preserve multiple styles rather than averaging loud and soft favorites
         # into a single sound which the listener may never have played.
-        anchors = np.flatnonzero(self.valid & (taste.signal >= 0.1))
+        anchors = np.flatnonzero(self.valid & (taste.anchors >= 0.1))
         if not len(anchors):
             return np.full(len(self.valid), 0.5)
         anchors = anchors[
-            np.argsort(-taste.signal[anchors], kind="stable")[:MAX_ANCHORS]
+            np.argsort(-taste.anchors[anchors], kind="stable")[:MAX_ANCHORS]
         ]
-        weights = np.sqrt(taste.signal[anchors])
+        weights = np.sqrt(taste.anchors[anchors])
         peak = np.zeros(len(self.valid))
         average = np.zeros(len(self.valid))
         # A lone start or a long-ago play should not count like a recent finish.
@@ -286,7 +302,7 @@ class Recommendations:
         with closing(connect(data)) as db:
             db.execute("BEGIN")
             self.rows = db.execute("""
-                SELECT t.id,t.duration,artist,genre,album,album_artist,bpm,energy,loudness_db,
+                SELECT t.id,t.title,t.duration,artist,genre,album,album_artist,album_artist_tag,bpm,energy,loudness_db,
                        musical_key,centroid_hz,flatness,bass,dynamics_db,pulse
                 FROM available_tracks t LEFT JOIN audio_features f ON t.id=f.track
                 ORDER BY t.id
@@ -299,9 +315,12 @@ class Recommendations:
                                 ORDER BY played DESC,rowid DESC LIMIT 5000""",
                 (uid,),
             )
-            self.taste = taste_profile(self.rows, history, likes, now.timestamp())
+            self.taste = taste_profile(
+                self.rows, history, likes, now.timestamp(),
+                seeds.manual_preferences(db, uid), seeds.imported_preferences(db, uid))
         self.sound = Sound(self.rows)
         self.ids = np.array([r["id"] for r in self.rows], dtype=int)
+        self.positions = {int(tid): i for i, tid in enumerate(self.ids)}
         self.artists = np.array(
             [r["artist"].casefold() for r in self.rows], dtype=object
         )
@@ -397,8 +416,47 @@ class Recommendations:
             ids = self.sequence(
                 self.score(0.7 * similarity + 0.3 * self.match), mask, MAX_TRACKS
             )
-            mixes.append({"title": f"Daily mix {i + 1:02}", "tracks": ids})
+            sample = self.rows[seeds[i]]
+            description = ("Grouped by measured local sound and your taste."
+                if np.any(self.taste.anchors > 0) else "Grouped by measured sound from your local library.")
+            mix = self.describe_mix(f"Daily mix {i + 1:02}", ids,
+                description, similarity=similarity,
+                anchor=sample['artist'])
+            mixes.append(mix)
         return mixes
+
+    def describe_mix(self, title, ids, description, *, similarity=None, anchor=None):
+        indices = [self.positions[tid] for tid in ids]
+        artists = Counter(self.rows[i]['artist'] for i in indices)
+        genres = Counter(self.rows[i]['genre'] for i in indices if self.rows[i]['genre'])
+        reasons = {}
+        for i in indices:
+            evidence = self.seed_reasons(i)
+            if self.taste.liked[i]:
+                evidence.append('You liked this song.')
+            elif self.taste.signal[i] > 0.6:
+                evidence.append('Your Yam listening history favors this track.')
+            if similarity is not None and similarity[i] > 0.6 and anchor:
+                evidence.append(f'Its measured sound fits this mix, centered around {anchor}.')
+            if not evidence:
+                evidence.append(description)
+            reasons[str(self.ids[i])] = evidence[:2]
+        return {'title': title, 'tracks': ids,
+                'description': description,
+                'duration': sum(float(self.rows[i]['duration']) for i in indices),
+                'artists': [name for name, _ in artists.most_common(3)],
+                'genres': [name for name, _ in genres.most_common(2)],
+                'reasons': reasons}
+
+    def seed_reasons(self, index):
+        result = []
+        if self.taste.imported[index] > 0:
+            result.append('This track matched your imported Spotify taste.')
+        elif self.taste.imported_artist[index] > 0:
+            result.append('Its artist matches your imported Spotify taste.')
+        if self.taste.manual[index] > 0:
+            result.append('Its artist or genre matches your chosen taste.')
+        return result
 
     def collections(self):
         profile = self.taste
@@ -409,7 +467,7 @@ class Recommendations:
         if len(rotation) < self.limit:
             rotation += self.sequence(score, ~favorites, self.limit - len(rotation))
         # Reserve Discover for tracks outside recent rotation and saved songs.
-        discover = self.sequence(score, (profile.last >= 14) & ~profile.liked)
+        discover = self.sequence(score, (profile.last >= 14) & ~profile.liked & (profile.imported == 0))
         if not self.eligible.any():
             return []
         station = profile.favorite
@@ -419,16 +477,16 @@ class Recommendations:
         radio = self.sequence(
             self.score(0.6 * self.match + 0.4 * artist_match), self.eligible
         )
+        seeded = bool(np.any(profile.manual + profile.imported + profile.imported_artist))
+        title = "On Rotation" if favorites.any() else "Taste picks" if seeded else "Library picks"
         return [
-            {
-                "title": "On Rotation" if favorites.any() else "Library picks",
-                "tracks": rotation,
-            },
-            {"title": "Discover", "tracks": discover},
-            {
-                "title": station + " radio" if station else "Artist shuffle",
-                "tracks": radio,
-            },
+            self.describe_mix(title, rotation,
+                'Favorites and related sounds from your library.' if favorites.any() else
+                'Based on your chosen or imported taste.' if seeded else
+                'Local library picks while Yam learns your listening taste.'),
+            self.describe_mix('Discover', discover, 'Outside your recent Yam rotation.'),
+            self.describe_mix(station + ' radio' if station else 'Artist shuffle', radio,
+                'Related music selected from your local library.'),
         ][: len(self.rows)]
 
     def mood_mixes(self):
@@ -439,9 +497,8 @@ class Recommendations:
         for title, match in self.sound.moods():
             cutoff = max(np.median(match[usable]), match[usable].max() - 0.22)
             mask = usable & (match >= cutoff)
-            result.append(
-                {"title": title, "tracks": self.sequence(self.score(match), mask)}
-            )
+            result.append(self.describe_mix(title, self.sequence(self.score(match), mask),
+                f'Measured local sound fits the {title} mood.'))
         return result
 
     def dj(self, mood, seed=None, exclude=(), discovery="balanced"):
@@ -480,7 +537,7 @@ class Recommendations:
         artists, albums = Counter(), Counter()
         selected, reasons = [], {}
         analyzed = False
-        has_positive_anchor = bool(np.any(sound.valid & (self.taste.signal >= 0.1)))
+        has_positive_anchor = bool(np.any(sound.valid & (self.taste.anchors >= 0.1)))
         has_history = bool(np.any(np.isfinite(self.taste.last) | self.taste.liked))
         personal_scale = 1.0 if mood == "auto" else 0.48
         for _ in range(min(DJ_BATCH, int(remaining.sum()))):
@@ -504,12 +561,14 @@ class Recommendations:
             elif self.taste.signal[picked] >= 0.6:
                 evidence.append((personal_scale * history_weight * (self.taste.behavior[picked] - 0.5),
                                  "Your listening history favors this track."))
+            for seed_reason in self.seed_reasons(picked):
+                evidence.append((personal_scale * 0.2, seed_reason))
             if has_positive_anchor and sound.valid[picked] and taste[picked] > 0.6:
                 evidence.append((personal_scale * sound_weight * (taste[picked] - 0.5),
-                                 "Its sound matches music you have enjoyed."))
+                                 "Its sound matches your listening taste."))
             if self.taste.preference[picked] > 0.6:
                 evidence.append((personal_scale * preference_weight * (self.taste.preference[picked] - 0.5),
-                                 "Its artist or genre fits your listening habits."))
+                                 "Its artist or genre fits your listening taste."))
             if has_history and self.taste.novelty[picked] >= 0.35:
                 evidence.append((personal_scale * novelty_weight * self.taste.novelty[picked],
                                  "Outside your recent listening rotation."))

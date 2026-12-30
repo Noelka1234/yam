@@ -103,3 +103,17 @@ CREATE TABLE IF NOT EXISTS playback_handoffs (
     token TEXT NOT NULL, state TEXT NOT NULL,
     created INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- Music-taste priors are not synthetic listening history and never enter Replay.
+CREATE TABLE IF NOT EXISTS taste_manual (
+    user INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('artists', 'genres')),
+    value TEXT NOT NULL,
+    PRIMARY KEY(user,kind,value)
+);
+CREATE TABLE IF NOT EXISTS taste_import (
+    user INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    artist TEXT NOT NULL, title TEXT NOT NULL, album TEXT NOT NULL,
+    weight REAL NOT NULL CHECK(weight > 0 AND weight <= 4),
+    PRIMARY KEY(user,artist,title,album)
+);

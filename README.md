@@ -225,6 +225,10 @@ In **Profiles & settings** you can change your password or sign out other device
 
 CSS applies to the signed-in player. Use `:scope` to change theme variables. Scripts run in a separate worker on track, play state, page and theme changes, with a one-second limit. Use `yam.track`, `yam.playing`, `yam.page` and `yam.theme` with `yam.css(text)`, `yam.title(text)` and `yam.caption(text)`. Direct DOM access, external resources and network calls are disabled.
 
+### Personalize your taste
+
+Choose favorite artists and genres or import Spotify music listening history into your own profile, then use DJ and Daily Mixes with your local library. [Music taste guide](docs/taste-import.md).
+
 ### Moving from Navidrome
 
 Import one account’s favorites, playlists and available listening history from a private local backup. Start Yam, create the destination profile and scan your music first. Then run `./yam.sh migrate` to preview an import; the helper prompts for the backup and account names. See [the migration guide](docs/navidrome-import.md) for reviewing and applying the migration safely.

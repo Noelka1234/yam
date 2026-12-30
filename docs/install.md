@@ -14,6 +14,13 @@ If a command fails, check the daemon, local Docker context and your account’s 
 
 Start with a small folder of music you can use. Keep the installation on a Linux filesystem that supports private permissions and hard links. The first build needs internet for the base image, FFmpeg and Python dependencies. No registry login or extra service is required. After setup, the server and web player work on your LAN without internet.
 
+## Install from a single Compose file
+
+For a fresh beta 2 project, [the remote-source Compose option](source-compose.md)
+lets Docker build the reviewed source directly. No source checkout or host Git
+installation is needed. The managed helper below remains the recommended
+method if you want its guided setup and backed-up upgrade workflow.
+
 ## Install without Git
 
 Download **Source code (tar.gz)** from [beta 2](https://github.com/Noelka1234/yam/releases/tag/v0.1.0-beta.2) or choose a reviewed source revision. Transfer the archive to the host as `yam-source.tar.gz`. From its parent directory use a new, empty installation path. Stop if that directory exists.

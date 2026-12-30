@@ -6,6 +6,7 @@ import { clock, createPlayer } from './player.js'
 import { replayReport } from './replay.js'
 import { openTransitionEditor } from './transition-editor.js'
 import { createPresence } from './presence.js'
+import { spotifyTaste } from './taste-import.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -24,6 +25,8 @@ const brand = '<div class="brand"><img src="/icon.svg" width="36" alt="">Yam</di
 const btn = (action, symbol, label, attr = '') =>
   `<button data-act="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${attr}>${icon(symbol)}</button>`
 const tracks = new Map()
+const artistPortraits = new Map()
+const artistPortraitCredits = new Map()
 const libraryViews = new Map()
 const sortablePage = () => ['songs', 'search', 'likes'].includes(page)
 const libraryView = () => {
@@ -414,13 +417,22 @@ function cover(t) {
   for (const char of t.album + t.album_artist) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return `<span class="cover abstract motif${hash % 4}" style="--h:${hash % 360};--rot:${hash % 120}deg"></span>`
 }
-// Offline artist identity: never represent a guest with another artist's cover.
+// Offline artist identity: optional local portrait, otherwise initials.
 function artistAvatar(name) {
   const words = String(name).normalize('NFC').match(/[\p{L}\p{N}]+/gu) || []
   const initials = words.slice(0, 2).map(word => Array.from(word)[0].toLocaleUpperCase()).join('') || '?'
   let hash = 0
   for (const char of String(name).normalize('NFC')) hash = (hash * 31 + char.codePointAt(0)) >>> 0
-  return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}</span>`
+  const art = artistPortraits.get(name)
+  const portrait = /^[a-f0-9]{64}\.(jpg|png|webp)$/.test(art || '')
+    ? `<img class="artist-portrait" loading="lazy" src="/api/art/${esc(art)}" alt="">` : ''
+  return `<span class="cover artist-avatar" aria-hidden="true" style="--artist-hue:${hash % 360}">${esc(initials)}${portrait}</span>`
+}
+function artistPhotoCredit(name) {
+  const credit = artistPortraitCredits.get(name)
+  if (!credit) return ''
+  const fields = [['title', 'Photo'], ['creator', 'By'], ['source', 'Source'], ['license', 'License'], ['license_url', 'License URL'], ['changes', 'Changes']]
+  return `<details class="artist-photo-credit"><summary>Photo credit</summary>${fields.filter(([key]) => credit[key]).map(([key, label]) => `<p><b>${label}:</b> ${esc(credit[key])}</p>`).join('')}</details>`
 }
 const likeButton = (id) =>
   btn('like', 'heart', 'Like song', `data-id="${id}" aria-pressed="${me.likes.includes(id)}"`)
@@ -519,7 +531,7 @@ function song(t, i, drawer = false) {
   const active = queued ? player.index === i : player.current()?.id === t.id
   return `<div class="row ${active ? 'current' : ''}" data-id="${t.id}">
     <button class="song" data-act="${queued ? 'jump' : 'play'}" data-index="${i}" aria-label="Play ${esc(t.title)}">
-      <span class="num">${i + 1}</span>${cover(t)}<span><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span></button>
+      <span class="num">${i + 1}</span>${cover(t)}<span><b>${esc(t.title)}</b><span>${esc(t.artist)}</span>${page === 'daily' && selected?.reasons?.[t.id]?.[0] ? `<small class="mix-track-reason">${esc(selected.reasons[t.id][0])}</small>` : ''}</span></button>
     <button class="album" data-act="album" data-id="${t.id}">${esc(t.album)}</button>
     ${likeButton(t.id)}<time>${clock(t.duration)}</time>${btn('more', 'more', 'Song options', `data-id="${t.id}" data-index="${i}"`)}</div>`
 }
@@ -575,7 +587,7 @@ function djControls() {
       ${djLoading && !active ? '<p role="status">Choosing your tracks…</p>' :
         djError && !active ? `<p role="status">${esc(djError)}</p>` :
         !picks.length ? '<p role="status">No eligible tracks yet. Scan or add songs to your library, then refresh.</p>' :
-        `<ol class="dj-tracks">${visible.map((song, i) => `<li class="dj-track ${active && i === 0 ? 'dj-current' : ''}">${cover(song)}<div><b>${esc(song.title)}</b><span>${esc(song.artist)}</span><small>${esc(reason(song) || (active && i === 0 ? 'Current song' : 'Selected for this session'))}</small></div><i>${active && i === 0 ? 'Current' : String(i + (active ? 0 : 1)).padStart(2, '0')}</i></li>`).join('')}</ol>
+        `<ol class="dj-tracks">${visible.map((song, i) => `<li class="dj-track ${active && i === 0 ? 'dj-current' : ''}">${cover(song)}<div><b>${esc(song.title)}</b><span>${esc(song.artist)}</span><small>${esc(songContext(song))}</small><small>${esc(reason(song) || (active && i === 0 ? 'Current song' : 'Selected for this session'))}</small></div><i>${active && i === 0 ? 'Current' : String(i + (active ? 0 : 1)).padStart(2, '0')}</i></li>`).join('')}</ol>
         ${picks.length > 3 ? `<button class="subtle dj-more" data-act="moreDj" aria-expanded="${djShowAll}">${djShowAll ? 'Show less' : 'See all ' + picks.length + ' tracks'}</button>` : ''}`}
       <p class="dj-caption">${active ? 'Yam chooses more tracks as you listen.' : 'These are the tracks you’ll start with. Nothing plays until you press Play DJ.'}</p>
     </div></section>`
@@ -706,6 +718,106 @@ function timedMix() {
   settings()
   dialog.showModal()
 }
+const tasteSummary = stats => `${counted(stats.tracks, 'track preference')} · ${stats.matched} matched · ${stats.ambiguous} ambiguous · ${stats.unmatched} unmatched · ${counted(stats.artists, 'artist')} in your library`
+const mixArtistsAndLength = mix => [mix.artists?.join(' · ') || mixArtists(mix),
+  mix.genres?.join(' / '), mix.duration ? Math.round(mix.duration / 60) + ' min' : ''].filter(Boolean).join(' · ')
+const mixDetails = mix => [mix.description || descriptions[mix.title], mixArtistsAndLength(mix)].filter(Boolean).join(' · ')
+const songContext = song => [song.album, song.year, song.genre,
+  song.bpm ? Math.round(song.bpm) + ' BPM' : '', song.musical_key].filter(Boolean).join(' · ')
+async function tasteProfile() {
+  const profile = me.profileKey
+  const current = await api('taste')
+  if (me?.profileKey !== profile) return
+  dialog.innerHTML = `<section class="taste-profile">
+    ${heading('Your music taste', btn('dismiss', 'close', 'Close'))}
+    <p>Optional preferences for your Daily Mixes and DJ. Choose favorites or import listening history from Spotify. Yam recommends only music in your own library.</p>
+    <form id="taste-manual">
+      <h3>Favorite artists and genres</h3>
+      <label>Artists (one name per line)<textarea name="artists" rows="3" maxlength="9050" placeholder="${esc(artistNames.slice(0, 2).join('\n'))}">${esc(current.manual.artists.join('\n'))}</textarea></label>
+      <label>Genres (one name per line)<textarea name="genres" rows="2" maxlength="9050" placeholder="${esc([...new Set([...tracks.values()].map(song => song.genre).filter(Boolean))].slice(0, 2).join('\n'))}">${esc(current.manual.genres.join('\n'))}</textarea></label>
+      <p>Use names from your library. Leave empty to remove manual preferences.</p>
+      <button class="primary">Save favorites</button>
+    </form>
+    <form id="taste-import">
+      <h3>Spotify listening history</h3>
+      <p>Select the music history JSON files from Spotify’s Download your data export, not the entire ZIP archive. Files are read in this browser; only track names and aggregated preferences go to your Yam server.</p>
+      <p id="taste-existing">${esc(current.spotify.tracks ? tasteSummary(current.spotify) : 'No imported taste yet.')}</p>
+      <label>Spotify streaming history JSON<input type="file" name="files" multiple accept=".json,application/json"></label>
+      <button type="submit" class="secondary" id="taste-preview">Preview import</button>
+      <p id="taste-preview-result" role="status"></p>
+      <div class="actions"><button type="button" class="primary" id="taste-apply" disabled>Replace imported taste</button>
+      <button type="button" class="secondary" id="taste-remove" ${current.spotify.tracks ? '' : 'disabled'}>Remove import</button></div>
+      <p>Imported taste never changes Yam listening history or liked songs. Ambiguous tracks are not matched automatically; known artists can still influence mixes. Apple Music data import is not available yet; use manual favorites for now.</p>
+    </form><p class="error" role="alert"></p></section>`
+  const section = dialog.querySelector('.taste-profile')
+  const active = () => dialog.open && section.isConnected && me?.profileKey === profile
+  const manual = section.querySelector('#taste-manual'), imported = section.querySelector('#taste-import')
+  const previewResult = section.querySelector('#taste-preview-result')
+  const apply = section.querySelector('#taste-apply'), remove = section.querySelector('#taste-remove')
+  const error = section.querySelector('.error')
+  let entries = null, busy = false
+  const refresh = async message => {
+    if (me?.profileKey !== profile) return
+    // Invalidate stale DJ previews; don't replace any playing session.
+    djPlan = null
+    djPaintKey = null
+    djRequest++
+    djLoading = false
+    const result = await api('mixes')
+    if (!active()) return
+    daily = result
+    dialog.close()
+    render()
+    notify(message, true)
+  }
+  const run = async handler => {
+    if (busy) return
+    busy = true
+    error.textContent = ''
+    const buttons = [...section.querySelectorAll('button:not([data-act="dismiss"]), input, textarea')]
+    const previous = buttons.map(button => button.disabled)
+    buttons.forEach(button => { button.disabled = true })
+    try { await handler() }
+    catch (e) { if (active()) error.textContent = e.message }
+    finally {
+      buttons.forEach((button, index) => { button.disabled = previous[index] })
+      apply.disabled = !entries
+      busy = false
+    }
+  }
+  const names = value => value.split('\n').map(s => s.trim()).filter(Boolean)
+  manual.onsubmit = event => {
+    event.preventDefault()
+    run(async () => {
+      await api('taste/manual', 'PUT', { artists: names(manual.elements.artists.value), genres: names(manual.elements.genres.value) })
+      await refresh('Music taste saved')
+    })
+  }
+  imported.elements.files.onchange = () => { entries = null; apply.disabled = true; previewResult.textContent = '' }
+  imported.onsubmit = event => {
+    event.preventDefault()
+    run(async () => {
+      entries = null
+      previewResult.textContent = ''
+      const summary = await spotifyTaste(imported.elements.files.files)
+      if (!active()) return
+      const result = await api('taste/spotify/preview', 'POST', { entries: summary })
+      if (!active()) return
+      entries = summary
+      previewResult.textContent = tasteSummary(result.spotify)
+    })
+  }
+  apply.onclick = () => run(async () => {
+    if (!entries) return
+    await api('taste/spotify', 'PUT', { entries })
+    await refresh('Imported taste saved')
+  })
+  remove.onclick = () => run(async () => {
+    await api('taste/spotify', 'DELETE')
+    await refresh('Imported taste removed')
+  })
+  dialog.showModal()
+}
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
 
@@ -721,13 +833,13 @@ function mixLibrary() {
         return `<div class="mix-row">
           ${btn('playStation', 'play', 'Play ' + mix.title, attrs)}
           <button data-act="openMix" ${attrs}>
-          ${cover(picks[0])}<span class="mix-name"><b>${esc(mix.title)}</b><span>${esc(descriptions[mix.title] || mixArtists(mix))}</span></span>
+          ${cover(picks[0])}<span class="mix-name"><b>${esc(mix.title)}</b><span>${esc(mixArtistsAndLength(mix))}</span>${mix.description ? `<small>${esc(mix.description)}</small>` : ''}</span>
           <span class="mix-count">${counted(picks.length, 'song')}</span>${icon('arrow', 18)}</button></div>`
       })
       .join('')}</div></section>`
   }
   return (
-    `<div class="heading"><h1>Mixes</h1><button class="secondary" data-act="timedMix">${icon('time', 18)} Timed mix</button></div>` + djControls() +
+    `<div class="heading"><h1>Mixes</h1><div class="actions"><button class="secondary" data-act="tasteProfile">Your music taste</button><button class="secondary" data-act="timedMix">${icon('time', 18)} Timed mix</button></div></div>` + djControls() +
     section('daily', 'Daily mixes', 'Songs grouped by sound, refreshed each day.') +
     section('mixes', 'For you', 'Based on your likes, plays and skips.') +
     (section('moods', 'By mood', 'Selected by tempo, energy and tone.') ||
@@ -814,10 +926,10 @@ function listening() {
     ${document.body.dataset.glass ? `<div class="glass-next">
       ${next ? cover(next) : ''}
       <div><small>${next ? 'UP NEXT' : 'END OF QUEUE'}</small>
-      ${next ? `<b>${esc(next.title)}</b><span>${esc(next.artist)}</span>` : ''}</div>
+      ${next ? `<b>${esc(next.title)}</b><span>${esc(next.artist)}</span><small>${esc(songContext(next))}</small>` : ''}</div>
       ${btn('queue', 'queue', 'View queue')}</div>` : `
     ${heading('Play queue', learn('queue', 'View queue'))}
-    <p>${next ? 'Next in queue · ' + esc(next.title) + ' · ' + esc(next.artist) : 'End of queue'}</p>`}`
+    <p>${next ? 'Next in queue · ' + esc(next.title) + ' · ' + esc(next.artist) + ' · ' + esc(songContext(next)) : 'End of queue'}</p>`}`
 }
 function closeQueue(focus = false) {
   const drawer = $('#up-next')
@@ -920,6 +1032,7 @@ function settings() {
     <article>${heading(me.name, avatars())}<p>${me.admin ? 'Administrator' : 'Listener'} · ${esc(location.host)}</p>
     <div class="actions">${me.admin ? '<button class="primary" data-act="user">Add profile</button>' : ''}
     <button class="secondary" data-act="logout">Sign out</button>${learn('server', 'Change server')}</div></article>
+    <article>${heading('Your music taste')}<p>Personalize DJ and Daily Mixes without any streaming service connection.</p><button class="secondary" data-act="tasteProfile">Manage music taste</button></article>
     <article>${heading('Appearance', learn('customize', 'Custom CSS &amp; JavaScript'))}<div class="actions">
       <button class="theme" data-theme="glass" data-act="previewGlass"><i></i>Transparent</button>
       ${[
@@ -1052,7 +1165,7 @@ function render() {
       // A background scan or a new day must not change an open track list.
       rows = fromIds(selected.tracks)
       title = selected.title
-      sub = selected.subtitle || descriptions[title] || mixArtists(selected)
+      sub = selected.subtitle || mixDetails(selected)
       extra = learn('mixes', 'All mixes')
     }
     if (page === 'likes') rows = fromIds(me.likes)
@@ -1101,6 +1214,7 @@ function render() {
     html =
       `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : page === 'artist' ? artistAvatar(title) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
+      ${page === 'artist' ? artistPhotoCredit(title) : ''}
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
@@ -1211,6 +1325,9 @@ async function action(b) {
   if (act === 'artist') return go('artist', b.dataset.artist || trackArtists(tracks.get(id))[0])
   if (Object.hasOwn(labels, act) || ['playlist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'tasteProfile':
+      await tasteProfile()
+      break
     case 'timedMix':
       timedMix()
       break
@@ -1585,6 +1702,8 @@ async function catalogue() {
   const [data, mixes] = await Promise.all([loadTracks(), api('mixes')])
   daily = mixes
   tracks.clear()
+  artistPortraits.clear()
+  artistPortraitCredits.clear()
   const records = new Map(),
     artists = new Set()
   for (const t of data) {
@@ -1592,7 +1711,14 @@ async function catalogue() {
     tracks.set(t.id, t)
     const key = albumKey(t)
     if (!records.has(key) || !records.get(key).art && t.art) records.set(key, t)
-    for (const name of trackArtists(t)) artists.add(name)
+    for (const name of trackArtists(t)) {
+      artists.add(name)
+      if (t.artist_portraits?.[name]) {
+        artistPortraits.set(name, t.artist_portraits[name])
+        if (t.artist_portrait_credits?.[name]) artistPortraitCredits.set(name, t.artist_portrait_credits[name])
+        else artistPortraitCredits.delete(name)
+      }
+    }
   }
   albums = [...records.values()]
   artistNames = [...artists].sort((a, b) => a.localeCompare(b))
@@ -1601,7 +1727,8 @@ document.addEventListener(
   'error',
   (event) => {
     const img = event.target
-    if (img instanceof HTMLImageElement && img.matches('.cover') && !img.src.endsWith('/icon.svg'))
+    if (img instanceof HTMLImageElement && img.matches('.artist-portrait')) img.remove()
+    else if (img instanceof HTMLImageElement && img.matches('.cover') && !img.src.endsWith('/icon.svg'))
       img.src = '/icon.svg'
   },
   true,

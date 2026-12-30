@@ -225,6 +225,10 @@ In **Profiles & settings** you can change your password or sign out other device
 
 CSS applies to the signed-in player. Use `:scope` to change theme variables. Scripts run in a separate worker on track, play state, page and theme changes, with a one-second limit. Use `yam.track`, `yam.playing`, `yam.page` and `yam.theme` with `yam.css(text)`, `yam.title(text)` and `yam.caption(text)`. Direct DOM access, external resources and network calls are disabled.
 
+### Personalize your taste
+
+Choose favorite artists and genres or import Spotify music listening history into your own profile, then use DJ and Daily Mixes with your local library. [Music taste guide](docs/taste-import.md).
+
 ### Moving from Navidrome
 
 Import one account’s favorites, playlists and available listening history from a private local backup. Start Yam, create the destination profile and scan your music first. Then run `./yam.sh migrate` to preview an import; the helper prompts for the backup and account names. See [the migration guide](docs/navidrome-import.md) for reviewing and applying the migration safely.
@@ -305,6 +309,10 @@ The responsive PWA remains available. The Flutter source in [apps/mobile](apps/m
 ### Smart album grouping
 
 Yam groups tracks on the server and shares the same album identity with web and mobile clients. It uses normalized release titles and album artists, embedded MusicBrainz release IDs, year, disc and track positions, and matching local folders or cover art when tags are incomplete. Missing album-artist tags and featured artists can be reconciled; known different releases and conflicting editions stay separate. Yam never rewrites audio files or tags. Existing libraries refresh their album metadata automatically on the first scan after upgrading; track IDs, likes and playlists stay intact.
+
+### Optional offline artist portraits
+
+Use local artist photos, with stable initials when no portrait is available. The optional pilot pack contains eleven individually attributed photos and is not installed by default. See the [portrait import guide and license information](docs/artist-portraits.md).
 
 ### Audio and metadata
 

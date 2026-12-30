@@ -9,7 +9,7 @@ const presets = {
   Warm: [2, 3, 3, 2, 1, 0, -1, -1, -2, -2],
 }
 
-export function createEqualizer(audio, initial, api, notify) {
+export function createEqualizer(audio, initial, api, notify, {nativePlayback = false, onSaved = () => {}} = {}) {
   let context,
     volume,
     directGain,
@@ -24,7 +24,7 @@ export function createEqualizer(audio, initial, api, notify) {
     filters.forEach((f, i) => f.gain.setTargetAtTime(values[i], context.currentTime, 0.015))
   }
   function wake(eq = settings, scheduled = false, resume = true) {
-    if (!AudioEngine) return
+    if (nativePlayback || !AudioEngine) return
     if (!context && (eq.enabled || scheduled)) {
       context = new AudioEngine()
       volume = context.createGain()
@@ -53,7 +53,9 @@ export function createEqualizer(audio, initial, api, notify) {
       if (directGain) directGain.gain.setTargetAtTime(1, context.currentTime, .008)
       return
     }
-    if (!AudioEngine) return
+    // Never force an iOS Home Screen media element onto a Web Audio graph.
+    // The operating system's hardware volume is authoritative there.
+    if (nativePlayback || !AudioEngine) return
     const newGraph = !context
     wake(settings, true, false)
     // Keep scheduled decks on the shared EQ input, not this media-only gain.
@@ -64,7 +66,7 @@ export function createEqualizer(audio, initial, api, notify) {
     if (!audio.paused) wake(settings)
   }
   function open() {
-    if (!AudioEngine) return notify('This browser does not support the equalizer.')
+    if (!AudioEngine && !nativePlayback) return notify('This browser does not support the equalizer.')
     const dialog = document.querySelector('dialog')
     const draft = { enabled: settings.enabled, bands: settings.bands.slice() }
     dialog.classList.add('eq')
@@ -80,7 +82,7 @@ export function createEqualizer(audio, initial, api, notify) {
         ${freq < 1000 ? freq : freq / 1000 + 'k'}</label>`,
         )
         .join('')}</div>
-      <p>Gain in dB · Frequency in Hz</p><div class="error" role="alert"></div>
+      <p>Gain in dB · Frequency in Hz${nativePlayback ? ' · Applied by your server on Save; no live preview.' : ''}</p><div class="error" role="alert"></div>
       <div class="actions"><button type="button" data-act="dismiss">Cancel</button>
       <button class="primary">Save EQ ${icon('check', 16)}</button></div></form>`
     const toggle = dialog.querySelector('.bypass')
@@ -102,8 +104,10 @@ export function createEqualizer(audio, initial, api, notify) {
         s.previousElementSibling.value = (v > 0 ? '+' : '') + v
         s.setAttribute('aria-valuetext', v + ' dB')
       })
-      wake(draft, false, !audio.paused)
-      apply(draft)
+      if (!nativePlayback) {
+        wake(draft, false, !audio.paused)
+        apply(draft)
+      }
     }
     toggle.onclick = () => {
       draft.enabled = !draft.enabled
@@ -138,6 +142,7 @@ export function createEqualizer(audio, initial, api, notify) {
         settings = saved
         document.querySelector('#equalizer').setAttribute('aria-pressed', saved.enabled)
         dialog.close()
+        onSaved()
         notify('Equalizer saved', true)
       } catch (error) {
         dialog.querySelector('.error').textContent = error.message
@@ -147,5 +152,5 @@ export function createEqualizer(audio, initial, api, notify) {
     dialog.showModal()
   }
   document.querySelector('#equalizer').setAttribute('aria-pressed', settings.enabled)
-  return { wake, open, setDirectVolume }
+  return { wake, open, setDirectVolume, get enabled() { return settings.enabled } }
 }

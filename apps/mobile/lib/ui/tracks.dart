@@ -1,12 +1,13 @@
 part of 'shell.dart';
 
 class _Track extends StatelessWidget {
-  const _Track(this.songs, this.index, {this.scope, this.playlist, this.queue = false});
+  const _Track(this.songs, this.index, {this.scope, this.playlist, this.queue = false, this.reason});
   final List<Song> songs;
   final int index;
   final Playlist? playlist;
   final String? scope;
   final bool queue;
+  final String? reason;
   @override
   Widget build(BuildContext context) {
     final library = context.library;
@@ -19,6 +20,7 @@ class _Track extends StatelessWidget {
             ? index == selected.$2
             : selected.$1 == song.id;
         return ListTile(
+          isThreeLine: reason != null,
           visualDensity: VisualDensity.compact,
           contentPadding: const EdgeInsets.only(left: gutter, right: 4),
           minVerticalPadding: 9,
@@ -62,12 +64,12 @@ class _Track extends StatelessWidget {
                   ),
                 ),
               Expanded(
-                child: Text(
-                  song.artist,
-                  style: context.note,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(song.artist, style: context.note, maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                  if (reason != null) Text(reason!, style: context.note, maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                ]),
               ),
             ],
           ),
@@ -120,6 +122,7 @@ class _Collection extends StatelessWidget {
     this.artistAvatar,
     this.playlistId,
     this.mixKey,
+    this.reasons = const {},
     this.liked = false,
   });
   final String name;
@@ -129,6 +132,7 @@ class _Collection extends StatelessWidget {
   final String? artistAvatar;
   final int? playlistId;
   final String? mixKey;
+  final Map<int, List<String>> reasons;
   final bool liked;
   @override
   Widget build(BuildContext context) {
@@ -153,7 +157,15 @@ class _Collection extends StatelessWidget {
         itemCount: songs.length + 1,
         padding: const EdgeInsets.only(bottom: 18),
         itemBuilder: (context, index) {
-          if (index > 0) return _Track(songs, index - 1, playlist: list, scope: scope);
+          if (index > 0) {
+            return _Track(
+              songs,
+              index - 1,
+              playlist: list,
+              scope: scope,
+              reason: reasons[songs[index - 1].id]?.firstOrNull,
+            );
+          }
           return Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 14),
             child: Column(
@@ -175,6 +187,23 @@ class _Collection extends StatelessWidget {
                   ].nonNulls.join(' · '),
                   style: context.note,
                 ),
+                if (artistAvatar != null && library.catalogue.artistPortraitCredits[artistAvatar] != null)
+                  TextButton(
+                    onPressed: () {
+                      final credit = library.catalogue.artistPortraitCredits[artistAvatar]!;
+                      const labels = {'title': 'Photo', 'creator': 'By', 'source': 'Source',
+                        'license': 'License', 'license_url': 'License URL', 'changes': 'Changes'};
+                      showDialog<void>(context: context, builder: (context) => AlertDialog(
+                        title: const Text('Photo credit'),
+                        content: SingleChildScrollView(child: SelectableText([
+                          for (final entry in labels.entries)
+                            if (credit[entry.key] != null) '${entry.value}: ${credit[entry.key]}',
+                        ].join('\n\n'))),
+                        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+                      ));
+                    },
+                    child: const Text('Photo credit'),
+                  ),
                 const SizedBox(height: 18),
                 if (songs.isEmpty)
                   Text(

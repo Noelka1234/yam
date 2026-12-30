@@ -333,25 +333,70 @@ String artistInitials(String name) {
   return initials.isEmpty ? '?' : initials;
 }
 
-/// Stable offline initials, with no album artwork or network lookup.
-class ArtistAvatar extends StatelessWidget {
+/// Optional local server portrait; initials remain visible if unavailable.
+class ArtistAvatar extends StatefulWidget {
   const ArtistAvatar(this.name, {required this.size, super.key});
   final String name;
   final double size;
   @override
+  State<ArtistAvatar> createState() => _ArtistAvatarState();
+}
+
+class _ArtistAvatarState extends State<ArtistAvatar> {
+  Future<Uint8List?>? _bytes;
+  Object? _identity;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(ArtistAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _resolve();
+  }
+
+  void _resolve() {
+    final store = context.library;
+    final art = store.catalogue.artistPortraits[widget.name];
+    final identity = (art, store.files, store.offline, store.api);
+    if (_identity == identity) return;
+    _identity = identity;
+    _bytes = art == null ? null : store.files?.coverBytes(
+      store.offline ? null : store.api, art,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final name = widget.name, size = widget.size;
     var hash = 0;
     for (final rune in name.runes) { hash = (hash * 31 + rune) & 0xffffffff; }
     final tint = HSLColor.fromAHSL(1, (hash % 360).toDouble(), .32, .5).toColor();
     final fill = Color.lerp(context.colors.surface, tint, .24)!;
+    final placeholder = DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: fill,
+      border: Border.all(color: context.colors.outlineVariant)),
+      child: Center(child: Padding(padding: EdgeInsets.all(size * .14), child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(artistInitials(name), style: TextStyle(color: context.colors.onSurface,
+          fontSize: size * .30, fontWeight: FontWeight.w600, letterSpacing: -size * .012)),
+      ))),
+    );
     return ExcludeSemantics(child: SizedBox.square(dimension: size,
-      child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: fill,
-        border: Border.all(color: context.colors.outlineVariant)),
-        child: Center(child: Padding(padding: EdgeInsets.all(size * .14), child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(artistInitials(name), style: TextStyle(color: context.colors.onSurface,
-            fontSize: size * .30, fontWeight: FontWeight.w600, letterSpacing: -size * .012)),
-        ))),
+      child: _bytes == null ? placeholder : FutureBuilder<Uint8List?>(
+        key: ValueKey(_identity),
+        future: _bytes,
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (snapshot.connectionState != ConnectionState.done || bytes == null) return placeholder;
+          return ClipOval(child: Image.memory(bytes, fit: BoxFit.cover,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(64, 768).toInt(),
+            frameBuilder: (_, child, frame, synchronous) => synchronous || frame != null ? child : placeholder,
+            errorBuilder: (_, _, _) => placeholder,
+          ));
+        },
       ),
     ));
   }

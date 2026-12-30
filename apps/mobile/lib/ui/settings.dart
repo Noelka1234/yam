@@ -55,6 +55,10 @@ class _Settings extends StatelessWidget {
             ),
           ),
           if (!library.offline) ...[
+            const Heading('Music taste'),
+            ListTile(leading: const Icon(Icons.tune), title: const Text('Manage music taste'),
+              subtitle: const Text('Personalize your DJ and Daily Mixes'),
+              onTap: () => context.open(const _TasteProfile())),
             const Heading('Appearance'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: gutter),
@@ -374,5 +378,116 @@ class _EqualizerState extends State<_Equalizer> {
         ),
       ],
     );
+  }
+}
+
+
+class _TasteProfile extends StatefulWidget {
+  const _TasteProfile();
+  @override
+  State<_TasteProfile> createState() => _TasteProfileState();
+}
+
+class _TasteProfileState extends State<_TasteProfile> {
+  final artists = TextEditingController();
+  final genres = TextEditingController();
+  Json? data;
+  Object? loadedProfile;
+  String? error;
+  bool started = false, busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!started) {
+      started = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_load()); });
+    }
+  }
+
+  @override
+  void dispose() {
+    artists.dispose();
+    genres.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final library = context.library;
+    setState(() { busy = true; error = null; });
+    try {
+      final client = library.online;
+      final value = await client.get('taste');
+      if (!mounted || library.api != client) return;
+      setState(() {
+        data = value;
+        loadedProfile = client;
+        artists.text = (value['manual']['artists'] as List).join('\n');
+        genres.text = (value['manual']['genres'] as List).join('\n');
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = describeFailure(e));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  List<String> _names(String text) => text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+
+  Future<void> _save({bool remove = false}) async {
+    final library = context.library;
+    setState(() { busy = true; error = null; });
+    try {
+      final client = library.online;
+      if (client != loadedProfile) {
+        setState(() { data = null; error = 'Profile changed. Open music taste again.'; });
+        return;
+      }
+      final value = remove
+        ? await client.send('taste/spotify', method: 'DELETE')
+        : await client.send('taste/manual', method: 'PUT', data: {
+          'artists': _names(artists.text), 'genres': _names(genres.text),
+        });
+      if (!mounted || library.api != client) return;
+      setState(() => data = value);
+      await library.tasteChanged();
+      if (mounted) library.show(remove ? 'Imported taste removed' : 'Music taste saved');
+    } catch (e) {
+      if (mounted) setState(() => error = describeFailure(e));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = data?['spotify'] as Map?;
+    final count = stats?['tracks'] ?? 0;
+    return _Screen('Your music taste', ListView(
+      padding: const EdgeInsets.all(gutter), children: [
+        const Text('Optional preferences for your Daily Mixes and DJ. Choose favorites from your own library.'),
+        const SizedBox(height: 16),
+        if (data != null) ...[
+          TextField(controller: artists, enabled: !busy, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Favorite artists (one per line)')),
+          const SizedBox(height: 12),
+          TextField(controller: genres, enabled: !busy, maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Favorite genres (one per line)')),
+          const SizedBox(height: 12),
+          GlassAction.icon(onPressed: busy ? null : () => unawaited(_save()),
+            icon: const Icon(Icons.check), label: const Text('Save favorites')),
+          const SizedBox(height: 24),
+          Text('Imported Spotify taste', style: context.display(23)),
+          const SizedBox(height: 8),
+          Text(count == 0 ? 'No imported taste yet.' : '$count preferences · ${stats?['matched']} matched · ${stats?['artists']} artists in your library'),
+          const SizedBox(height: 8),
+          const Text('Open your Yam server in a browser and select Music taste to import Spotify streaming history JSON. Imported taste also works in this app. No Spotify login or external connection is required.'),
+          if (count != 0) TextButton(onPressed: busy ? null : () => unawaited(_save(remove: true)),
+            child: const Text('Remove imported taste')),
+          const Text('Apple Music import is not available yet. Use favorite artists and genres instead.'),
+        ],
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) ...[
+          Text(error!),
+          if (data == null) TextButton(onPressed: busy ? null : () => unawaited(_load()), child: const Text('Try again')),
+        ],
+      ],
+    ));
   }
 }

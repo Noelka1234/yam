@@ -9,6 +9,20 @@ export const clock = (seconds) => {
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
+// iOS Home Screen apps can freeze an AudioContext when backgrounded even
+// when a media element is routed through it. Keep the audible source on the
+// native HTMLAudioElement there, including on iPadOS desktop-style UA.
+export function prefersNativeBackgroundPlayback(nav, matchMode) {
+  const appleMobile = /iPhone|iPad|iPod/.test(nav.userAgent || '') ||
+    nav.platform === 'MacIntel' && nav.maxTouchPoints > 1
+  return !!(appleMobile && (nav.standalone === true || matchMode?.('(display-mode: standalone)')?.matches))
+}
+
+export function setPlaybackAudioSession(nav) {
+  try { if (nav.audioSession) nav.audioSession.type = 'playback' }
+  catch { /* Older/unsupported browsers retain normal media behavior. */ }
+}
+
 export function createPlayer({
   tracks,
   state,
@@ -22,6 +36,8 @@ export function createPlayer({
   listeningChanged = () => {},
 }) {
   const audio = document.querySelector('audio')
+  const nativeBackground = prefersNativeBackgroundPlayback(navigator, window.matchMedia?.bind(window))
+  if (nativeBackground) setPlaybackAudioSession(navigator)
   const el = (id) => document.getElementById(id)
   let queue = [],
     index = 0,
@@ -121,13 +137,18 @@ export function createPlayer({
     }
     if (queue.length) order.unshift(index)
   }
-  const equalizer = createEqualizer(audio, eq, api, notify)
+  const equalizer = createEqualizer(audio, eq, api, notify, {
+    nativePlayback: nativeBackground,
+    onSaved() {
+      if (nativeBackground && current()) source(position(), isPlaying(), el('convert').checked, true)
+    },
+  })
   const preference = 'yam.transitions.' + profile
   let mode = 'direct',
     fade = 4,
     timed = false,
     timeline
-  const supported = !!(window.AudioContext || window.webkitAudioContext)
+  const supported = !nativeBackground && !!(window.AudioContext || window.webkitAudioContext)
   try {
     const saved = JSON.parse(localStorage.getItem(preference))
     if (['gapless', 'crossfade'].includes(saved?.mode)) mode = saved.mode
@@ -189,7 +210,7 @@ export function createPlayer({
     if (value.preset === 'smart') return smartSetting(value.strength, value.maxOverlap)
     return value.preset === 'off' ? 0 : value.seconds
   }
-  const useTimed = () => scope || temporary ? !!overlap() || mode === 'gapless' : mode !== 'direct'
+  const useTimed = () => !nativeBackground && (scope || temporary ? !!overlap() || mode === 'gapless' : mode !== 'direct')
   const scheduledNext = () => useTimed() ? nextChoice() : null
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
@@ -212,6 +233,7 @@ export function createPlayer({
     }
     select.value = mode
     slider.value = fade
+    select.disabled = slider.disabled = nativeBackground
     function draw() {
       label.hidden = mode !== 'crossfade'
       const value = slider.value + ' s'
@@ -219,7 +241,9 @@ export function createPlayer({
       slider.setAttribute('aria-valuetext', slider.value + ' seconds')
       slider.style.setProperty('--progress', ((slider.value - 1) / 9) * 100 + '%')
       el('transition-note').textContent =
-        !supported && mode !== 'direct'
+        nativeBackground
+            ? 'iPhone / iPad Home Screen playback uses native audio for background listening. Advanced fades and gapless processing are unavailable here; saved settings are kept.'
+          : !supported && mode !== 'direct'
             ? 'This browser preloads songs. Precise timing and fades depend on media support.'
             : mode === 'direct'
               ? 'Play each file as a separate stream. Saved for this profile on this device.'
@@ -362,6 +386,7 @@ export function createPlayer({
       serverEq: !graph && eq.enabled,
       ...graph,
       profile,
+      trimQuietOutro: () => mode === 'gapless',
       next: scheduledNext,
       queueNext: nextChoice,
       tick,
@@ -398,6 +423,7 @@ export function createPlayer({
     interacted = true
     if (following) queueChanged()
     requestedPlay = true
+    if (nativeBackground) setPlaybackAudioSession(navigator)
     if (timed) {
       if (timeline?.running) return
       try {
@@ -427,6 +453,10 @@ export function createPlayer({
     timeline?.stop()
     timed = useTimed() && !direct
     requestedPlay = resume
+    const serverEq = nativeBackground && equalizer.enabled
+    // Keep EQ processing off the iOS Web Audio graph. The existing authenticated
+    // server transcoding endpoint can apply the profile's bands to MP3.
+    mp3 = mp3 || serverEq
     converting = mp3
     offset = timed || mp3 ? seconds : 0
     if (timed) {
@@ -435,7 +465,7 @@ export function createPlayer({
         audio.load()
       }
     } else {
-      audio.src = '/api/stream/' + current().id + (mp3 ? '?format=mp3&start=' + seconds : '')
+      audio.src = '/api/stream/' + current().id + (mp3 ? '?format=mp3&start=' + seconds + (serverEq ? '&eq=1' : '') : '')
       if (!mp3 && seconds) audio.currentTime = seconds
     }
     if (resume) play()
@@ -540,6 +570,11 @@ export function createPlayer({
     el('mute').innerHTML = icon(silent ? 'mute' : 'volume')
     el('mute').setAttribute('aria-label', silent ? 'Unmute' : 'Mute')
     el('volume').value = muted ? 0 : volumeLevel
+    if (nativeBackground) {
+      el('volume').disabled = true
+      el('volume').title = 'Use your iPhone or iPad volume buttons'
+      el('volume').setAttribute('aria-label', el('volume').title)
+    }
     el('volume').style.setProperty('--progress', el('volume').value * 100 + '%')
   }
   el('toggle').onclick = toggle
@@ -727,6 +762,7 @@ export function createPlayer({
   return {
     pause,
     bindTransitions,
+    nativeBackground,
     get playing() {
       return isPlaying()
     },

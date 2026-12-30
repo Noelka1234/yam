@@ -3,11 +3,19 @@ on:
   push:
     paths:
       - compose.source.yml
+      - compose.source.next.yml
+      - apps/server/bootstrap.py
+      - apps/server/schema.sql
+      - apps/server/main.py
       - scripts/check_source_compose.sh
       - .github/workflows/source-compose.yml
   pull_request:
     paths:
       - compose.source.yml
+      - compose.source.next.yml
+      - apps/server/bootstrap.py
+      - apps/server/schema.sql
+      - apps/server/main.py
       - scripts/check_source_compose.sh
       - .github/workflows/source-compose.yml
   workflow_dispatch:
@@ -25,3 +33,4 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/check_source_compose.sh
+      - run: bash scripts/check_source_compose.sh next

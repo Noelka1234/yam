@@ -42,7 +42,7 @@ def exercise(url):
         errors = []
         p.on("pageerror", lambda e: errors.append(str(e)))
         assert p.request.post(
-            url + "api/setup", data={"name": "Test", "password": "isolated-pass"}
+            url + "api/setup", data={"name": "Test", "password": "isolated-pass", "key": "private-fixture-key"}
         ).ok
 
         def profile():
@@ -335,7 +335,7 @@ async def main():
             DATA_DIR=str(root / "data"),
             MUSIC_DIRS=str(root / "music"),
             SCAN_INTERVAL="300",
-            SETUP_KEY="",
+            SETUP_KEY="private-fixture-key",
             SECURE_COOKIE="0",
         )
         async with TestServer(create_app()) as server:

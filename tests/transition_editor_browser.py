@@ -24,8 +24,7 @@ def exercise(url):
         p.on("request", lambda request: waves.append(request.url) if "/api/waveform/" in request.url else None)
         assert p.request.get(url + "api/waveform/1?edge=intro").status == 401
         assert p.request.post(url + "api/setup", data={
-            "name": "Editor test", "password": "temporary-password",
-        }).ok
+            "name": "Editor test", "password": "temporary-password", "key": "private-fixture-key"}).ok
         tracks = sorted(p.request.get(url + "api/tracks").json(), key=lambda t: t["title"])
         assert len(tracks) == 3
         ids = [t["id"] for t in tracks]
@@ -161,7 +160,7 @@ async def main():
                 file.setparams((1, 2, rate, 0, "NONE", "NONE"))
                 file.writeframes((signal*32767).astype("<i2").tobytes())
         os.environ.update(DATA_DIR=str(root/"data"), MUSIC_DIRS=str(music),
-                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+                          SCAN_INTERVAL="600", SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             for _ in range(500):
                 if server.app[LIB].status.get("analysis", {}).get("done") == 3:

@@ -1,5 +1,5 @@
 // Only static UI resources belong in the offline cache.
-const cacheName = 'yam-shell-18'
+const cacheName = 'yam-shell-19'
 const shell = [
   '/',
   '/app.js',

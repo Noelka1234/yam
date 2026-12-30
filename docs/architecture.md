@@ -57,7 +57,7 @@ All paths below start with `/api`. Send JSON for POST, PUT and PATCH, including 
 
 | Method and path | Request or result |
 | --- | --- |
-| GET /status | application (Yam), apiVersion (2), setup, authenticated, keyRequired |
+| GET /status | application (Yam), apiVersion (2), setup, authenticated, keyRequired, localSetupRequired |
 | POST /setup | name, password, optional key. Creates and signs in the first administrator |
 | POST /login | name, password. Sets session cookie |
 | POST /logout | Revokes the session |

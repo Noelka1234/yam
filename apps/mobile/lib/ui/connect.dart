@@ -47,6 +47,9 @@ class _ConnectPageState extends State<ConnectPage> {
       if (library.status == null) {
         final uri = serverOrigin(_server.text);
         await library.inspect(uri);
+      } else if (library.status?['setup'] == true &&
+          library.status?['localSetupRequired'] == true) {
+        await library.inspect(serverOrigin(library.server));
       } else {
         if (_name.text.trim().isEmpty || _password.text.length < 8) {
           throw const Failure(
@@ -66,7 +69,8 @@ class _ConnectPageState extends State<ConnectPage> {
   Widget build(BuildContext context) {
     final library = context.library;
     final auth = library.status != null,
-        setup = library.status?['setup'] == true;
+        setup = library.status?['setup'] == true,
+        localSetup = setup && library.status?['localSetupRequired'] == true;
     return Scaffold(
       body: GlassBackdrop(child: SafeArea(
         child: Align(
@@ -106,6 +110,8 @@ class _ConnectPageState extends State<ConnectPage> {
                 Text(
                   !auth
                       ? 'Connect to Yam'
+                      : localSetup
+                      ? 'Set up Yam privately'
                       : setup
                       ? 'Create your profile'
                       : 'Welcome back',
@@ -115,6 +121,8 @@ class _ConnectPageState extends State<ConnectPage> {
                 Text(
                   !auth
                       ? 'Enter the address of your music server. Include the port if you use one.'
+                      : localSetup
+                      ? 'Create the first profile in a browser using a private setup link from your server. On the Docker host run the command below, open its link, then return here.'
                       : setup
                       ? 'The first profile manages this library and its listeners.'
                       : 'Sign in to your music library.',
@@ -135,6 +143,10 @@ class _ConnectPageState extends State<ConnectPage> {
                       prefixIcon: Icon(Icons.dns_outlined),
                     ),
                     onSubmitted: (_) => _submit(),
+                  )
+                else if (localSetup)
+                  const SelectableText(
+                    'docker compose exec music python -m apps.server.bootstrap',
                   )
                 else ...[
                   AutofillGroup(
@@ -228,6 +240,8 @@ class _ConnectPageState extends State<ConnectPage> {
                         ? 'Connecting…'
                         : !auth
                         ? 'Continue'
+                        : localSetup
+                        ? 'Check again'
                         : setup
                         ? 'Create profile'
                         : 'Sign in',

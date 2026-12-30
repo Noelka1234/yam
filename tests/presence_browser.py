@@ -21,6 +21,8 @@ def exercise(url):
             page.goto(url)
             page.fill("#auth input[name=name]", "Presence tester")
             page.fill("#auth input[name=password]", "test-password")
+            if page.locator("#auth input[name=key]").count():
+                page.fill("#auth input[name=key]", "private-fixture-key")
             page.click("#auth .primary")
             page.wait_for_selector("#now b")
         login(a)
@@ -46,7 +48,7 @@ async def main():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         fixture(root/"music")
-        os.environ.update(DATA_DIR=str(root/"data"), MUSIC_DIRS=str(root/"music"), SETUP_KEY="", SECURE_COOKIE="0")
+        os.environ.update(DATA_DIR=str(root/"data"), MUSIC_DIRS=str(root/"music"), SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             await asyncio.to_thread(exercise, str(server.make_url("/")))
     print("Presence browser check passed")

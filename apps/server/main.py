@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import artists, audio, lyrics
+from . import artists, audio, bootstrap, lyrics
 from .library import Library, connect
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
                     TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
@@ -166,6 +166,7 @@ async def status(request):
             "setup": first,
             "authenticated": bool(current_user(request)),
             "keyRequired": first and bool(os.getenv("SETUP_KEY")),
+            "localSetupRequired": first and not bool(os.getenv("SETUP_KEY")),
         }
     )
 
@@ -189,15 +190,26 @@ async def account(request):
         isinstance(password, str) and 8 <= len(password) <= 256,
         "Use 8–256 password characters",
     )
-    rate_limit(request)
     if setup:
-        require(
-            secrets.compare_digest(
-                str(body.get("key", "")).encode(), os.getenv("SETUP_KEY", "").encode()
-            ),
-            "Incorrect setup key",
-            403,
-        )
+        configured_key = os.getenv("SETUP_KEY", "")
+        if configured_key:
+            rate_limit(request)
+            require(
+                secrets.compare_digest(
+                    str(body.get("key", "")).encode(), configured_key.encode()
+                ),
+                "Incorrect setup key", 403,
+            )
+        else:
+            require(
+                bootstrap.valid_token(db, body.get("setupToken")),
+                "Open a fresh setup link generated on the server.", 403,
+            )
+            # Do not let unauthenticated traffic from a shared proxy exhaust
+            # the valid link's rate limit before the owner can use it.
+            rate_limit(request)
+    else:
+        rate_limit(request)
     row = (
         db.execute("SELECT * FROM users WHERE name=?", (name,)).fetchone()
         if login
@@ -223,15 +235,25 @@ async def account(request):
             )
         else:
             if setup:
+                # The local issuing process and concurrent HTTP requests
+                # compete under the same SQLite write lock. Revalidate after
+                # hashing so a rotated or expired token cannot create a user.
+                db.execute("BEGIN IMMEDIATE")
                 require(
                     not db.execute("SELECT 1 FROM users").fetchone(),
-                    "Already configured",
-                    409,
+                    "Already configured", 409,
                 )
+                if not configured_key:
+                    require(
+                        bootstrap.valid_token(db, body.get("setupToken")),
+                        "Open a fresh setup link generated on the server.", 403,
+                    )
             uid = db.execute(
                 "INSERT INTO users(name,salt,password,admin,theme) VALUES(?,?,?,?,'glass')",
                 (name, salt, hashed, setup),
             ).lastrowid
+            if setup:
+                db.execute("DELETE FROM bootstrap_token")
             if not setup:
                 return reply({"id": uid}, status=201)
         token = secrets.token_urlsafe(32)

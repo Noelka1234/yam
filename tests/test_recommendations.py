@@ -59,7 +59,7 @@ def library_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("MUSIC_DIRS", str(folder))
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SCAN_INTERVAL", "600")
-    monkeypatch.delenv("SETUP_KEY", raising=False)
+    monkeypatch.setenv("SETUP_KEY", "private-fixture-key")
     monkeypatch.delenv("SECURE_COOKIE", raising=False)
     return folder
 

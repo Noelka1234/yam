@@ -14,13 +14,15 @@ Yam local Docker helper
 
   ./yam.sh setup [--music PATH] [--port PORT] [--bind IPv4] [--dry-run]
   ./yam.sh status
+  ./yam.sh bootstrap
   ./yam.sh upgrade [--dry-run]
   ./yam.sh migrate --backup FILE --source-user USER --target-user PROFILE
                    [--source-root PATH] [--source-name LABEL] [--apply]
 
 Setup builds Yam locally and creates a private .env only on a fresh checkout.
 The default address is 127.0.0.1:8080. Rerun setup without options to reuse it.
-Status checks a managed installation and shows how to connect without printing secrets.
+Status checks a managed installation without printing secrets.
+Bootstrap prints a fresh private browser setup link before the first profile exists.
 Upgrade builds the current source, backs up the existing library privately,
 and restarts Yam. It never fetches new source or replaces your .env.
 Migration previews a completed local Navidrome database backup by default.
@@ -162,8 +164,23 @@ show_access() {
         printf 'From another computer, replace user@server and keep this tunnel open:\n  ssh -N -L 127.0.0.1:%s:127.0.0.1:%s user@server\nThen open the same address on that computer.\n' "$port" "$port"
     fi
     if [[ "$1" == setup ]]; then
-        printf '%s\n' 'Create the first administrator. To see just the setup key, run privately here:' "  sed -n 's/^SETUP_KEY=//p' .env" 'Keep the key and .env out of screenshots and reports.'
+        if [[ -n "$key" ]]; then
+            printf '%s\n' 'Create the first administrator using your existing private setup key:' "  sed -n 's/^SETUP_KEY=//p' .env" 'Keep the key and .env out of screenshots and reports.'
+        else
+            printf '%s\n' 'Create the first administrator using a private browser setup link:' '  bash yam.sh bootstrap' 'Open the link to choose your username and password. Do not share it.'
+        fi
     fi
+}
+
+print_bootstrap_link() {
+    [[ -z "$key" ]] || die 'This installation already has a configured setup key. Run ./yam.sh status for its private setup instructions.'
+    local target=$bind
+    [[ "$target" != 0.0.0.0 ]] || target=127.0.0.1
+    printf 'Use this temporary link on the Docker host. From another computer, first open an SSH tunnel:\n  ssh -N -L 127.0.0.1:%s:%s:%s user@server\n' "$port" "$target" "$port"
+    if [[ "$target" != 127.0.0.1 ]]; then
+        printf 'The player is bound to %s. Use the SSH tunnel for the localhost setup URL.\n' "$target"
+    fi
+    stock_compose exec -T music python -m apps.server.bootstrap --url "http://127.0.0.1:$port"
 }
 
 check_project_owner() {
@@ -194,7 +211,7 @@ setup() {
     local action=$1; shift
     local upgrading=0
     if [[ "$action" == upgrade ]]; then upgrading=1; fi
-    if [[ "$action" == status && $# != 0 ]]; then die 'Use ./yam.sh status without options.'; fi
+    if [[ "$action" == status || "$action" == bootstrap ]] && (( $# )); then die "Use ./yam.sh $action without options."; fi
     local requested_music='' requested_port='' requested_bind='' dry=0
     local music='' port=8080 bind=127.0.0.1 project='' key='' temp='' extra=''
     local fresh=1
@@ -224,12 +241,20 @@ setup() {
         # handwritten/edited config remains untouched and uses ordinary Compose.
         local -a config
         mapfile -t config < .env
-        [[ ${#config[@]} == 6 && "${config[0]}" == '# Yam bootstrap v1' ]] || die 'Existing custom .env detected. It was not changed. Continue with your existing Docker Compose commands.'
-        [[ "${config[1]}" == MUSIC_PATH=\'*\' && "${config[2]}" == MUSIC_PORT=* && "${config[3]}" == BIND_ADDRESS=* && "${config[4]}" == SETUP_KEY=* && "${config[5]}" == COMPOSE_PROJECT_NAME=* ]] || die 'Existing .env is not an unchanged bootstrap config. It was not changed.'
+        # Accept the previous v1 file unchanged. New v2 files have no
+        # permanent setup key; existing v1 deployments retain their key.
+        if [[ ${#config[@]} == 6 && "${config[0]}" == '# Yam bootstrap v1' && "${config[4]}" == SETUP_KEY=* && "${config[5]}" == COMPOSE_PROJECT_NAME=* ]]; then
+            key=${config[4]#SETUP_KEY=}; project=${config[5]#COMPOSE_PROJECT_NAME=}
+            [[ "$key" =~ ^[a-f0-9]{64}$ ]] || die 'Existing .env has unexpected values. It was not changed.'
+        elif [[ ${#config[@]} == 5 && "${config[0]}" == '# Yam bootstrap v2' && "${config[4]}" == COMPOSE_PROJECT_NAME=* ]]; then
+            project=${config[4]#COMPOSE_PROJECT_NAME=}
+        else
+            die 'Existing custom .env detected. It was not changed. Continue with your existing Docker Compose commands.'
+        fi
+        [[ "${config[1]}" == MUSIC_PATH=\'*\' && "${config[2]}" == MUSIC_PORT=* && "${config[3]}" == BIND_ADDRESS=* ]] || die 'Existing .env is not an unchanged bootstrap config. It was not changed.'
         music=${config[1]#MUSIC_PATH=\'}; music=${music%\'}
         port=${config[2]#MUSIC_PORT=}; bind=${config[3]#BIND_ADDRESS=}
-        key=${config[4]#SETUP_KEY=}; project=${config[5]#COMPOSE_PROJECT_NAME=}
-        [[ "$key" =~ ^[a-f0-9]{64}$ && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Existing .env has unexpected values. It was not changed.'
+        [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Existing .env has unexpected values. It was not changed.'
         [[ -z "$requested_music" && -z "$requested_port" && -z "$requested_bind" ]] || die 'Setup already exists; rerun without configuration options. Existing .env was not changed.'
         if [[ "$action" == status && ! -d "$music" ]]; then
             # A missing NAS mount must not hide service diagnostics or reveal its path.
@@ -240,7 +265,7 @@ setup() {
             [[ "${config[1]}" == "MUSIC_PATH='$music'" ]] || die 'The music folder now resolves to a different directory. Review the mount before starting Yam.'
         fi
     else
-        [[ "$action" != status ]] || die 'No managed .env here. Run status in the original installation directory or use ./yam.sh setup for a new installation.'
+        [[ "$action" != status && "$action" != bootstrap ]] || die 'No managed .env here. Run status in the original installation directory or use ./yam.sh setup for a new installation.'
         (( ! upgrading )) || die 'Upgrade requires an existing Yam bootstrap .env; create the initial installation with ./yam.sh setup.'
         project=$(basename -- "$repo" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
         [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die 'Choose a checkout directory with a valid Compose project name (e.g. yam).'
@@ -262,6 +287,12 @@ setup() {
         show_status
         return
     fi
+    if [[ "$action" == bootstrap ]]; then
+        local_docker
+        check_project_owner
+        print_bootstrap_link
+        return
+    fi
     printf 'Yam project: %s\nMusic (read only): %s\nAddress: %s:%s\n' "$project" "$music" "$bind" "$port"
     if [[ "$bind" != 127.0.0.1 ]]; then
         printf 'Warning: Yam will listen on a non-default address. Use HTTPS for remote access; do not expose this port to the internet directly.\n' >&2
@@ -270,7 +301,7 @@ setup() {
         if (( upgrading )); then
             printf 'Dry run: would build current source, stop the existing service, make a private data backup, and restart Yam; no changes made.\n'
         elif (( fresh )); then
-            printf 'Dry run: would create a private .env with a new setup key, build the image and start Yam; no files or containers changed.\n'
+            printf 'Dry run: would create a private .env without a setup key, build the image and start Yam; no files or containers changed.\n'
         else
             printf 'Dry run: would reuse the existing .env and start Yam; no files or containers changed.\n'
         fi
@@ -292,18 +323,16 @@ setup() {
             die 'A library volume with this project name already exists. Keep its configuration or choose a new checkout directory.'
         fi
         [[ -z "$containers" && -z "$volumes" ]] || die 'An existing Compose project or data volume has this name. Keep its configuration or choose a new checkout directory.'
-        # Write with restrictive permissions before the random key ever reaches disk.
+        # Write the managed configuration with restrictive permissions.
         umask 077
         temp=$(mktemp "$repo/.env.yam-XXXXXXXX") || die 'Cannot create private .env in this checkout.'
         trap '[[ -z "${temp:-}" ]] || rm -f -- "$temp"' EXIT
-        [[ $(stat -c '%a' "$temp") == 600 ]] || die 'This filesystem cannot protect setup secrets. Move the checkout to an ext4/Linux volume (not NTFS/mergerfs).'
-        key=$(od -An -v -N32 -tx1 /dev/urandom | tr -d '[:space:]')
-        [[ "$key" =~ ^[a-f0-9]{64}$ ]] || die 'Could not generate a secure setup key.'
-        printf '# Yam bootstrap v1\nMUSIC_PATH=\x27%s\x27\nMUSIC_PORT=%s\nBIND_ADDRESS=%s\nSETUP_KEY=%s\nCOMPOSE_PROJECT_NAME=%s\n' "$music" "$port" "$bind" "$key" "$project" > "$temp"
+        [[ $(stat -c '%a' "$temp") == 600 ]] || die 'This filesystem cannot protect private configuration. Move the checkout to an ext4/Linux volume (not NTFS/mergerfs).'
+        printf '# Yam bootstrap v2\nMUSIC_PATH=\x27%s\x27\nMUSIC_PORT=%s\nBIND_ADDRESS=%s\nCOMPOSE_PROJECT_NAME=%s\n' "$music" "$port" "$bind" "$project" > "$temp"
         # Atomic, exclusive installation: never replace existing .env, including symlinks.
         ln -T -- "$temp" "$repo/.env" || die 'Could not install .env without overwriting an existing file. Use a Linux filesystem.'
         rm -f -- "$temp"; temp=''; trap - EXIT
-        printf 'Created .env with a private setup key (mode 600).\n'
+        printf 'Created private .env (mode 600).\n'
     else
         printf 'Reusing existing .env without changes.\n'
     fi
@@ -318,6 +347,9 @@ setup() {
     fi
     if (( fresh )); then
         show_access setup
+        # Interactive installs get the normal browser wizard immediately.
+        # Noninteractive/CI logs never receive a live setup capability.
+        if [[ -t 1 && -z "$key" ]]; then print_bootstrap_link; fi
         printf 'Once signed in, let the library scan finish. Your music files stay unchanged.\n'
     else
         show_access login
@@ -380,7 +412,7 @@ migrate() {
 }
 
 case "${1:-}" in
-    setup|upgrade|status) setup "$@" ;;
+    setup|upgrade|status|bootstrap) setup "$@" ;;
     migrate) shift; migrate "$@" ;;
     -h|--help|'') usage ;;
     *) usage >&2; die "Unknown command: $1" ;;

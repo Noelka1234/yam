@@ -10,7 +10,7 @@ from tests.wav_tags import write_wav_id3
 
 from apps.server.main import LIB, create_app
 
-ADMIN = {"name": "Alex", "password": "test-passphrase"}
+ADMIN = {"name": "Alex", "password": "test-passphrase", "key": "private-fixture-key"}
 OTHER = {"name": "Jay", "password": "different-passphrase"}
 
 
@@ -37,7 +37,7 @@ async def server(tmp_path, monkeypatch, aiohttp_client):
     folder = tmp_path / "music"
     monkeypatch.setenv("MUSIC_DIRS", str(folder))
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("SETUP_KEY", raising=False)
+    monkeypatch.setenv("SETUP_KEY", "private-fixture-key")
     monkeypatch.delenv("SECURE_COOKIE", raising=False)
     sample(folder / "Artist" / "Album" / "01 - Tune.wav")
     client = await aiohttp_client(create_app())

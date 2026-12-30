@@ -41,8 +41,7 @@ def exercise(url):
         calls = []
         p.on("request", lambda request: calls.append(request.url) if "/api/stream/" in request.url else None)
         assert p.request.post(url + "api/setup", data={
-            "name": "Smart test", "password": "temporary-password",
-        }).ok
+            "name": "Smart test", "password": "temporary-password", "key": "private-fixture-key"}).ok
         tracks = sorted(p.request.get(url + "api/tracks").json(), key=lambda t: t["title"])
         a, b, c = tracks
         assert abs(a["bpm"] - 120) < 1 and abs(b["bpm"] - 120) < 1
@@ -184,7 +183,7 @@ async def main():
                 file.setparams((2, 2, rate, 0, "NONE", "NONE"))
                 file.writeframes((values * 32767).astype("<i2").tobytes())
         os.environ.update(DATA_DIR=str(root / "data"), MUSIC_DIRS=str(music),
-                          SCAN_INTERVAL="600", SETUP_KEY="", SECURE_COOKIE="0")
+                          SCAN_INTERVAL="600", SETUP_KEY="private-fixture-key", SECURE_COOKIE="0")
         async with TestServer(create_app()) as server:
             async with asyncio.timeout(30):
                 while server.app[LIB].status["analysis"]["done"] < 3:

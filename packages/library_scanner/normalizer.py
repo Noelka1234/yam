@@ -6,6 +6,12 @@ from collections import defaultdict
 from pathlib import Path
 
 
+if __package__:
+    from .report import check_output, write_report
+else:  # Running the file directly.
+    from report import check_output, write_report
+
+
 def clean_text(value):
     """Normalize Unicode and whitespace without changing intended casing."""
     if not isinstance(value, str):
@@ -171,6 +177,8 @@ def normalize_library(input_file, output_file):
     if not input_path.exists():
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
+    check_output(output_path, input_path)
+
     with input_path.open("r", encoding="utf-8") as file:
         original_records = json.load(file)
 
@@ -219,10 +227,7 @@ def normalize_library(input_file, output_file):
         "possible_recording_duplicates": possible_duplicates,
     }
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with output_path.open("w", encoding="utf-8") as file:
-        json.dump(report, file, indent=4, ensure_ascii=False)
+    write_report(output_path, report)
 
     print("\nNormalization completed.")
     print(f"Tracks processed: {len(normalized_records)}")
@@ -248,8 +253,8 @@ def main():
     try:
         normalize_library(args.input, args.output)
 
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        print(f"Normalization failed: {error}")
+    except (OSError, ValueError) as error:
+        parser.error(f"Normalization failed: {error}")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,12 @@ import subprocess
 import re
 from pathlib import Path
 
+if __package__:
+    from .report import check_output, write_report
+else:  # Running the file directly.
+    from report import check_output, write_report
+
+
 SUPPORTED_FORMATS = {".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus"}
 
 
@@ -159,6 +165,8 @@ def save_artwork(path, artwork_dir, probe=None, audio=None):
         if not data:
             return None
 
+        if artwork_dir.is_symlink():
+            return None
         artwork_dir.mkdir(parents=True, exist_ok=True)
 
         image_hash = hashlib.sha256(data).hexdigest()
@@ -166,8 +174,12 @@ def save_artwork(path, artwork_dir, probe=None, audio=None):
 
         destination = artwork_dir / f"{image_hash}{extension}"
 
-        if not destination.exists():
-            destination.write_bytes(data)
+        try:
+            with destination.open("xb") as file:
+                file.write(data)
+        except FileExistsError:
+            if destination.is_symlink() or not destination.is_file():
+                return None
 
         return str(destination)
 
@@ -248,7 +260,7 @@ def scan_folder(folder, artwork_dir):
     results = []
 
     for path in sorted(root.rglob("*")):
-        if path.is_file() and path.suffix.lower() in SUPPORTED_FORMATS:
+        if path.suffix.lower() in SUPPORTED_FORMATS and not path.is_symlink() and path.is_file():
             print(f"Scanning: {path.name}")
             results.append(scan_file(path, artwork_dir))
 
@@ -268,15 +280,13 @@ def main():
 
     try:
         output = Path(args.output)
-        output.parent.mkdir(parents=True, exist_ok=True)
+        check_output(output)
 
         artwork_dir = output.parent / f"{output.stem}_artwork"
 
         results = scan_folder(args.folder, artwork_dir)
 
-        output.write_text(
-            json.dumps(results, indent=4, ensure_ascii=False), encoding="utf-8"
-        )
+        write_report(output, results)
 
         successful = sum("error" not in item for item in results)
 
@@ -293,7 +303,7 @@ def main():
         print(f"Artwork saved to: {artwork_dir.resolve()}")
 
     except (ValueError, OSError) as error:
-        print(f"Scan failed: {error}")
+        parser.error(f"Scan failed: {error}")
 
 
 if __name__ == "__main__":

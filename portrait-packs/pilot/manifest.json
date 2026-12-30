@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "artist": "Nas",
+      "wikidata": "Q194220",
+      "musicbrainz": "cfbc0924-0035-4d6c-8197-f024653af823",
+      "file": "nas.webp",
+      "sha256": "e7e42a94ee09b8b2a4a21ae88a829ce3eca6ecc3a5efd8256e153254ad4b150d",
+      "title": "Nas The Meadows 2017.jpg",
+      "creator": "Roy Martinez",
+      "source": "https://commons.wikimedia.org/wiki/File:Nas_The_Meadows_2017.jpg",
+      "thumbnail_source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Nas_The_Meadows_2017.jpg/330px-Nas_The_Meadows_2017.jpg",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "changes": "Cropped 240x240 at x35 y153 from the Commons 330x495 thumbnail, resized to 256x256, converted to WebP and removed metadata.",
+      "reviewed": "2026-12-30",
+      "review_note": "Identity cross-checked with Commons title, source Flickr caption, category, MusicBrainz and Wikidata; Wikimedia Flickr review confirmed license on 2018-07-07; inspected crop visually."
+    },
+    {
+      "artist": "Kendrick Lamar",
+      "wikidata": "Q130798",
+      "musicbrainz": "381086ea-f511-4aba-bdf9-71c753dc5077",
+      "file": "kendrick-lamar.webp",
+      "sha256": "6264ac499f22ab6f0367d9cc0212a7934185c825cc4d3f22a2308af80964a778",
+      "title": "Pulitzer2018-portraits-kendrick-lamar.jpg",
+      "creator": "Fuzheado",
+      "source": "https://commons.wikimedia.org/wiki/File:Pulitzer2018-portraits-kendrick-lamar.jpg",
+      "thumbnail_source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Pulitzer2018-portraits-kendrick-lamar.jpg/330px-Pulitzer2018-portraits-kendrick-lamar.jpg",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "Cropped 330x330 at x0 y0 from the Commons 330x519 thumbnail, resized to 256x256, converted to WebP and removed metadata. Derivative remains CC BY-SA 4.0.",
+      "reviewed": "2026-12-30",
+      "review_note": "Identity cross-checked with Commons caption and photographer's own 2018 Pulitzer award ceremony image, MusicBrainz and Wikidata; inspected crop visually."
+    }
+  ]
+}

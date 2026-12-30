@@ -88,6 +88,7 @@ jobs:
           node --test tests/transition_editor.test.mjs
           node --test website/demo/demo.test.cjs
           python -m tests.albums_browser
+          python -m tests.portraits_browser
           python -m tests.smart_transition_browser
           python -m tests.quiet_outro_browser
           python -m tests.smart_controls_browser

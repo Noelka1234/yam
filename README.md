@@ -310,6 +310,10 @@ The responsive PWA remains available. The Flutter source in [apps/mobile](apps/m
 
 Yam groups tracks on the server and shares the same album identity with web and mobile clients. It uses normalized release titles and album artists, embedded MusicBrainz release IDs, year, disc and track positions, and matching local folders or cover art when tags are incomplete. Missing album-artist tags and featured artists can be reconciled; known different releases and conflicting editions stay separate. Yam never rewrites audio files or tags. Existing libraries refresh their album metadata automatically on the first scan after upgrading; track IDs, likes and playlists stay intact.
 
+### Optional offline artist portraits
+
+Use local artist photos, with stable initials when no portrait is available. The optional pilot pack contains eleven individually attributed photos and is not installed by default. See the [portrait import guide and license information](docs/artist-portraits.md).
+
 ### Audio and metadata
 
 MP3, FLAC, M4A, Ogg Vorbis, Opus and WAV are indexed with the local FFprobe and FFmpeg executables. Embedded tags and artwork take priority. For untagged files, use `Artist/Album/01 - Title.wav` or `Artist - Title.mp3`. Generated covers take the place of missing art. The scanner compares size, timestamp and inode before rereading tags. Edits at the same path preserve IDs. Moving a file to a new path creates a separate entry. Failed scans are logged and retried. The optional CLI scanner and duplicate report remain available in `packages/library_scanner`; see the [read-only duplicate report walkthrough](docs/duplicate-report.md).

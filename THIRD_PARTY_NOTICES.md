@@ -25,6 +25,16 @@ media files, trademarks, fonts, or artwork.
   notices, together with the Python/Debian base image notices. Review the
   complete installed image, not just the direct requirements.
 
+## Optional artist portrait pilot
+
+The optional `portrait-packs/pilot/` files have their own image-specific
+licenses, not the MIT license for Yam's code. See [the portrait credits](portrait-packs/pilot/CREDITS.md)
+and [machine-readable attribution manifest](portrait-packs/pilot/manifest.json)
+for each creator, license, source URL and modification note. The pack remains
+opt-in and is not included in the Docker image or automatically installed.
+Independently review each image, identity and applicable image/personality
+rights before distributing a public pack; no artist endorsement is implied.
+
 ## Before publishing binary releases
 
 See [the container distribution checklist](docs/container-distribution.md) for

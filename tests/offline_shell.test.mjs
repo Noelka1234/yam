@@ -57,7 +57,8 @@ test('only shell files are stored and offline fallback uses the shell cache', as
     assert.equal(await live.dispatch('fetch', path), undefined)
   }
   assert.equal(await live.dispatch('fetch', '/player.js'), 'live shell')
-  assert.deepEqual(live.writes, [['/player.js', 'live shell']])
+  assert.equal(await live.dispatch('fetch', '/taste-import.js'), 'live shell')
+  assert.deepEqual(live.writes, [['/player.js', 'live shell'], ['/taste-import.js', 'live shell']])
   assert.equal(await worker({ offline: true }).dispatch('fetch', '/player.js'), 'cached shell')
 })
 

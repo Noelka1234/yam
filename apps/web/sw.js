@@ -1,5 +1,5 @@
 // Only static UI resources belong in the offline cache.
-const cacheName = 'yam-shell-17'
+const cacheName = 'yam-shell-18'
 const shell = [
   '/',
   '/app.js',
@@ -31,20 +31,30 @@ self.addEventListener('install', (event) =>
       .then(() => self.skipWaiting()),
   ),
 )
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim())
+  // The new shell finished installing. Reclaim only older Yam versions.
+  event.waitUntil(caches.keys().then((keys) => Promise.all(
+    keys.filter((key) => key !== cacheName && /^yam-shell-\d+$/.test(key))
+      .map((key) => caches.delete(key)),
+  )).catch(() => {}))
+})
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== location.origin || !shell.includes(url.pathname))
     return
   event.respondWith(
     fetch(event.request)
-      .then(async (response) => {
-        if (response.ok) {
-          const cache = await caches.open(cacheName)
-          await cache.put(url.pathname, response.clone())
+      .then((response) => {
+        // Cache storage can be full or denied. A failed write must never
+        // discard a working network response or substitute an older module.
+        if (response.status === 200) {
+          const copy = response.clone()
+          event.waitUntil(caches.open(cacheName)
+            .then((cache) => cache.put(url.pathname, copy))
+            .catch(() => {}))
         }
         return response
-      })
-      .catch(() => caches.open(cacheName).then((cache) => cache.match(url.pathname))),
+      }, () => caches.open(cacheName).then((cache) => cache.match(url.pathname))),
   )
 })

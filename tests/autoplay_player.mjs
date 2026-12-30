@@ -120,3 +120,37 @@ restored.init()
 restored.bindTransitions()
 assert.equal(element('autoplay').checked, false)
 console.log('Natural album autoplay, duplication, exhaustion, stale response, repeat, manual skip and persistence checks passed')
+
+// Browsers may deny access to storage altogether, or allow reads while
+// refusing writes. Neither condition should prevent playback or conversion.
+const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+try {
+  for (const blocked of [true, false]) {
+    const full = {
+      getItem() { return null },
+      setItem() { throw new DOMException('Full', 'QuotaExceededError') },
+      set mp3(_) { throw new DOMException('Full', 'QuotaExceededError') },
+    }
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        if (blocked) throw new DOMException('Blocked', 'SecurityError')
+        return full
+      },
+    })
+    const session = createPlayer(config)
+    session.init()
+    session.start([1, 2])
+    media.currentTime = 12
+    const convert = element('convert')
+    assert.equal(convert.checked, false)
+    convert.checked = true
+    convert.onchange({ target: convert })
+    assert.equal(media.src, '/api/stream/1?format=mp3&start=12')
+    assert.equal(session.playing, true)
+    assert.equal(session.position(), 12)
+    await session.save()
+  }
+} finally {
+  Object.defineProperty(globalThis, 'localStorage', storage)
+}

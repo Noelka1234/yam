@@ -498,7 +498,8 @@ class _CoverState extends State<Cover> {
 }
 
 /// One static, dimmed artwork layer per screen. Lists aren't individually blurred.
-// Android's scrolling UI must never depend on full-screen GPU readbacks.
+// The cached artwork backdrop also keeps the Android and iPhone palette
+// consistent without full-screen GPU readbacks.
 // Cache six tiny prepared background rasters per profile's file store.
 final _softCoverCache = Expando<Map<Object, Future<Uint8List?>>>('glass backdrop');
 
@@ -653,16 +654,7 @@ class GlassBackdrop extends StatelessWidget {
                     final song = player.current ?? (songs.isEmpty ? null : songs.first);
                     return Opacity(
                       opacity: dark ? .29 : .30,
-                      child: context.liveGlassBlur ? ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(
-                          sigmaX: 24,
-                          sigmaY: 24,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.cover,
-                          child: song == null ? const Sleeve(0, size: 160) : Cover(song, size: 160),
-                        ),
-                      ) : SoftArtworkBackdrop(song),
+                      child: SoftArtworkBackdrop(song),
                     );
                   },
                 ),
@@ -678,12 +670,15 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.edgeToEdge = false});
   final Widget child;
   final double radius;
   final bool control;
   // Large content regions can reuse the pre-softened artwork behind them.
   final bool blur;
+  // An edge-to-edge surface uses its existing divider instead of a bright
+  // rim along the physical screen edges/home-indicator area.
+  final bool edgeToEdge;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -714,7 +709,7 @@ class GlassPanel extends StatelessWidget {
                   stops: const [0, .34, 1],
                 )
               : null,
-          border: Border.all(
+          border: edgeToEdge ? null : Border.all(
             color: effects ? rim : context.colors.outlineVariant,
           ),
           borderRadius: corner,
@@ -787,13 +782,14 @@ class GlassAction extends StatelessWidget {
 }
 
 class Heading extends StatelessWidget {
-  const Heading(this.text, {super.key, this.action, this.onTap});
+  const Heading(this.text, {super.key, this.action, this.onTap, this.topSpacing = 24});
   final String text;
   final String? action;
   final VoidCallback? onTap;
+  final double topSpacing;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(gutter, 24, 12, 10),
+    padding: EdgeInsets.fromLTRB(gutter, topSpacing, 12, 10),
     child: Row(
       children: [
         Expanded(child: Text(text, style: context.display(29))),

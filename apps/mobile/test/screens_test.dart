@@ -208,6 +208,14 @@ Future<void> _fonts(WidgetTester tester) async {
             : '$folder/Roboto-Regular.ttf',
       ),
       ('MaterialIcons', '$folder/MaterialIcons-Regular.otf'),
+      // Linux widget tests don't have Apple's native system typeface. Use
+      // the bundled test font for legible geometry checks only; actual
+      // iOS simulator/production builds still use their native typography.
+      if (debugDefaultTargetPlatformOverride == TargetPlatform.iOS) ...[
+        ('.AppleSystemUIFont', '$folder/Roboto-Regular.ttf'),
+        ('CupertinoSystemText', '$folder/Roboto-Regular.ttf'),
+        ('CupertinoSystemDisplay', '$folder/Roboto-Regular.ttf'),
+      ],
     ]) {
       await ui.loadFontFromList(
         await File(path).readAsBytes(),
@@ -226,6 +234,15 @@ Future<void> _awaitArtwork(WidgetTester tester) async {
   });
   await tester.pumpAndSettle();
   expect(tester.widgetList<RawImage>(find.descendant(of: find.byType(Cover), matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
+}
+
+Future<void> _awaitSoftBackdrop(WidgetTester tester) async {
+  final ready = find.descendant(of: find.byType(SoftArtworkBackdrop), matching: find.byType(Image));
+  for (int attempt = 0; attempt < 20 && ready.evaluate().isEmpty; attempt++) {
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 50)); });
+    await tester.pumpAndSettle();
+  }
+  expect(ready, findsWidgets);
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -564,44 +581,92 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('iPhone keeps search at the top and three icon-only tabs', (
-    tester,
-  ) async {
+  testWidgets('iPhone uses the same full header and four named tabs as Android', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final f = await _start(tester, const Size(402, 874), artwork: true);
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('ios-search-field'));
-    expect(search, findsOneWidget);
-    final logo = tester.getRect(find.byKey(const ValueKey('ios-header-mark')));
-    final field = tester.getRect(search);
-    final profile = tester.getRect(find.byTooltip('Settings'));
-    expect(field.left, greaterThan(logo.right));
-    expect(field.right, lessThanOrEqualTo(profile.left));
-    expect(field.center.dy, closeTo(logo.center.dy, 1));
-    expect(field.center.dy, closeTo(profile.center.dy, 1));
-    expect(field.width, greaterThan(150));
-    expect(find.byKey(const ValueKey('nav-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-2')), findsNothing);
-    expect(find.byKey(const ValueKey('nav-3')), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
-    final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
-    expect(dock.left, 0);
-    expect(dock.right, 402);
-    expect(dock.bottom, 874);
-    await _shot(tester, 'ios-layout-home');
-    await tester.tap(search);
-    await tester.enterText(search, 'First');
+    final logo = find.byKey(const ValueKey('header-mark'));
+    expect(tester.widget<Mark>(logo).size, 32);
+    expect(find.byType(TextField), findsNothing);
+    for (final (index, label) in ['Home', 'Mixes', 'Search', 'Library'].indexed) {
+      expect(find.byKey(ValueKey('nav-$index')), findsOneWidget);
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'First');
     await tester.pumpAndSettle();
     expect(find.text('First Light'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
     await _shot(tester, 'ios-layout-search');
     await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
     expect(find.text('Liked songs'), findsOneWidget);
   });
+
+  // Compare identical library, artwork, profile, viewport and playback state.
+  // Only actual OS safe insets vary; these are Flutter widget screenshots,
+  // not native simulator captures or depictions of status/home-indicator UI.
+  for (final (platform, top, bottom, name) in [
+    (TargetPlatform.android, 24.0, 24.0, 'android'),
+    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
+  ]) {
+    testWidgets('$name safe insets preserve shared navigation and album captions', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      final f = await _start(tester, const Size(402, 874), artwork: true);
+      await f.library.setTheme('glass-dark');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play mix'));
+      await tester.pumpAndSettle();
+      final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
+      final mini = tester.getRect(find.byKey(const ValueKey('floating-mini-player')));
+      final logo = tester.getRect(find.byKey(const ValueKey('header-mark')));
+      final homeTab = tester.getRect(find.byKey(const ValueKey('nav-0')));
+      final album = find.byKey(const ValueKey('home-album-0'));
+      final artist = find.descendant(of: album, matching: find.text('June Ellis'));
+      expect(logo.top, greaterThanOrEqualTo(top));
+      expect(dock.bottom, 874);
+      expect(homeTab.height, greaterThanOrEqualTo(44));
+      expect(homeTab.bottom, lessThanOrEqualTo(874 - bottom));
+      expect(mini.bottom, lessThanOrEqualTo(dock.top));
+      expect(artist, findsOneWidget);
+      if (platform == TargetPlatform.iOS) {
+        expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
+      }
+      expect(tester.widgetList<GlassPanel>(find.descendant(
+          of: find.byKey(const ValueKey('docked-navigation')),
+          matching: find.byType(GlassPanel))).single.edgeToEdge, platform == TargetPlatform.iOS);
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-home-playing');
+      // Android's unchanged original shelf may be partly below the fold on
+      // real system insets. Both platforms must let it scroll clear of the dock.
+      if (tester.getRect(artist).bottom > mini.top) {
+        await tester.drag(find.byKey(const PageStorageKey('home')), const Offset(0, -72));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
+      await tester.tap(find.text('First Light').last);
+      await tester.pumpAndSettle();
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-now-playing');
+      await tester.tap(find.byTooltip('Minimize'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'), findsOneWidget);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-settings');
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('header-mark')), findsOneWidget);
+    });
+  }
 
   testWidgets('First launch asks for a server before showing credentials', (
     tester,

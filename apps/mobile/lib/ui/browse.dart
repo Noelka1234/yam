@@ -36,7 +36,8 @@ String _mixNote(Mix mix, List<Song> songs) => [
 
 
 class _Home extends StatefulWidget {
-  const _Home();
+  const _Home({this.compactPhone = false});
+  final bool compactPhone;
   @override
   State<_Home> createState() => _HomeState();
 }
@@ -55,6 +56,11 @@ class _HomeState extends State<_Home> {
         : recent;
     final albums = catalogue.albums.values.take(14).toList();
     final wide = MediaQuery.sizeOf(context).width > 620;
+    // Real iPhones reserve both a status/island area and a home-indicator
+    // inset. Keep the existing desktop/Android rhythm, but give one more
+    // album caption room above the iPhone's docked transport.
+    final compactPhone = !wide && widget.compactPhone;
+    final albumSize = compactPhone ? 132.0 : 146.0;
     final actions = mix == null
         ? null
         : Wrap(
@@ -86,7 +92,7 @@ class _HomeState extends State<_Home> {
           _offline(context)
         else if (mix != null && picks.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
+            padding: EdgeInsets.fromLTRB(gutter, compactPhone ? 8 : 18, gutter, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -94,7 +100,7 @@ class _HomeState extends State<_Home> {
                   builder: (context, bounds) {
                     final size = math.min(
                       wide ? 176.0 : 206.0,
-                      bounds.maxWidth * .36,
+                      bounds.maxWidth * (compactPhone ? .32 : .36),
                     );
                     return Row(
                       children: [
@@ -105,7 +111,7 @@ class _HomeState extends State<_Home> {
                               Text(
                                 mix.title,
                                 style: context.display(
-                                  bounds.maxWidth < 345 ? 31 : 38,
+                                  bounds.maxWidth < 345 ? 31 : compactPhone ? 34 : 38,
                                 ),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
@@ -131,10 +137,10 @@ class _HomeState extends State<_Home> {
                   },
                 ),
                 if (!wide && actions != null) ...[
-                  const SizedBox(height: 20),
+                  SizedBox(height: compactPhone ? 8 : 20),
                   actions,
                 ],
-                const SizedBox(height: 24),
+                SizedBox(height: compactPhone ? 8 : 24),
                 const Divider(),
                 if (options.length > 1)
                   Row(
@@ -200,17 +206,20 @@ class _HomeState extends State<_Home> {
           Heading(
             library.offline ? 'Downloaded albums' : 'Recently added',
             action: 'All albums',
+            topSpacing: compactPhone ? 8 : 24,
             onTap: () => context.open(const _Albums()),
           ),
           SizedBox(
-            height: 208,
+            height: albumSize + 62,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: albums.length,
               padding: const EdgeInsets.symmetric(horizontal: gutter),
               separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (context, index) =>
-                  _AlbumTile(albums[index].firstWhere((s) => s.art != null, orElse: () => albums[index].first), 146),
+              itemBuilder: (context, index) => KeyedSubtree(
+                  key: ValueKey('home-album-$index'),
+                  child: _AlbumTile(albums[index].firstWhere((s) => s.art != null, orElse: () => albums[index].first), albumSize),
+              ),
             ),
           ),
           Heading(
@@ -530,9 +539,7 @@ class _Mixes extends StatelessWidget {
 }
 
 class _Search extends StatefulWidget {
-  const _Search({this.externalTerm});
-  // On iPhone the persistent search field is in the top navigation area.
-  final String? externalTerm;
+  const _Search();
   @override
   State<_Search> createState() => _SearchState();
 }
@@ -549,14 +556,13 @@ class _SearchState extends State<_Search> {
   @override
   Widget build(BuildContext context) {
     final library = context.library;
-    final activeTerm = widget.externalTerm ?? term;
+    final activeTerm = term;
     final result = activeTerm.isEmpty
         ? library.catalogue.resolve(library.user.history.toSet())
         : library.catalogue.find(activeTerm);
     return Column(
       children: [
-        if (widget.externalTerm == null)
-          Padding(
+        Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 12),
             child: TextField(
               autofocus: true,

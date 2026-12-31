@@ -1,0 +1,29 @@
+{
+  "review_date": "2026-12-31",
+  "scope": "Bounded extra source research; not approved portraits. No files downloaded.",
+  "candidates": [
+    {
+      "artist": "Blahalouisiana",
+      "wikidata": "Q25456714",
+      "musicbrainz": "80fa0791-6daa-414d-86b1-ef92812050c5",
+      "file": "File:Blahalouisiana (2).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Blahalouisiana_(2).jpg",
+      "alternate_file": "File:Blahalouisiana (3).jpg",
+      "alternate_source": "https://commons.wikimedia.org/wiki/File:Blahalouisiana_(3).jpg",
+      "author": "Elekes Andor",
+      "license": "CC-BY-SA-4.0",
+      "evidence": "Both exact Commons pages attribute own work to Elekes Andor, display CC BY-SA 4.0, describe Blahalouisiana's 2017 May 14 performance at Rosalia Fesztival at Vajdahunyad Castle, Budapest, and list five band members. Both originals 4000x3000. Commons category https://commons.wikimedia.org/wiki/Category:Blahalouisiana_(band) links exact QID and MBID; contemporary 2017 article https://nepszava.hu/1146417_blahalouisana-alternativ-vilag confirms 5-member historical lineup: Barbara Schoblocher, Gabor Jancso, Laszlo Mozner, Andras Szajko, Adam Juhasz. Visual inspection must verify all five historical members visible and recognizable; no cropping out members. No approval until exact source bytes and output crop reviewed."
+    }
+  ],
+  "held": [
+    {"artist":"Beton.Hofi","reason":"Only Commons category file is unreviewed 2023 YouTube CC claim. Citatum sites reuse same attribution to szorfdeszka.hu, not independently licensed photographer evidence."},
+    {"artist":"Halott Penz","reason":"Commons category only 2023 unreviewed video screenshot. Other search results concern unrelated NC film database."},
+    {"artist":"Curtis","reason":"Only football-era portrait and previously held group source, no clear individual modern portrait or positional identity."},
+    {"artist":"Honeybeast","reason":"Known distant live image; no new complete clear group source found."},
+    {"artist":"Margaret Island","reason":"Commons category contains many same-event performance photos but no specifically confirmed complete recognizable band alternate. Previously held distant image and unavailable thumbnail remain held; don't queue random files."},
+    {"artist":"Magna Cum Laude","reason":"Known same live photos only, previous review found incomplete or distant."},
+    {"artist":"Bagossy Brothers Company","reason":"Known live collection and already attempted posed alternate; no independently verified clear full group portrait found in bounded search."},
+    {"artist":"Carson Coma","reason":"Known three previously reviewed incomplete/distant group alternatives; no new clear licensed group result."},
+    {"artist":"Manuel, T. Danny, BSW, Wellhello, ValMar, L.L. Junior, Der Heni, Marics Peti, Young Fly, Ossian","reason":"No exact, clearly licensed reusable image located in this bounded Wikimedia/Flickr/rights-holder source search; ambiguous nonartist and namesake results excluded."}
+  ]
+}

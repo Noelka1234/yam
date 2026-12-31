@@ -75,6 +75,48 @@ def exercise(url):
         page.wait_for_selector('dialog', state='hidden')
         assert page.request.get(url+'api/taste').json()['spotify']['tracks'] == 0
         assert page.request.get(url+'api/taste').json()['manual']['artists'] == ['The Lakes']
+        page.set_viewport_size({'width':1366, 'height':850})
+        page.locator('#nav [data-act="likes"]').click()
+        # Seed an existing genuine local like through the normal API.
+        prior = next(track for track in tracks if track['id'] != target['id'])
+        assert page.request.put(url + f"api/likes/{prior['id']}", data={}).ok
+        page.reload()
+        page.locator('#nav [data-act="likes"]').click()
+        page.get_by_role('heading', name='Liked songs', exact=True).wait_for()
+        page.get_by_role('button', name='Import Spotify liked songs').click()
+        saved = dict(artist=target['artist'], track=target['title'], album=target['album'],
+                     uri='spotify:track:'+'A'*22)
+        source = {'tracks':[saved, dict(saved, track='Missing song'), dict(saved, uri='spotify:episode:'+'B'*22)],
+                  'username':'private account','artists':[{'artist':'private favorite'}]}
+        page.locator('#spotify-likes input[type=file]').set_input_files({
+            'name':'YourLibrary.json','mimeType':'application/json','buffer':json.dumps(source).encode()})
+        add = page.get_by_role('button', name='Add matched songs to Liked Songs')
+        assert add.is_disabled()
+        page.get_by_role('button', name='Preview saved songs').click()
+        page.wait_for_selector('#spotify-likes-preview:has-text("1 to add")')
+        assert '1 unmatched' in page.locator('#spotify-likes-preview').inner_text()
+        assert '1 unsupported' in page.locator('#spotify-likes-preview').inner_text()
+        assert page.request.get(url+'api/me').json()['likes'] == [prior['id']]
+        assert all(set(entry) == {'artist','title','album'} for entry in bodies[-1]['entries'])
+        add.click()
+        page.wait_for_selector('dialog', state='hidden')
+        page.get_by_role('heading', name='Liked songs', exact=True).wait_for()
+        assert set(page.request.get(url+'api/me').json()['likes']) == {prior['id'],target['id']}
+        assert set(bodies[-1]) == {'entries','matches'}
+        assert bodies[-1]['matches'] == [target['id']]
+        page.locator('#nav [data-act="mixes"]').click()
+        page.set_viewport_size({'width':375, 'height':812})
+        page.locator('[data-act="tasteProfile"]').click()
+        page.wait_for_selector('dialog .taste-profile')
+        page.get_by_role('button', name='Import Spotify liked songs').click()
+        assert page.evaluate('() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth')
+        page.locator('#spotify-likes input[type=file]').set_input_files({
+            'name':'YourLibrary.json','mimeType':'application/json','buffer':json.dumps(source).encode()})
+        page.get_by_role('button', name='Preview saved songs').click()
+        page.wait_for_selector('#spotify-likes-preview:has-text("1 already liked")')
+        assert add.is_disabled()
+        page.get_by_role('button',name='Close', exact=True).click()
+        assert page.request.get(url+'api/me').json()['history'] == []
         assert not errors, errors
         assert not external, external
         browser.close()

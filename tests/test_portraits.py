@@ -87,3 +87,49 @@ def test_credit_does_not_expose_unrecognized_fields_or_local_source_paths(tmp_pa
     portraits.import_portrait(tmp_path, 'Example', Path('apps/web/icon-192.png'), creator='Test', origin='/home/private/photo', attribution={'title': 'Local Photo', 'private_path': '/secret', 'changes': 'x' * 1025})
     credit = portraits.get_credits(portraits.manifest(tmp_path), ['Example'])
     assert credit == {'Example': {'title': 'Local Photo', 'creator': 'Test'}}
+
+
+def test_targeted_manifest_keeps_alias_and_ambiguity_fallback(tmp_path):
+    first = portraits.import_portrait(tmp_path, 'Example', Path('apps/web/icon-192.png'), creator='Test')
+    second = portraits.import_portrait(tmp_path, 'Elsewhere', Path('apps/web/icon-512.png'))
+    path = portraits.directory(tmp_path) / 'manifest.json'
+    rows = json.loads(path.read_text())
+    rows['EXAMPLE'] = dict(rows['example'], file=second)
+    rows['Another Spelling'] = rows['elsewhere']
+    path.write_text(json.dumps(rows))
+    targeted = portraits.manifest(tmp_path, ['Example','ANOTHER SPELLING'])
+    assert 'example' not in targeted  # Conflicting normalized names still fall back.
+    assert portraits.get_art(targeted, ['ANOTHER SPELLING']) == {'ANOTHER SPELLING':second}
+    assert portraits.get_art(targeted, ['Example']) == {}
+    assert set(targeted) == {'another spelling'}
+
+
+async def test_portrait_credits_match_between_paged_and_full_catalogue(server):
+    from tests.test_server import sample
+    from tests.wav_tags import write_wav_id3
+    c = server
+    await c.post('/api/setup',json=ADMIN)
+    lib = c.app[LIB]
+    for name in ('Example', 'Alias Artist', 'Missing Artist'):
+        track = lib.roots[0] / name / 'song.wav'
+        sample(track)
+        write_wav_id3(track, {'TIT2':'Fixture','TPE1':name,'TALB':'Album'})
+    assert lib.reconcile(False) == (3,0)
+    photo = Path('apps/web/icon-192.png')
+    filename = portraits.import_portrait(lib.data, 'Example', photo, creator='Fixture', license='https://creativecommons.org/licenses/by/4.0/')
+    portraits.import_portrait(lib.data, 'Alias Artist', photo, creator='Fixture', license='https://creativecommons.org/licenses/by/4.0/')
+    portraits.import_portrait(lib.data, 'Unused', Path('apps/web/icon-512.png'))
+    full = await (await c.get('/api/tracks')).json()
+    seen = []
+    while True:
+        query = '?limit=1' + (f"&before={seen[-1]['id']}" if seen else '')
+        page = await (await c.get('/api/tracks'+query)).json()
+        if not page:
+            break
+        seen.extend(page)
+    assert seen == full
+    by_name = {row['artist']:row for row in full}
+    for name in ('Example','Alias Artist'):
+        assert by_name[name]['artist_portraits'] == {name:filename}
+        assert by_name[name]['artist_portrait_credits'][name]['creator'] == 'Fixture'
+    assert 'artist_portraits' not in by_name['Missing Artist']

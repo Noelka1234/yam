@@ -1,0 +1,1147 @@
+{
+  "methodology": "Chart-backed coverage proxy, not a unified official artist ranking. Include contemporary Hungarian-language artists and groups active in Hungary, supplement with established 2024 MAHASZ radio artists and popular domestic cross-genre nominees; priority is acquisition order, not measured rank. December 24 2026 weekly chart is a third-party mirror of Spotify and is seasonal. No protected audio or portraits downloaded by this researcher. IDs omitted if not explicitly verified. Copyright and identity checks remain separate. BSW exact Wikidata↔MusicBrainz identity and additional linked IDs were resolved by maintainer acquisition; no photo coverage is implied by listing an identity.",
+  "sources": {
+    "N26": "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+    "N25": "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott",
+    "M24": "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+    "W26": "https://kworb.net/spotify/country/hu_weekly.html",
+    "F25": "https://www.fonogram.hu/jeloltek-2025"
+  },
+  "artists": [
+    {
+      "collection_priority": 1,
+      "artist": "DESH",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "M24",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "16360658-0f83-4ef9-81d5-1638188e266f",
+      "identity_note": "Hungarian rapper, not Dutch DESH",
+      "wikidata": "Q123180170",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Desh",
+      "musicbrainz_source": "https://musicbrainz.org/artist/16360658-0f83-4ef9-81d5-1638188e266f",
+      "commons_candidate": {
+        "file": "DESH at Sziget Festival.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Kirtap92",
+        "source": "https://commons.wikimedia.org/wiki/File:DESH_at_Sziget_Festival.jpg",
+        "note": "Own work; Hungarian singer performing at Sziget"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 2,
+      "artist": "Young Fly",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "M24",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "6bf2e4a8-9d83-44a7-ab29-4aa3d81d0af1",
+      "identity_note": "Hungarian artist; rejected US D.C. Young Fly Q24895237, no matching QID found.",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/6bf2e4a8-9d83-44a7-ab29-4aa3d81d0af1",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Exact Hungarian stage act has MBID, no matching Commons file located; reject D.C. Young Fly (US), mushroom results."
+    },
+    {
+      "collection_priority": 3,
+      "artist": "Azahriah",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "M24",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "60dc3148-3752-4b87-a6e3-1ea961171d98",
+      "identity_note": null,
+      "wikidata": "Q109626459",
+      "identity_source": "https://www.wikidata.org/wiki/Q109626459",
+      "musicbrainz_source": "https://musicbrainz.org/artist/60dc3148-3752-4b87-a6e3-1ea961171d98",
+      "commons_candidate": {
+        "file": "Azahriah Sziget Fesztivál 2022.jpg",
+        "license": "CC0 1.0",
+        "creator": "Kirtap92",
+        "source": "https://commons.wikimedia.org/wiki/File:Azahriah_Sziget_Fesztiv%C3%A1l_2022.jpg",
+        "note": "Own work; 2022 Sziget performance"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 4,
+      "artist": "Beton.Hofi",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "M24",
+        "W26",
+        "F25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+        "https://kworb.net/spotify/country/hu_weekly.html",
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "4f6370b6-46cc-44dd-a891-c58735310499",
+      "identity_note": null,
+      "wikidata": "Q110907305",
+      "identity_source": "https://commons.wikimedia.org/wiki/File:Beton.Hofi_(2023).png",
+      "musicbrainz_source": "https://musicbrainz.org/artist/4f6370b6-46cc-44dd-a891-c58735310499",
+      "commons_candidate": {
+        "file": "Beton.Hofi (2023).png",
+        "license": "CC BY 3.0 claimed",
+        "creator": "szorfdeszkahu",
+        "source": "https://commons.wikimedia.org/wiki/File:Beton.Hofi_%282023%29.png",
+        "note": "YouTube still; independently verify original license or choose stronger source before distribution"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 5,
+      "artist": "Dzsúdló",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "aec358e1-5e4a-4da1-9b64-f7f2deb11d7b",
+      "identity_note": null,
+      "wikidata": "Q106318545",
+      "identity_source": "https://commons.wikimedia.org/wiki/File:Dzsudlo_BudapestPark_2024.jpg",
+      "musicbrainz_source": "https://musicbrainz.org/artist/aec358e1-5e4a-4da1-9b64-f7f2deb11d7b",
+      "commons_candidate": {
+        "file": "Dzsudlo BudapestPark 2024.jpg",
+        "license": "CC BY 4.0",
+        "creator": "TheWhowian",
+        "source": "https://commons.wikimedia.org/wiki/File:Dzsudlo_BudapestPark_2024.jpg",
+        "note": "Own work, 2024 Budapest Park"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 6,
+      "artist": "Majka",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "M24"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "62cf0f36-8b22-49fd-bdf8-e01f67e8ca9f",
+      "identity_note": null,
+      "wikidata": "Q1163722",
+      "identity_source": "https://www.wikidata.org/wiki/Q1163722",
+      "musicbrainz_source": "https://musicbrainz.org/artist/62cf0f36-8b22-49fd-bdf8-e01f67e8ca9f",
+      "commons_candidate": {
+        "file": "Majka (6) (cropped).jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Elekes Andor",
+        "source": "https://commons.wikimedia.org/wiki/File:Majka_%286%29_%28cropped%29.jpg",
+        "note": "Own work, crop by Einstein2"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 7,
+      "artist": "Pogány Induló",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N25",
+        "M24",
+        "F25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott",
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg",
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "e14decaf-824e-4bc9-8fa3-54ff61c3f1d0",
+      "identity_note": null,
+      "wikidata": "Q114321587",
+      "identity_source": "https://opac-nevter.pim.hu/en/record/-/record/PIM2696639",
+      "musicbrainz_source": "https://musicbrainz.org/artist/e14decaf-824e-4bc9-8fa3-54ff61c3f1d0",
+      "commons_candidate": {
+        "file": "Szirmai Marcell.jpg",
+        "license": "CC BY 4.0",
+        "creator": "Hangyási Botond",
+        "source": "https://commons.wikimedia.org/wiki/File:Szirmai_Marcell.jpg",
+        "note": "Own work; Commons identifies real name and Pogány Induló usage"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet",
+      "musicbrainz_source_note": "Artist link identity derived from MusicBrainz KETTŐ/KETTŐ release credit https://musicbrainz.org/release/36edf940-8d95-4a3a-a767-d997e260c775/details; linked artist page temporarily unavailable in search."
+    },
+    {
+      "collection_priority": 8,
+      "artist": "Manuel",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N25",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "b827f540-6f8f-4c02-97c1-9d8fd75b26a0",
+      "identity_note": "Hungarian rapper; disambiguate from other Manuel artists",
+      "wikidata": "Q105828960",
+      "identity_source": "https://musiciandictionary.com/artist/manuel-b827f540/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/b827f540-6f8f-4c02-97c1-9d8fd75b26a0",
+      "commons_candidate": null,
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Wikidata Q105828960 lacks P18; searched birth name Gödöllei Emánuel and stage name, no matching Commons file located."
+    },
+    {
+      "collection_priority": 9,
+      "artist": "T. Danny",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N25",
+        "W26",
+        "F25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott",
+        "https://kworb.net/spotify/country/hu_weekly.html",
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "8465dedb-3e3b-4dbd-958e-cfe9fd029cf3",
+      "identity_note": null,
+      "wikidata": "Q114728315",
+      "identity_source": "https://www.wikidata.org/wiki/Q114728315",
+      "musicbrainz_source": "https://musicbrainz.org/artist/8465dedb-3e3b-4dbd-958e-cfe9fd029cf3",
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Wikidata Q114728315 lacks P18; searched exact stage name in Commons, no matching free file located."
+    },
+    {
+      "collection_priority": 10,
+      "artist": "BSW",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "ab3dfc25-c2d0-43a1-a620-86f6f7c0ce13",
+      "identity_note": "Hungarian hip-hop duo",
+      "wikidata": "Q115806166",
+      "identity_source": "https://www.wikidata.org/wiki/Q115806166",
+      "musicbrainz_source": "https://musicbrainz.org/artist/ab3dfc25-c2d0-43a1-a620-86f6f7c0ce13",
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary Wikidata item and MusicBrainz crosslink verified: exact Hungarian Beerseewalk duo",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Search stage name and BeerSeeWalk in Commons produced no matching file."
+    },
+    {
+      "collection_priority": 11,
+      "artist": "Moriones",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "N25",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 12,
+      "artist": "L.L. Junior",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26",
+        "W26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas",
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Search stage name variants L.L. Junior and L. L. Junior in Commons produced no matching file; do not use homonyms."
+    },
+    {
+      "collection_priority": 13,
+      "artist": "Mario",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": "7b3f7b26-af6c-46ea-9880-c2da7b47eee3",
+      "identity_note": "Kunu Márió Gyula; not US Mario or Hungarian accordionist Márió",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/7b3f7b26-af6c-46ea-9880-c2da7b47eee3",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 14,
+      "artist": "Essemm",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 15,
+      "artist": "Fehér Krisztián",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": "Q131538578",
+      "identity_source": "https://www.wikidata.org/wiki/Q131538578",
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 16,
+      "artist": "Burai",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "N25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott"
+      ],
+      "musicbrainz": null,
+      "identity_note": "Burai Krisztián",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 17,
+      "artist": "Nagy Bogi",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "72f61772-3515-4835-bcc9-7936c9b069f0",
+      "identity_note": null,
+      "wikidata": "Q135479001",
+      "identity_source": "https://rosteratlas.app/artists/nagy-bogi",
+      "musicbrainz_source": "https://musicbrainz.org/artist/72f61772-3515-4835-bcc9-7936c9b069f0",
+      "commons_candidate": {
+        "file": "Nagy Bogi 2025. 06. 26.jpg",
+        "license": "CC0 1.0",
+        "creator": "SztárFan",
+        "source": "https://commons.wikimedia.org/wiki/File:Nagy_Bogi_2025._06._26.jpg",
+        "note": "Own work claim; independently verify photographer and image if possible. Alternative established photographer: File:A Dal 2019 Nagy Bogi 2019-02-16.jpg (MrSilesian CC BY-SA 4.0) is older early-career performance."
+      },
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 18,
+      "artist": "KKevin",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "36eb3876-16be-4814-b923-9dc11e555c81",
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/36eb3876-16be-4814-b923-9dc11e555c81",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 19,
+      "artist": "Bruno X Spacc",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "2589689a-b881-47f4-8970-77f055f74691",
+      "identity_note": "Hungarian duo; full act, not solo member",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/2589689a-b881-47f4-8970-77f055f74691",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 20,
+      "artist": "Mehringer",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 21,
+      "artist": "VINI",
+      "category": "Streaming/YouTube chart-backed priority",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": "4398a739-63f6-447a-9d35-34245ae82ab4",
+      "identity_note": "Hungarian artist associated with NEXT N GO; not other Vini acts",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/4398a739-63f6-447a-9d35-34245ae82ab4",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 22,
+      "artist": "Rúzsa Magdolna",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "c8de3ead-8cd3-43bc-9e0d-6632620cbff4",
+      "identity_note": null,
+      "wikidata": "Q236792",
+      "identity_source": "https://www.wikidata.org/wiki/Q236792",
+      "musicbrainz_source": "https://musicbrainz.org/artist/c8de3ead-8cd3-43bc-9e0d-6632620cbff4",
+      "commons_candidate": {
+        "file": "Rúzsa Magdi fotózás 2012 Erzsébet-híd 2.JPG",
+        "license": "CC BY-SA 3.0",
+        "creator": "See VRT file page",
+        "source": "https://commons.wikimedia.org/wiki/File:R%C3%BAzsa_Magdi_fot%C3%B3z%C3%A1s_2012_Erzs%C3%A9bet-h%C3%ADd_2.JPG",
+        "note": "VRT verified permission; retrieve exact creator directly from file page"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 23,
+      "artist": "Halott Pénz",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "bed8c975-babe-47ba-aaed-740f06aef4db",
+      "identity_note": null,
+      "wikidata": "Q20435285",
+      "identity_source": "https://www.wikidata.org/wiki/Q20435285",
+      "musicbrainz_source": "https://musicbrainz.org/artist/bed8c975-babe-47ba-aaed-740f06aef4db",
+      "commons_candidate": {
+        "file": "Halott Pénz (2023).png",
+        "license": "CC BY 3.0 claimed",
+        "creator": "szorfdeszkahu",
+        "source": "https://commons.wikimedia.org/wiki/File:Halott_P%C3%A9nz_%282023%29.png",
+        "note": "YouTube still; independently verify original license or choose stronger source before distribution"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 24,
+      "artist": "Lotfi Begi",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "852fb257-4cc7-4ec4-85d7-f542c93dd775",
+      "identity_note": "Iran-born, Hungarian-market recording artist and producer; official MAHASZ 2024 radio-artist #2, included for Hungarian domestic scene rather than citizenship.",
+      "wikidata": "Q115745180",
+      "identity_source": "https://www.wikidata.org/wiki/Q115745180",
+      "musicbrainz_source": "https://musicbrainz.org/artist/852fb257-4cc7-4ec4-85d7-f542c93dd775",
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 25,
+      "artist": "New Level Empire",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "0b0238db-e1a5-4fa1-b89c-38d827662aea",
+      "identity_note": null,
+      "wikidata": "Q25457509",
+      "identity_source": "https://musiciandictionary.com/artist/new-level-empire-0b0238db/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/0b0238db-e1a5-4fa1-b89c-38d827662aea",
+      "commons_candidate": null,
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 26,
+      "artist": "Wellhello",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "6aa3e6e3-a5f2-4d9e-a963-faee850162b1",
+      "identity_note": null,
+      "wikidata": "Q24238803",
+      "identity_source": "https://musiciandictionary.com/artist/wellhello-6aa3e6e3/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/6aa3e6e3-a5f2-4d9e-a963-faee850162b1",
+      "commons_candidate": null,
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Search exact act name plus Fluor and Diaz; no full-act Commons file found; category URL not accessible."
+    },
+    {
+      "collection_priority": 27,
+      "artist": "DR BRS",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 28,
+      "artist": "ByeAlex",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "9d8211cc-5d95-4284-8d54-4e4bd5190477",
+      "identity_note": null,
+      "wikidata": "Q6024828",
+      "identity_source": "https://www.wikidata.org/wiki/Q6024828",
+      "musicbrainz_source": "https://musicbrainz.org/artist/9d8211cc-5d95-4284-8d54-4e4bd5190477",
+      "commons_candidate": {
+        "file": "ByeAlex, ESC2013 press conference 03.jpg",
+        "license": "CC BY-SA 3.0",
+        "creator": "Albin Olsson",
+        "source": "https://commons.wikimedia.org/wiki/File:ByeAlex%2C_ESC2013_press_conference_03.jpg",
+        "note": "Own work at Eurovision (2013); artist-specific solo portrait, credit photographer and license"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet",
+      "musicbrainz_identity_note": "Exact Wikidata P434 linked artist identity resolved by serial collector; matching photo identity must be independently reviewed."
+    },
+    {
+      "collection_priority": 29,
+      "artist": "Follow The Flow",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "bb62ec84-5a96-412f-a2d7-e1ccbc192cb2",
+      "identity_note": null,
+      "wikidata": "Q61069848",
+      "identity_source": "https://commons.wikimedia.org/wiki/File:Follow_The_Flow.jpg",
+      "musicbrainz_source": "https://musicbrainz.org/artist/bb62ec84-5a96-412f-a2d7-e1ccbc192cb2",
+      "commons_candidate": {
+        "file": "Follow The Flow.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Kirtap92",
+        "source": "https://commons.wikimedia.org/wiki/File:Follow_The_Flow.jpg",
+        "note": "Own work; actual band performing at 2019 World Urban Games, Budapest. Preserve group."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 30,
+      "artist": "Curtis",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "44214efa-0062-47ab-be17-8db6ad54014a",
+      "identity_note": null,
+      "wikidata": "Q4818450",
+      "identity_source": "https://www.wikidata.org/wiki/Q4818450",
+      "musicbrainz_source": "https://musicbrainz.org/artist/44214efa-0062-47ab-be17-8db6ad54014a",
+      "commons_candidate": {
+        "file": "Széki Attila.jpg",
+        "license": "CC BY-SA 3.0",
+        "creator": "© 2008, Pilise Gábor (Pilgab)",
+        "source": "https://commons.wikimedia.org/wiki/File:Sz%C3%A9ki_Attila.jpg",
+        "note": "Self-photographed; file requires exact copyright credit. Early football-career image of same artist; newer music portrait would be preferable if licensed."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet",
+      "musicbrainz_identity_note": "Exact Wikidata P434 linked artist identity resolved by serial collector; matching photo identity must be independently reviewed."
+    },
+    {
+      "collection_priority": 31,
+      "artist": "Rácz Gergő",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "45becce0-5b39-4292-aacc-90216380efe2",
+      "identity_note": null,
+      "wikidata": "Q1252163",
+      "identity_source": "https://www.wikidata.org/wiki/Q1252163",
+      "musicbrainz_source": "https://musicbrainz.org/artist/45becce0-5b39-4292-aacc-90216380efe2",
+      "commons_candidate": {
+        "file": "Rácz Gergő.jpg",
+        "license": "CC BY-SA 3.0",
+        "creator": "Peter Herman",
+        "source": "https://commons.wikimedia.org/wiki/File:R%C3%A1cz_Gerg%C5%91.jpg",
+        "note": "Original photographer; VRT permission archive ticket #2015031110017697."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 32,
+      "artist": "Kowalsky meg a Vega",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": "Q1120587",
+      "identity_source": "https://www.wikidata.org/wiki/Q1120587",
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Exact band-name search found copyrighted news/concert promo photos and generic stock photos, but no verified Commons photo. ConcertArchives generic collection can include other bands, so not an acceptable identity match."
+    },
+    {
+      "collection_priority": 33,
+      "artist": "Caramel",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "738101f1-6e4c-4487-8294-0705e6745e80",
+      "identity_note": null,
+      "wikidata": "Q1178602",
+      "identity_source": "https://www.wikidata.org/wiki/Q1178602",
+      "musicbrainz_source": "https://musicbrainz.org/artist/738101f1-6e4c-4487-8294-0705e6745e80",
+      "commons_candidate": {
+        "file": "Molnár Ferenc Caramel.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Tóth Milán",
+        "source": "https://commons.wikimedia.org/wiki/File:Moln%C3%A1r_Ferenc_Caramel.jpg",
+        "note": "Photographer expressly releases under license; inspect attribution and rights"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 34,
+      "artist": "Honeybeast",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "68fea544-4def-4ea6-97ed-66c894835d0c",
+      "identity_note": null,
+      "wikidata": "Q16520497",
+      "identity_source": "https://www.wikidata.org/wiki/Q16520497",
+      "musicbrainz_source": "https://musicbrainz.org/artist/68fea544-4def-4ea6-97ed-66c894835d0c",
+      "commons_candidate": {
+        "file": "HoneyBeast.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Goty98",
+        "source": "https://commons.wikimedia.org/wiki/File:HoneyBeast.jpg",
+        "note": "Own work: actual band at 2022 SZIN festival. Preserve group."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet",
+      "musicbrainz_identity_note": "Exact Wikidata P434 linked artist identity resolved by serial collector; matching photo identity must be independently reviewed."
+    },
+    {
+      "collection_priority": 35,
+      "artist": "Margaret Island",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "66111c6c-ea63-4c6c-99a2-ab2be36ef421",
+      "identity_note": null,
+      "wikidata": "Q28324709",
+      "identity_source": "https://www.wikidata.org/wiki/Q28324709",
+      "musicbrainz_source": "https://musicbrainz.org/artist/66111c6c-ea63-4c6c-99a2-ab2be36ef421",
+      "commons_candidate": {
+        "file": "Margaret Island -.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Elekes Andor",
+        "source": "https://commons.wikimedia.org/wiki/File:Margaret_Island_-.jpg",
+        "note": "Own work; actual Hungarian band, not the physical island. Preserve whole group."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 36,
+      "artist": "Király Viktor",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "c2582b58-1cec-449a-86e5-f92bca75c77b",
+      "identity_note": null,
+      "wikidata": "Q1109276",
+      "identity_source": "https://musiciandictionary.com/artist/kiraly-viktor-c2582b58/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/c2582b58-1cec-449a-86e5-f92bca75c77b",
+      "commons_candidate": {
+        "file": "A Dal 2018 Király Viktor 2018-01-20.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "MrSilesian",
+        "source": "https://commons.wikimedia.org/wiki/File:A_Dal_2018_Kir%C3%A1ly_Viktor_2018-01-20.jpg",
+        "note": "Own work; A Dal 2018"
+      },
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 37,
+      "artist": "Magna Cum Laude",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "5e1465ce-12c7-4766-a014-7280857584e1",
+      "identity_note": null,
+      "wikidata": "Q1161704",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Magna_Cum_Laude_(band)",
+      "musicbrainz_source": "https://musicbrainz.org/artist/5e1465ce-12c7-4766-a014-7280857584e1",
+      "commons_candidate": {
+        "file": "Magna Cum Laude - 2013.08.18 (2).JPG",
+        "license": "CC BY-SA 3.0",
+        "creator": "Derzsi Elekes Andor",
+        "source": "https://commons.wikimedia.org/wiki/File:Magna_Cum_Laude_-_2013.08.18_%282%29.JPG",
+        "note": "Own work; inspect image visually and preserve group, not only vocalist"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 38,
+      "artist": "Ákos",
+      "category": "Established radio chart artists (MAHASZ 2024 annual top 20, excluding previously selected)",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "b8696047-080a-4e24-9901-238aa87717d0",
+      "identity_note": null,
+      "wikidata": "Q126515",
+      "identity_source": "https://www.wikidata.org/wiki/Q126515",
+      "musicbrainz_source": "https://musicbrainz.org/artist/b8696047-080a-4e24-9901-238aa87717d0",
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 39,
+      "artist": "Horváth Tamás",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "ccc3b93a-d0cf-4d24-b64e-8e9c1afcbd11",
+      "identity_note": null,
+      "wikidata": "Q47506794",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Tam%C3%A1s_Horv%C3%A1th_(singer)",
+      "musicbrainz_source": "https://musicbrainz.org/artist/ccc3b93a-d0cf-4d24-b64e-8e9c1afcbd11",
+      "commons_candidate": {
+        "file": "A Dal 2018 Horváth Tamás 2017-12-06.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "MrSilesian",
+        "source": "https://commons.wikimedia.org/wiki/File:A_Dal_2018_Horv%C3%A1th_Tam%C3%A1s_2017-12-06.jpg",
+        "note": "Own work; singer, not homonymous footballer"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 40,
+      "artist": "TNT",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": null,
+      "identity_note": "Hungarian pop group, not Norwegian heavy-metal band",
+      "wikidata": "Q1315753",
+      "identity_source": "https://www.wikidata.org/wiki/Q1315753",
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 41,
+      "artist": "Bagossy Brothers Company",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": null,
+      "identity_note": "Hungarian-language band from Transylvania, strongly active in Hungarian domestic music scene",
+      "wikidata": "Q16517540",
+      "identity_source": "https://www.wikidata.org/wiki/Q16517540",
+      "musicbrainz_source": null,
+      "commons_candidate": {
+        "file": "Bagossy Brothers Company.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Elekes Andor",
+        "source": "https://commons.wikimedia.org/wiki/File:Bagossy_Brothers_Company.jpg",
+        "note": "Own work; actual band P18 photo. Preserve group."
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 42,
+      "artist": "ValMar",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "N25"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/1/Mediapiaci_Jelentes_2025/24/Csekely_az_atfedes_a_radiok_illetve_a_Spotify_es_a_YouTube_toplistai_kozott"
+      ],
+      "musicbrainz": "eb57695b-82f7-4289-8174-74eaf0e210f2",
+      "identity_note": "Hungarian duo, not similarly named acts",
+      "wikidata": "Q115707331",
+      "identity_source": "https://musiciandictionary.com/artist/valmar-eb57695b/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/eb57695b-82f7-4289-8174-74eaf0e210f2",
+      "commons_candidate": null,
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Exact band name plus Valkusz/Marics yielded no matching Commons file. Solo member photos do not represent the duo."
+    },
+    {
+      "collection_priority": 43,
+      "artist": "Dér Heni",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": "14c84232-714d-4a5e-b78d-020555294abd",
+      "identity_note": "Hungarian-language singer originally from Vojvodina; domestic chart artist",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/14c84232-714d-4a5e-b78d-020555294abd",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 44,
+      "artist": "Tóth Abigél",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "N26"
+      ],
+      "source_urls": [
+        "https://nmhh.hu/kiadvany/55/Mediapiaci_Jelentes_2026/20/A_Pannonia_minden_platformon_toplistas"
+      ],
+      "musicbrainz": null,
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 45,
+      "artist": "Krúbi",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "F25"
+      ],
+      "source_urls": [
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "34756f7d-d7fe-4b67-87a7-32c95641cd29",
+      "identity_note": null,
+      "wikidata": "Q65218402",
+      "identity_source": "https://musiciandictionary.com/artist/krubi-34756f7d/",
+      "musicbrainz_source": "https://musicbrainz.org/artist/34756f7d-d7fe-4b67-87a7-32c95641cd29",
+      "commons_candidate": {
+        "file": "Krúbi.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Kirtap92",
+        "source": "https://commons.wikimedia.org/wiki/File:Kr%C3%BAbi.jpg",
+        "note": "Own work"
+      },
+      "wikidata_source_status": "Third-party MusicBrainz/Wikidata metadata crosslink; collector must verify exact item before collecting",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 46,
+      "artist": "Carson Coma",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "F25"
+      ],
+      "source_urls": [
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "6467c23d-1038-4960-9ad3-5a320a767f85",
+      "identity_note": null,
+      "wikidata": "Q97193194",
+      "identity_source": "https://www.wikidata.org/wiki/Q97193194",
+      "musicbrainz_source": "https://musicbrainz.org/artist/6467c23d-1038-4960-9ad3-5a320a767f85",
+      "commons_candidate": {
+        "file": "Carson Coma.jpg",
+        "license": "CC BY-SA 4.0",
+        "creator": "Elekes Andor",
+        "source": "https://commons.wikimedia.org/wiki/File:Carson_Coma.jpg",
+        "note": "Own work; preserve full band if visible"
+      },
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Description/license metadata verified; no visual inspection or download yet"
+    },
+    {
+      "collection_priority": 47,
+      "artist": "Co Lee",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "F25"
+      ],
+      "source_urls": [
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "3f33610f-10a8-4c38-af98-a0916cbf69c8",
+      "identity_note": null,
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": "https://musicbrainz.org/artist/3f33610f-10a8-4c38-af98-a0916cbf69c8",
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    },
+    {
+      "collection_priority": 48,
+      "artist": "Blahalouisiana",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "F25"
+      ],
+      "source_urls": [
+        "https://www.fonogram.hu/jeloltek-2025"
+      ],
+      "musicbrainz": "80fa0791-6daa-414d-86b1-ef92812050c5",
+      "identity_note": "Hungarian indie-pop/beat-rock band formed in Székesfehérvár. Exact Wikidata primary P434 links MusicBrainz identity; current serial collector confirmed same exact IDs.",
+      "wikidata": "Q25456714",
+      "identity_source": "https://www.wikidata.org/wiki/Q25456714",
+      "musicbrainz_source": "https://musicbrainz.org/artist/80fa0791-6daa-414d-86b1-ef92812050c5",
+      "commons_candidate": "https://commons.wikimedia.org/wiki/File:Blahalouisiana_(3).jpg",
+      "wikidata_source_status": "Primary item and P434 exact MusicBrainz ID verified",
+      "commons_candidate_status": "Elekes Andor own work CC BY-SA4.0; first (2) photo held because historic five-person group not sufficiently visible; (3) pending bounded visual retry, not approved."
+    },
+    {
+      "collection_priority": 49,
+      "artist": "Ossian",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "M24"
+      ],
+      "source_urls": [
+        "https://hirlevel.slagerlistak.hu/w/1xKvc1ovxd8921wPPJfu3VHg"
+      ],
+      "musicbrainz": "93c4a36b-12ce-4b02-822a-927c84f78309",
+      "identity_note": "Hungarian heavy-metal band, not Scottish folk group",
+      "wikidata": "Q1226571",
+      "identity_source": "https://www.wikidata.org/wiki/Q1226571",
+      "musicbrainz_source": "https://musicbrainz.org/artist/93c4a36b-12ce-4b02-822a-927c84f78309",
+      "commons_candidate": null,
+      "wikidata_source_status": "Primary item/category or institutional authority crosslink",
+      "commons_candidate_status": "Searched; no matching, verified Commons photo located (not proof none exists).",
+      "commons_search_note": "Search Hungarian metal group, Endre Paksi, and exact group name found no verified Hungarian-band Commons photo. Commons Category:Ossian concerns Scottish group, reject from Hungarian roster."
+    },
+    {
+      "collection_priority": 50,
+      "artist": "Marics Peti",
+      "category": "Cross-platform, radio hits and genre diversity",
+      "source_codes": [
+        "W26"
+      ],
+      "source_urls": [
+        "https://kworb.net/spotify/country/hu_weekly.html"
+      ],
+      "musicbrainz": null,
+      "identity_note": "Solo identity separate from ValMar duo",
+      "wikidata": null,
+      "identity_source": null,
+      "musicbrainz_source": null,
+      "commons_candidate": null,
+      "wikidata_source_status": "No exact matching item established",
+      "commons_candidate_status": "No directly verified Commons candidate supplied; collector can investigate mapped item"
+    }
+  ]
+}

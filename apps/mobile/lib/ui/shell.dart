@@ -12,6 +12,7 @@ import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
+part 'artist_page.dart';
 part 'tracks.dart';
 part 'playing.dart';
 part 'transition_editor.dart';

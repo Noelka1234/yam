@@ -1,0 +1,61 @@
+{
+  "methodology": "Four exact source candidates; photo quality and full-group visibility are not verified until sole collector retrieves raw and reviewer inspects. No additional image downloads. Only use if genuine readable photo and full recognizable group. Syd Barrett not approved.",
+  "artists": [
+    {
+      "artist": "Lenny Kravitz",
+      "wikidata": "Q180224",
+      "rank": 436,
+      "musicbrainz": "0ef3f425-9bd2-4216-9dd2-219d2fe90f1f",
+      "file": "File:Lenny Kravitz (49491445668).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Lenny_Kravitz_(49491445668).jpg",
+      "creator": "John Mathew Smith & www.celebrity-photos.com",
+      "license": "CC-BY-SA-2.0",
+      "license_evidence": "2000 Waldorf Astoria Rock and Roll induction; original Flickr https://flickr.com/photos/36277035@N06/49491445668 independently reviewed 27 April 2020, CC BY-SA2.0. Vertical portrait source. Preserve actual exact requested author attribution.",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Lenny_Kravitz"
+    },
+    {
+      "artist": "The Prodigy",
+      "wikidata": "Q7256860",
+      "rank": 412,
+      "musicbrainz": "4a4ee089-93b1-4470-af9a-6ff575d32704",
+      "file": "File:The Prodigy - 15.07.2022 - O2 Academy Leeds - 53402072168 (band crop).jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Prodigy_-_15.07.2022_-_O2_Academy_Leeds_-_53402072168_(band_crop).jpg",
+      "creator": "aliina s.",
+      "license": "CC-BY-2.0",
+      "license_evidence": "Original https://flickr.com/photos/51624617@N07/53402072168 independently Flickr-reviewed 31 January 2024 CC BY2.0; band-specific crop by Miklogfeather 20 June 2025. Full current 2022 duo Liam Howlett and Maxim must be recognizable; use actual group era, not claim Keith Flint present. Exact source both licenses verified; no picture inspected yet.",
+      "identity_source": "https://www.wikidata.org/wiki/Q7256860"
+    },
+    {
+      "artist": "Ramones",
+      "wikidata": "Q483407",
+      "rank": 443,
+      "musicbrainz": "d6ed7887-a401-47a8-893c-34b967444d26",
+      "file": "File:Ramones Toronto 1976.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Ramones_Toronto_1976.jpg",
+      "creator": "Plismo",
+      "license": "CC-BY-SA-3.0",
+      "license_evidence": "Own photograph September 1976, New Yorker Theater, Toronto. Exact source explicitly licensed CC BY-SA3.0. Original lineup Joey, Johnny, Dee Dee and Tommy must all be recognizable. Existing source only 864x576; complete group and clarity not yet known. Rejected CC0 montage because underlying source license obligations were not compatible with indiscriminate CC0.",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Ramones"
+    },
+    {
+      "artist": "Lacuna Coil",
+      "wikidata": "Q46573",
+      "rank": 427,
+      "musicbrainz": "6fea1339-260c-40fe-bb7a-ace5c8438955",
+      "file": "File:Lacuna Coil live in Lima, Peru 2017.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Lacuna_Coil_live_in_Lima,_Peru_2017.jpg",
+      "creator": "WackeNacken",
+      "license": "CC-BY-SA-4.0",
+      "license_evidence": "Own photo during Delirium World Tour in Lima 14 March 2017; explicit CC BY-SA4.0 grant, source caption identifies Italian band, 2048x1536. Complete 2017 lineup, adequate face clarity required before approval; earlier Wacken distant stage photo rejected.",
+      "identity_source": "https://commons.wikimedia.org/wiki/Category:Lacuna_Coil"
+    }
+  ],
+  "held": [
+    {
+      "artist": "Syd Barrett",
+      "wikidata": "Q173061",
+      "reason": "No clear worldwide rights-holder photographic grant located. Actual 1967 Hit Parader source US-only no-notice; other purported CC photos are posthumous drawings or memorial photographs, not portraits. Remain initials."
+    }
+  ],
+  "additional_identity_note": "Rank438 Q184697 is Gloria Estefan, not The Prodigy; artist Q7256860 is rank412 and already exists in raw candidates. Do not mix identities."
+}

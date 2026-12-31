@@ -53,12 +53,13 @@ test('cache quota does not replace a successful response with stale UI', async (
 
 test('only shell files are stored and offline fallback uses the shell cache', async () => {
   const live = worker()
-  for (const path of ['/api/stream/1', '/api/me', '/api/art/cover.jpg', 'https://other.invalid/app.js']) {
+  for (const path of ['/api/stream/1', '/api/me', '/api/artists/stats?name=Signal', '/api/art/cover.jpg', 'https://other.invalid/app.js']) {
     assert.equal(await live.dispatch('fetch', path), undefined)
   }
   assert.equal(await live.dispatch('fetch', '/player.js'), 'live shell')
   assert.equal(await live.dispatch('fetch', '/taste-import.js'), 'live shell')
-  assert.deepEqual(live.writes, [['/player.js', 'live shell'], ['/taste-import.js', 'live shell']])
+  assert.equal(await live.dispatch('fetch', '/artist-page.js'), 'live shell')
+  assert.deepEqual(live.writes, [['/player.js', 'live shell'], ['/taste-import.js', 'live shell'], ['/artist-page.js', 'live shell']])
   assert.equal(await worker({ offline: true }).dispatch('fetch', '/player.js'), 'cached shell')
 })
 

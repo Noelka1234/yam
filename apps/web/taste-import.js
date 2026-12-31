@@ -66,3 +66,32 @@ export async function spotifyTaste(files, now = Date.now()) {
     artist, title, album, weight: Math.min(4, Math.round((.5 + Math.log1p(minutes) / 1.3) * 1000) / 1000),
   }))
 }
+
+// Read only explicitly saved Spotify music tracks, never history, playlists,
+// saved albums/artists or episodes. The URI is checked locally and discarded.
+export async function spotifyLikes(file) {
+  if (!file || file.size > MAX_FILE)
+    throw Error('Select YourLibrary.json from Spotify Account data (up to 24 MB).')
+  let data
+  try { data = JSON.parse(await file.text()) }
+  catch (_) { throw Error('Choose a valid YourLibrary.json file, not the full archive.') }
+  if (!data || !Array.isArray(data.tracks) || data.tracks.length > 5000 ||
+      data.tracks.some(row => !row || !['artist', 'track', 'album', 'uri'].every(k => Object.hasOwn(row, k))))
+    throw Error('Select Spotify YourLibrary.json, with up to 5,000 saved tracks. History and playlist files are not supported here.')
+  const unique = new Map()
+  let skipped = 0
+  for (const row of data.tracks) {
+    const artist = clean(row.artist), title = clean(row.track), album = clean(row.album)
+    if (!artist || !title || !album || typeof row.uri !== 'string' || !/^spotify:track:[A-Za-z0-9]{22}$/.test(row.uri)) {
+      skipped++
+      continue
+    }
+    const identity = JSON.stringify([key(artist), key(title), key(album)])
+    if (!unique.has(identity)) unique.set(identity, { artist, title, album })
+  }
+  const entries = [...unique.values()]
+  if (!entries.length) throw Error('No supported saved songs found in this file. Local-only Spotify entries and incomplete names are not imported.')
+  if (new TextEncoder().encode(JSON.stringify({ entries })).length > 1800000)
+    throw Error('This saved song export is too large to import safely.')
+  return { entries, skipped }
+}

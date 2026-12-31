@@ -104,6 +104,10 @@ class _Client extends YamClient {
   Future<Catalogue> catalogue({int size = 1000}) async => collection;
   @override
   Future<Json> get(String path) async {
+    if (path.startsWith('artists/stats?name=')) {
+      final name = Uri.parse(path).queryParameters['name']!;
+      return {'artist': name, 'completedPlays': 0, 'topTracks': []};
+    }
     if (path == 'mixes') {
       return mixes;
     }
@@ -345,6 +349,8 @@ void main() {
     final detail = tester.widget<ArtistAvatar>(find.byType(ArtistAvatar).first);
     expect(detail.name, first.name);
     expect(detail.size, 140);
+    expect(find.text('Your top songs'), findsOneWidget);
+    expect(find.textContaining('start your personal ranking'), findsOneWidget);
     expect(f.player.playing, isFalse);
   });
 

@@ -266,7 +266,10 @@ def exercise(url, music):
             timeout=30000,
         )
         p.wait_for_selector("h1:has-text('Daily mix 01')")
-        p.wait_for_selector("#connection", state="hidden")
+        # Browser polling can observe scanner progress at a different instant
+        # from the async analysis predicate above, especially while the cloud
+        # host runs other workloads. Still require the real banner to clear.
+        p.wait_for_selector("#connection", state="hidden", timeout=30000)
         assert p.locator('[data-act="selectMix"]').count() == 3
         shot("home")
         animation(".grid", "rise")

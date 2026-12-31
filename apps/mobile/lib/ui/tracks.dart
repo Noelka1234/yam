@@ -119,7 +119,6 @@ class _Collection extends StatelessWidget {
     this.tracks, {
     this.subtitle,
     this.art,
-    this.artistAvatar,
     this.playlistId,
     this.mixKey,
     this.reasons = const {},
@@ -129,7 +128,6 @@ class _Collection extends StatelessWidget {
   final String? subtitle;
   final List<Song> tracks;
   final Song? art;
-  final String? artistAvatar;
   final int? playlistId;
   final String? mixKey;
   final Map<int, List<String>> reasons;
@@ -150,7 +148,7 @@ class _Collection extends StatelessWidget {
     return _Screen(
       list != null
           ? 'Playlist'
-          : art == null && artistAvatar == null
+          : art == null
           ? 'Track list'
           : 'Library',
       ListView.builder(
@@ -171,10 +169,7 @@ class _Collection extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (artistAvatar != null) ...[
-                  ArtistAvatar(artistAvatar!, size: 140),
-                  const SizedBox(height: 18),
-                ] else if (art != null) ...[
+                if (art != null) ...[
                   Cover(art!, size: 140),
                   const SizedBox(height: 18),
                 ],
@@ -187,23 +182,6 @@ class _Collection extends StatelessWidget {
                   ].nonNulls.join(' · '),
                   style: context.note,
                 ),
-                if (artistAvatar != null && library.catalogue.artistPortraitCredits[artistAvatar] != null)
-                  TextButton(
-                    onPressed: () {
-                      final credit = library.catalogue.artistPortraitCredits[artistAvatar]!;
-                      const labels = {'title': 'Photo', 'creator': 'By', 'source': 'Source',
-                        'license': 'License', 'license_url': 'License URL', 'changes': 'Changes'};
-                      showDialog<void>(context: context, builder: (context) => AlertDialog(
-                        title: const Text('Photo credit'),
-                        content: SingleChildScrollView(child: SelectableText([
-                          for (final entry in labels.entries)
-                            if (credit[entry.key] != null) '${entry.value}: ${credit[entry.key]}',
-                        ].join('\n\n'))),
-                        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
-                      ));
-                    },
-                    child: const Text('Photo credit'),
-                  ),
                 const SizedBox(height: 18),
                 if (songs.isEmpty)
                   Text(

@@ -2219,3 +2219,38 @@ dialog.transition-editor { width: min(660px, calc(100vw - 24px)); max-width: non
 .mix-track-reason { display: block; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mix-name small { color: var(--dim); font-size: 11px; }
 @media (max-width: 600px) { #content > .heading .actions { flex-wrap: wrap; justify-content: flex-end; } }
+
+/* Artist page: broad local catalogue, not a remote streaming-service listing. */
+.artist-profile-hero { align-items: flex-start; gap: clamp(18px, 3vw, 40px); margin-bottom: 12px; }
+.artist-profile-hero .artist-avatar { width: clamp(112px, 18vw, 220px); font-size: clamp(34px, 6vw, 84px); }
+.artist-profile-copy { min-width: 0; align-self: center; flex: 1; }
+.artist-profile-copy h1 { overflow-wrap: anywhere; }
+.artist-profile-copy p, .artist-note { color: var(--dim); }
+.artist-section { margin: 32px 0 42px; }
+.artist-section h2 { margin: 0 0 12px; }
+.artist-section .artist-note { margin: 0 0 12px; font-size: .9rem; }
+.artist-top-list { max-width: 720px; display: grid; }
+.artist-top-track { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px;
+  align-items: center; text-align: left; min-height: 60px; padding: 8px; border-bottom: 1px solid var(--line); }
+.artist-top-track:hover, .artist-release:hover, .artist-collaborators button:hover { background: var(--panel); }
+.artist-top-track .cover { width: 44px; border-radius: 6px; }
+.artist-top-track span, .artist-release, .artist-collaborators button { min-width: 0; }
+.artist-top-track b, .artist-top-track small, .artist-release b, .artist-release small, .artist-collaborators b, .artist-collaborators small {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.artist-top-track small, .artist-release small, .artist-collaborators small { color: var(--dim); letter-spacing: normal; font-size: .79rem; font-weight: 400; }
+.artist-releases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 18px; }
+.artist-release { display: block; text-align: left; padding: 6px; border-radius: 6px; }
+.artist-release .cover { margin-bottom: 8px; }
+.artist-section > .secondary { margin-top: 16px; }
+.artist-collaborators { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 130px)); gap: 16px; }
+.artist-collaborators button { display: block; min-width: 0; text-align: left; padding: 6px; border-radius: 8px; }
+.artist-collaborators .artist-avatar { font-size: 30px; margin-bottom: 8px; }
+@media (max-width: 720px) {
+  .artist-profile-hero { padding-block: 18px; align-items: center; }
+  .artist-profile-hero .artist-avatar { width: clamp(86px, 29vw, 130px); }
+  .artist-profile-copy { min-width: 0; }
+  .artist-section { margin: 24px 0 32px; }
+  .artist-releases { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .artist-collaborators { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .artist-top-track { padding-inline: 0; }
+}

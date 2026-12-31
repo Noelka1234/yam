@@ -18,6 +18,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import artists, audio, bootstrap, lyrics, portraits, taste
+from .artist_page import artist_stats
 from .library import Library, connect
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
                     TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
@@ -688,6 +689,19 @@ async def spotify_taste(request):
     return reply(await asyncio.to_thread(taste.summary_for_data, request.app[LIB].data, uid, entries))
 
 
+@routes.post("/api/taste/spotify/likes/preview")
+@routes.put("/api/taste/spotify/likes")
+async def spotify_saved_likes(request):
+    try:
+        identities, expected = taste.normalize_likes(request[BODY], apply=request.method == 'PUT')
+    except ValueError as exc:
+        raise Problem(str(exc), 400) from exc
+    result = await asyncio.to_thread(taste.saved_likes, request.app[LIB].data,
+                                     request[UID], identities, expected)
+    require(result is not None, "Library changed. Preview the saved songs again.", 409)
+    return reply(result)
+
+
 @routes.delete("/api/taste/spotify")
 async def remove_spotify_taste(request):
     taste.replace_import(request.app[DB], request[UID], [])
@@ -702,6 +716,15 @@ async def preview_timed_mix(request):
     require(isinstance(mood, str) and mood in DJ_MOODS, "Choose a mix mood")
     return reply(await asyncio.to_thread(
         timed_mix, request.app[LIB].data, request[UID], minutes, mood
+    ))
+
+
+@routes.get("/api/artists/stats")
+async def artist_page_stats(request):
+    name = request.query.get("name", "")
+    require(0 < len(name) <= 1024, "Choose an artist")
+    return reply(await asyncio.to_thread(
+        artist_stats, request.app[LIB].data, request[UID], name
     ))
 
 
@@ -834,16 +857,19 @@ def catalogue(data, before, limit):
             (before, limit),
         )
         result = []
-        portrait_rows = portraits.manifest(data)
+        requested_artists = set()
         for row in rows:
             item = dict(row)
             tag = item.pop('album_artist_tag')
             item['artist_names'] = credits.get((item['artist'], tag), [item['artist']])
+            requested_artists.update(item['artist_names'])
+            result.append(item)
+        portrait_rows = portraits.catalogue_manifest(data, requested_artists)
+        for item in result:
             if art := portraits.get_art(portrait_rows, item['artist_names']):
                 item['artist_portraits'] = art
                 if credit := portraits.get_credits(portrait_rows, list(art)):
                     item['artist_portrait_credits'] = credit
-            result.append(item)
         return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()
 
 
@@ -901,7 +927,7 @@ async def artwork(request):
     cover = data / "art" / name
     if cover.is_file():
         return web.FileResponse(cover)
-    if (blob := await asyncio.to_thread(portraits.asset_bytes, data, name)) is not None:
+    if (blob := await asyncio.to_thread(portraits.catalogue_asset_bytes, data, name)) is not None:
         mime = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
         return web.Response(body=blob, content_type=mime[name.rsplit(".", 1)[-1]])
     return web.FileResponse(cover)

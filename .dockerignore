@@ -10,6 +10,9 @@
 !apps/server/
 !apps/server/*.py
 !apps/server/*.sql
+!portrait-packs/
+!portrait-packs/bundled/
+!portrait-packs/bundled/**
 !packages/
 !packages/library_scanner/
 !packages/library_scanner/*.py

@@ -227,7 +227,11 @@ CSS applies to the signed-in player. Use `:scope` to change theme variables. Scr
 
 ### Personalize your taste
 
-Choose favorite artists and genres or import Spotify music listening history into your own profile, then use DJ and Daily Mixes with your local library. [Music taste guide](docs/taste-import.md).
+1. Request **Account data** from [Spotify account privacy](https://www.spotify.com/account/privacy/) (or choose Extended streaming history for longer listening history). Unzip the download on your device.
+2. In Yam's browser player, open **Mixes → Your music taste** and preview the streaming-history JSON files to personalize DJ and Daily Mixes. This does not create likes or plays.
+3. To copy your explicitly saved tracks, open **Liked songs → Import Spotify liked songs**, select `YourLibrary.json`, preview the matches and choose **Add matched songs to Liked Songs**. Existing likes stay; only uniquely matched music already in Yam is added.
+
+For Apple Music, you can request data from [Apple Data & Privacy](https://privacy.apple.com/), but direct Apple Music import is not supported yet. For now, enter favorite artists and genres under **Your music taste**. [Full music taste and saved songs guide](docs/taste-import.md).
 
 ### Moving from Navidrome
 
@@ -310,9 +314,9 @@ The responsive PWA remains available. The Flutter source in [apps/mobile](apps/m
 
 Yam groups tracks on the server and shares the same album identity with web and mobile clients. It uses normalized release titles and album artists, embedded MusicBrainz release IDs, year, disc and track positions, and matching local folders or cover art when tags are incomplete. Missing album-artist tags and featured artists can be reconciled; known different releases and conflicting editions stay separate. Yam never rewrites audio files or tags. Existing libraries refresh their album metadata automatically on the first scan after upgrading; track IDs, likes and playlists stay intact.
 
-### Optional offline artist portraits
+### Offline artist portraits
 
-Use local artist photos, with stable initials when no portrait is available. The optional pilot pack contains eleven individually attributed photos and is not installed by default. See the [portrait import guide and license information](docs/artist-portraits.md).
+Yam includes individually reviewed, credited artist portraits in its source distribution and matches them to existing local artist names without internet requests. Administrator-supplied portraits take precedence; artists without a match retain stable initials. See the [portrait guide and license information](docs/artist-portraits.md).
 
 ### Audio and metadata
 

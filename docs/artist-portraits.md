@@ -168,7 +168,10 @@ explicit editorial supplement, retaining chart rank and aggregate source evidenc
 The snapshot contains no personal listening histories or runtime API instructions.
 
 Pack acquisition is a separate, explicit maintainer operation; Yam never queries
-Wikimedia at runtime. With Pillow installed in a maintainer environment:
+Wikimedia at runtime. Install the development requirements (including Pillow)
+with `python -m pip install -r requirements-dev.txt` in a maintainer environment.
+Pillow is used only for preparing and verifying portraits, never for Yam playback
+or its runtime container. Then:
 
 ```sh
 python -m scripts.prepare_artist_portrait_pack rank /tmp/yam-portraits --contact https://github.com/Noelka1234/yam

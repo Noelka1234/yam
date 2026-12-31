@@ -581,28 +581,42 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('iPhone uses the same full header and four named tabs as Android', (tester) async {
+  testWidgets('iPhone keeps search in the header across three named tabs', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final f = await _start(tester, const Size(402, 874), artwork: true);
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
-    final logo = find.byKey(const ValueKey('header-mark'));
-    expect(tester.widget<Mark>(logo).size, 32);
-    expect(find.byType(TextField), findsNothing);
-    for (final (index, label) in ['Home', 'Mixes', 'Search', 'Library'].indexed) {
+    final search = find.byKey(const ValueKey('ios-search-field'));
+    final logo = find.byKey(const ValueKey('ios-header-mark'));
+    final field = tester.getRect(search);
+    final mark = tester.getRect(logo);
+    final profile = tester.getRect(find.byTooltip('Settings'));
+    expect(field.left, greaterThan(mark.right));
+    expect(field.right, lessThanOrEqualTo(profile.left));
+    expect(field.center.dy, closeTo(mark.center.dy, 1));
+    expect(field.center.dy, closeTo(profile.center.dy, 1));
+    expect(field.width, greaterThan(150));
+    expect(field.height, greaterThanOrEqualTo(44));
+    for (final (index, label) in [(0, 'Home'), (1, 'Mixes'), (3, 'Library')]) {
       expect(find.byKey(ValueKey('nav-$index')), findsOneWidget);
       expect(find.text(label), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('nav-$index')));
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
     }
-    await tester.tap(find.text('Search'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'First');
+    expect(find.byKey(const ValueKey('nav-2')), findsNothing);
+    await tester.tap(search);
+    await tester.enterText(search, 'First');
     await tester.pumpAndSettle();
     expect(find.text('First Light'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     await _shot(tester, 'ios-layout-search');
     await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
     expect(find.text('Liked songs'), findsOneWidget);
+    expect(search, findsOneWidget);
   });
 
   // Compare identical library, artwork, profile, viewport and playback state.
@@ -624,12 +638,31 @@ void main() {
       await tester.pumpAndSettle();
       final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
       final mini = tester.getRect(find.byKey(const ValueKey('floating-mini-player')));
-      final logo = tester.getRect(find.byKey(const ValueKey('header-mark')));
+      final logo = tester.getRect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')));
       final homeTab = tester.getRect(find.byKey(const ValueKey('nav-0')));
       final album = find.byKey(const ValueKey('home-album-0'));
       final artist = find.descendant(of: album, matching: find.text('June Ellis'));
       expect(logo.top, greaterThanOrEqualTo(top));
-      expect(dock.bottom, 874);
+      if (platform == TargetPlatform.iOS) {
+        expect(dock.left, 18);
+        expect(dock.right, 384);
+        expect(dock.bottom, 874 - bottom - 6);
+        expect(mini.left, 0);
+        expect(mini.right, 402);
+        final glass = tester.widgetList<GlassPanel>(find.descendant(
+            of: find.byKey(const ValueKey('docked-navigation')),
+            matching: find.byType(GlassPanel))).single;
+        expect(glass.radius, 28);
+        expect(glass.control, isTrue);
+        expect(find.descendant(of: find.byKey(const ValueKey('floating-mini-player')),
+            matching: find.byType(GlassPanel)), findsNothing);
+        expect(find.byKey(const ValueKey('nav-2')), findsNothing);
+      } else {
+        expect(dock.left, 0);
+        expect(dock.right, 402);
+        expect(dock.bottom, 874);
+        expect(find.byKey(const ValueKey('nav-2')), findsOneWidget);
+      }
       expect(homeTab.height, greaterThanOrEqualTo(44));
       expect(homeTab.bottom, lessThanOrEqualTo(874 - bottom));
       expect(mini.bottom, lessThanOrEqualTo(dock.top));
@@ -637,9 +670,6 @@ void main() {
       if (platform == TargetPlatform.iOS) {
         expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
       }
-      expect(tester.widgetList<GlassPanel>(find.descendant(
-          of: find.byKey(const ValueKey('docked-navigation')),
-          matching: find.byType(GlassPanel))).single.edgeToEdge, platform == TargetPlatform.iOS);
       await _awaitArtwork(tester);
       await _awaitSoftBackdrop(tester);
       await _shot(tester, '$name-insets-home-playing');
@@ -664,7 +694,7 @@ void main() {
       await _shot(tester, '$name-insets-settings');
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('header-mark')), findsOneWidget);
+      expect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')), findsOneWidget);
     });
   }
 

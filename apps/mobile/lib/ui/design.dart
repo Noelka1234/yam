@@ -670,15 +670,12 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.edgeToEdge = false});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true});
   final Widget child;
   final double radius;
   final bool control;
   // Large content regions can reuse the pre-softened artwork behind them.
   final bool blur;
-  // An edge-to-edge surface uses its existing divider instead of a bright
-  // rim along the physical screen edges/home-indicator area.
-  final bool edgeToEdge;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -709,7 +706,7 @@ class GlassPanel extends StatelessWidget {
                   stops: const [0, .34, 1],
                 )
               : null,
-          border: edgeToEdge ? null : Border.all(
+          border: Border.all(
             color: effects ? rim : context.colors.outlineVariant,
           ),
           borderRadius: corner,

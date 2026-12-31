@@ -41,6 +41,21 @@ class _FloatingMiniPlayer extends StatelessWidget {
             : const SizedBox.shrink();
       }
       const mini = _MiniPlayer(safe: false);
+      if (Theme.of(context).platform == TargetPlatform.iOS) {
+        // Unlike the navigation capsule, the mini-player stays flush with
+        // the content edges. No floating card, rim, backdrop blur or shadow.
+        return SafeArea(
+          top: false,
+          bottom: safe,
+          child: Material(
+            key: const ValueKey('floating-mini-player'),
+            color: context.glassEffects
+                ? context.colors.surface.withValues(alpha: .72)
+                : context.colors.surface,
+            child: mini,
+          ),
+        );
+      }
       return SafeArea(
         top: false,
         bottom: safe,

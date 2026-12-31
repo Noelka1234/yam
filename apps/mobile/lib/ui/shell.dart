@@ -34,6 +34,24 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  final searchField = TextEditingController();
+  final searchFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    searchFocus.addListener(() {
+      if (searchFocus.hasFocus && tab != 2) setState(() => tab = 2);
+    });
+  }
+
+  @override
+  void dispose() {
+    searchFocus.dispose();
+    searchField.dispose();
+    super.dispose();
+  }
+
   void selectTab(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => tab = index);
@@ -54,8 +72,8 @@ class _ShellState extends State<Shell> {
     final library = context.library;
     final iphone = Theme.of(context).platform == TargetPlatform.iOS;
     final physicalInsets = MediaQuery.viewPaddingOf(context);
-    // Same navigation and content hierarchy everywhere. Only compensate for
-    // the extra real iPhone chrome when both sides consume display height.
+    // Shared Home content hierarchy; compensate only for the extra iPhone
+    // chrome when both safe insets consume display height.
     final compactHome = iphone && physicalInsets.top + physicalInsets.bottom >= 72;
     if (!library.connected) return const SizedBox.shrink();
     return PopScope(
@@ -75,12 +93,58 @@ class _ShellState extends State<Shell> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(gutter, 10, 8, 10),
+                      padding: EdgeInsets.fromLTRB(gutter, iphone ? 6 : 10, 8, iphone ? 8 : 10),
                       child: Row(
                         children: [
-                          const Mark(key: ValueKey('header-mark')),
-                          const Spacer(),
-                          if (library.offline)
+                          if (iphone) ...[
+                            const Mark(key: ValueKey('ios-header-mark'), size: 26),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('ios-search-field'),
+                                controller: searchField,
+                                focusNode: searchFocus,
+                                autocorrect: false,
+                                textInputAction: TextInputAction.search,
+                                decoration: InputDecoration(
+                                  hintText: 'Search',
+                                  isDense: true,
+                                  prefixIcon: const Icon(Icons.search, size: 20),
+                                  prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+                                  suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                    borderSide: BorderSide(color: context.colors.outlineVariant),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(26),
+                                    borderSide: BorderSide(color: context.colors.primary),
+                                  ),
+                                  suffixIcon: searchField.text.isEmpty ? null : IconButton(
+                                    tooltip: 'Clear search',
+                                    onPressed: () {
+                                      searchField.clear();
+                                      setState(() => tab = 2);
+                                    },
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                ),
+                                onTap: () {
+                                  if (tab != 2) setState(() => tab = 2);
+                                },
+                                onChanged: (_) => setState(() => tab = 2),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ] else ...[
+                            const Mark(key: ValueKey('header-mark')),
+                            const Spacer(),
+                          ],
+                          if (!iphone && library.offline)
                             TextButton.icon(
                               icon: const Icon(
                                 Icons.cloud_off_outlined,
@@ -91,7 +155,7 @@ class _ShellState extends State<Shell> {
                                   ? null
                                   : () => library.guard(library.refresh),
                             ),
-                          if (library.downloads.isNotEmpty)
+                          if (!iphone && library.downloads.isNotEmpty)
                             IconButton(
                               tooltip: 'Downloads',
                               onPressed: () => context.open(const _Downloads()),
@@ -150,7 +214,7 @@ class _ShellState extends State<Shell> {
                               key: ValueKey(tab),
                               child: switch (tab) {
                                 1 => const _Mixes(),
-                                2 => const _Search(),
+                                2 => _Search(externalTerm: iphone ? searchField.text.trim() : null),
                                 3 => const _LibraryPage(),
                                 _ => _Home(compactPhone: compactHome),
                               },
@@ -169,73 +233,92 @@ class _ShellState extends State<Shell> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const _FloatingMiniPlayer(safe: false),
-            Material(
-              key: const ValueKey('docked-navigation'),
-              color: Colors.transparent,
-              child: GlassPanel(radius: 0, control: true, edgeToEdge: iphone, child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Divider(),
-                    Row(
-                      children: [
-                        for (final (index, item) in destinations.indexed)
-                          Expanded(
-                            child: Semantics(
-                              key: ValueKey('nav-$index'),
-                              selected: tab == index,
-                              button: true,
-                              label: item.$3,
-                              onTap: () => selectTab(index),
-                              child: ExcludeSemantics(
-                                child: InkWell(
-                                  onTap: () => selectTab(index),
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          tab == index ? item.$2 : item.$1,
-                                          size: 24,
-                                          color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
-                                              ? context.colors.primary
-                                              : context.muted,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          item.$3,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
-                                                ? context.colors.primary
-                                                : context.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              )),
-            ),
+            _navigation(context, iphone),
           ],
         ),
       ),
     );
   }
+
+  Widget _navigation(BuildContext context, bool iphone) {
+    final row = Row(
+      children: [
+        for (final (index, item) in destinations.indexed)
+          if (!iphone || index != 2)
+            Expanded(
+              child: Semantics(
+                key: ValueKey('nav-$index'),
+                selected: tab == index,
+                button: true,
+                label: item.$3,
+                onTap: () => selectTab(index),
+                child: ExcludeSemantics(
+                  child: InkWell(
+                    onTap: () => selectTab(index),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: iphone ? 8 : 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            tab == index ? item.$2 : item.$1,
+                            size: 24,
+                            color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
+                                ? context.colors.primary
+                                : context.muted,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$3,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: context.lightGlass ? (tab == index ? Colors.white : Colors.white70) : tab == index
+                                  ? context.colors.primary
+                                  : context.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+    if (iphone) {
+      // Only the navigation capsule floats. The safe area is OUTSIDE its
+      // rounded rim, rather than a large full-width glass rectangle.
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
+          child: Material(
+            key: const ValueKey('docked-navigation'),
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(28),
+            clipBehavior: Clip.antiAlias,
+            child: GlassPanel(radius: 28, control: true, child: row),
+          ),
+        ),
+      );
+    }
+    return Material(
+      key: const ValueKey('docked-navigation'),
+      color: Colors.transparent,
+      child: GlassPanel(radius: 0, control: true, child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [const Divider(), row],
+        ),
+      )),
+    );
+  }
+
 }
 
 class _Screen extends StatelessWidget {

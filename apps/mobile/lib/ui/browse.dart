@@ -539,7 +539,9 @@ class _Mixes extends StatelessWidget {
 }
 
 class _Search extends StatefulWidget {
-  const _Search();
+  const _Search({this.externalTerm});
+  // On iPhone the persistent search field is in the top navigation area.
+  final String? externalTerm;
   @override
   State<_Search> createState() => _SearchState();
 }
@@ -556,13 +558,14 @@ class _SearchState extends State<_Search> {
   @override
   Widget build(BuildContext context) {
     final library = context.library;
-    final activeTerm = term;
+    final activeTerm = widget.externalTerm ?? term;
     final result = activeTerm.isEmpty
         ? library.catalogue.resolve(library.user.history.toSet())
         : library.catalogue.find(activeTerm);
     return Column(
       children: [
-        Padding(
+        if (widget.externalTerm == null)
+          Padding(
             padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 12),
             child: TextField(
               autofocus: true,

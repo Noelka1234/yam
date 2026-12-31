@@ -490,9 +490,17 @@ def exercise(url, music):
         """)
         fallback.goto(url)
         fallback.wait_for_selector("#volume", state="attached")
+        # The shell creates the slider before the async catalogue load and
+        # createPlayer install its input handler. Dispatch only once it is ready.
+        fallback.wait_for_function(
+            "() => typeof document.querySelector('#volume')?.oninput === 'function'"
+        )
         fallback.eval_on_selector("#volume", "el=>{el.value=.1;el.dispatchEvent(new Event('input'))}")
         assert fallback.evaluate("document.querySelector('audio').volume") == 1
-        fallback.wait_for_function("() => Math.abs(mediaVolumeGain.gain.value - .01) < .000001")
+        fallback.wait_for_function(
+            "() => !!window.mediaVolumeGain?.gain && "
+            "Math.abs(window.mediaVolumeGain.gain.value - .01) < .000001"
+        )
         assert fallback.locator("#volume").input_value() == "0.1"
         fallback_context.close()
         for f in music.rglob("*.wav"):

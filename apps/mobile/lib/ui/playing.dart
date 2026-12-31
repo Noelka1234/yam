@@ -42,16 +42,15 @@ class _FloatingMiniPlayer extends StatelessWidget {
       }
       const mini = _MiniPlayer(safe: false);
       if (Theme.of(context).platform == TargetPlatform.iOS) {
-        // Unlike the navigation capsule, the mini-player stays flush with
-        // the content edges. No floating card, rim, backdrop blur or shadow.
+        // A thin glass strip stays flush with the content edges, while only
+        // the navigation capsule floats. The underlying artwork remains visible.
         return SafeArea(
           top: false,
           bottom: safe,
-          child: Material(
+          child: GlassPanel(
             key: const ValueKey('floating-mini-player'),
-            color: context.glassEffects
-                ? context.colors.surface.withValues(alpha: .72)
-                : context.colors.surface,
+            radius: 0,
+            anchored: true,
             child: mini,
           ),
         );
@@ -187,6 +186,10 @@ class _PlayButton extends StatelessWidget {
         ),
         child: GlassPanel(radius: 99, control: true, child: button),
       );
+    } else if (glass && Theme.of(context).platform == TargetPlatform.iOS) {
+      // The anchored strip already supplies blur. Keep the small lens tint
+      // separate from its highlight so light-mode icons retain contrast.
+      button = GlassPanel(radius: 99, control: true, blur: false, child: button);
     } else if (glass) {
       final dark = context.colors.brightness == Brightness.dark;
       button = DecoratedBox(
@@ -435,6 +438,11 @@ class _NowPlaying extends StatelessWidget {
                 ),
                 title: Text('NOW PLAYING', style: context.label),
                 actions: [
+                  IconButton(
+                    tooltip: 'Lyrics',
+                    icon: const Icon(Icons.lyrics_outlined),
+                    onPressed: () => context.open(const _LyricsScreen()),
+                  ),
                   if (reasons.isNotEmpty)
                     IconButton(
                       tooltip: 'Why this song?',

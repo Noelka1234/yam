@@ -670,12 +670,14 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.anchored = false});
   final Widget child;
   final double radius;
   final bool control;
   // Large content regions can reuse the pre-softened artwork behind them.
   final bool blur;
+  // Edge-to-edge transport strip: one subtle upper highlight, no box rim.
+  final bool anchored;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -690,7 +692,7 @@ class GlassPanel extends StatelessWidget {
       color: control
           ? context.glassControlFill
           : context.colors.surface.withValues(
-              alpha: effects ? (dark ? .18 : .20) : 1,
+              alpha: effects ? (anchored ? (dark ? .14 : .22) : (dark ? .18 : .20)) : 1,
             ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -699,16 +701,16 @@ class GlassPanel extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: tintedControl ? .16 : dark ? .21 : .44),
+                    Colors.white.withValues(alpha: anchored ? (dark ? .10 : .20) : tintedControl ? .16 : dark ? .21 : .44),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: tintedControl ? .06 : dark ? .08 : .16),
+                    Colors.white.withValues(alpha: anchored ? (dark ? .04 : .08) : tintedControl ? .06 : dark ? .08 : .16),
                   ],
                   stops: const [0, .34, 1],
                 )
               : null,
-          border: Border.all(
-            color: effects ? rim : context.colors.outlineVariant,
-          ),
+          border: anchored ? Border(top: BorderSide(
+            color: effects ? rim.withValues(alpha: .18) : context.colors.outlineVariant,
+          )) : Border.all(color: effects ? rim : context.colors.outlineVariant),
           borderRadius: corner,
         ),
         child: Material(type: MaterialType.transparency, child: child),

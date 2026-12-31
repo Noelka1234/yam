@@ -15,8 +15,9 @@ media files, trademarks, fonts, or artwork.
   to matching source and any required build information before distributing
   binaries or images.
 - **Flutter Material UI and mobile plugins**: The Flutter client uses
-  dependencies pinned by `apps/mobile/pubspec.lock`. Material UI is published
-  under BSD-3-Clause ([upstream license](https://pub.dev/packages/material_ui/license)).
+  dependencies pinned by `apps/mobile/pubspec.lock`. Material UI and Cupertino
+  UI are published under BSD-3-Clause ([Material UI license](https://pub.dev/packages/material_ui/license),
+  [Cupertino UI license](https://pub.dev/packages/cupertino_ui/license)).
   The mobile Settings "Open-source licenses" page displays package notices
   registered with Flutter's license registry. Check the final release bundle
   for complete notices, including transitive native dependencies and icons.

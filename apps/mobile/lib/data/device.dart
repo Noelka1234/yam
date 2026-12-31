@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'client.dart';
 import 'models.dart';
+import 'lyrics.dart';
 
 class DeviceStore {
   final _secure = const FlutterSecureStorage(
@@ -144,6 +145,9 @@ class DeviceFiles {
   final _covers = <String, Uint8List>{};
   final _reads = <String, Future<Uint8List?>>{};
   final _conversionJobs = <MediaCancellation>{};
+  final _lyricsJobs = <int, Future<TrackLyrics?>>{};
+  Directory get _lyricsFolder => Directory('${folder.path}/lyrics');
+  File _lyricsFile(int id) => File('${_lyricsFolder.path}/$id.json');
   Directory get _conversionFolder => Directory('${folder.path}/playback-conversion');
   // A fresh cache load may follow reconnect or refresh, including via a
   // second DeviceFiles instance for the same profile. Never reap an active
@@ -378,6 +382,60 @@ class DeviceFiles {
     }
   }
 
+  Future<TrackLyrics?> lyrics(YamClient? api, Song song) {
+    if (_closed || !saved.containsKey(song.id)) return Future.value(null);
+    if (api == null) return _readLyrics(song);
+    return _lyricsJobs.putIfAbsent(song.id, () => _fetchLyrics(api, song).whenComplete(() {
+      _lyricsJobs.remove(song.id);
+    }));
+  }
+
+  bool _sameDownloaded(Song song) {
+    final current = saved[song.id];
+    return !_closed && current != null && current.title == song.title &&
+        current.artist == song.artist && current.album == song.album &&
+        current.duration == song.duration;
+  }
+
+  Future<TrackLyrics?> _readLyrics(Song song) async {
+    if (!_sameDownloaded(song)) return null;
+    try {
+      final file = _lyricsFile(song.id);
+      if (!await file.exists() || await file.length() > TrackLyrics.maxCacheBytes) return null;
+      final data = jsonDecode(await file.readAsString()) as Json;
+      if (!_sameDownloaded(song) || data['title'] != song.title || data['artist'] != song.artist ||
+          data['album'] != song.album || data['duration'] != song.duration.inMilliseconds) {
+        return null;
+      }
+      return TrackLyrics.fromJson(data['lyrics'] as Json);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<TrackLyrics?> _fetchLyrics(YamClient api, Song song) async {
+    final data = TrackLyrics.fromJson(await api.get('lyrics/${song.id}'));
+    if (!_sameDownloaded(song)) return null;
+    // Lyrics are optional. A cache or disk failure never breaks audio.
+    final encoded = jsonEncode({'title': song.title, 'artist': song.artist,
+      'album': song.album, 'duration': song.duration.inMilliseconds, 'lyrics': data.toJson()});
+    final staging = File('${_lyricsFile(song.id).path}.part');
+    try {
+      if (utf8.encode(encoded).length <= TrackLyrics.maxCacheBytes) {
+        await _lyricsFolder.create(recursive: true);
+        if (_sameDownloaded(song)) {
+          await staging.writeAsString(encoded);
+          if (_sameDownloaded(song)) await staging.rename(_lyricsFile(song.id).path);
+        }
+      }
+    } catch (_) {
+      // Return the valid lyrics even when optional offline storage fails.
+    } finally {
+      try { if (await staging.exists()) await staging.delete(); } catch (_) {}
+    }
+    return _sameDownloaded(song) ? data : null;
+  }
+
   Future<void> download(
     YamClient api,
     Song song, {
@@ -425,6 +483,7 @@ class DeviceFiles {
       saved[song.id] = song;
       _audio[song.id] = file;
       unawaited(cover(api, song.art));
+      unawaited(lyrics(api, song).catchError((Object _) => null));
     } finally {
       if (await staging.exists()) await staging.delete();
       if (await sidecar.exists()) await sidecar.delete();
@@ -436,6 +495,9 @@ class DeviceFiles {
     if (await json.exists()) await json.delete();
     final file = _audio.remove(id);
     saved.remove(id);
+    try { await _lyricsJobs[id]; } catch (_) {}
+    final lyric = _lyricsFile(id);
+    if (await lyric.exists()) await lyric.delete();
     if (file != null && await file.exists()) await file.delete();
   }
 
@@ -445,6 +507,7 @@ class DeviceFiles {
     _coverSize = 0;
     for (final job in _conversionJobs.toList()) { job.cancel('Signed out.'); }
     await Future.wait(_jobs.values.toList());
+    await Future.wait(_lyricsJobs.values.toList().map((job) => job.catchError((Object _) => null)));
     saved.clear();
     _audio.clear();
     if (await folder.exists()) await folder.delete(recursive: true);

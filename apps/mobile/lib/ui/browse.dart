@@ -263,6 +263,7 @@ class _DjCard extends StatefulWidget {
 class _DjCardState extends State<_DjCard> {
   String mood = 'auto', style = 'balanced';
   DjPlan? plan;
+  bool mixTransitions = true;
   String? error;
   bool loading = false, live = false, all = false, started = false, playing = false;
   Library? _library;
@@ -282,6 +283,7 @@ class _DjCardState extends State<_DjCard> {
     mood = player.djMood ?? 'auto';
     style = player.djStyle ?? player.djDiscovery;
     live = player.djMood != null;
+    if (live) mixTransitions = player.policy.enabled;
     plan = null; error = null; loading = false; started = false; all = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !live && !started) unawaited(_preview());
@@ -310,7 +312,8 @@ class _DjCardState extends State<_DjCard> {
     if (current == null || current.songs.isEmpty || playing) return;
     setState(() => playing = true);
     try {
-      await library.player.startDj(mood, library.catalogue, discovery: style, preview: current);
+      await library.player.startDj(mood, library.catalogue, discovery: style, preview: current,
+          mixTransitions: mixTransitions);
       if (mounted && library.player.djMood != null) {
         setState(() { plan = null; live = true; all = false; });
       }
@@ -357,6 +360,30 @@ class _DjCardState extends State<_DjCard> {
                   player.selectDjDiscovery(v);
                   unawaited(_preview());
                 }),
+                if (player.supportsSmartTransitions)
+                  Material(
+                    type: MaterialType.transparency,
+                    child: SwitchListTile(
+                      key: const ValueKey('dj-smart-mixing'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Smart mixing'),
+                      subtitle: const Text('Blend compatible tracks in this DJ session.'),
+                      value: active ? player.policy.enabled : mixTransitions,
+                      onChanged: playing ? null : (enabled) {
+                        setState(() => mixTransitions = enabled);
+                        if (active) {
+                          player.applyPolicy(null, enabled
+                              ? const TransitionPolicy(TransitionPreset.auto)
+                              : TransitionPolicy.off);
+                        }
+                      },
+                    ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text('Standard playback · Smart mixing is not yet available on this device.'),
+                  ),
                 const SizedBox(height: 12),
                 if (active) ...[
                   Text(player.playing ? 'DJ session playing' : 'DJ session paused',
@@ -469,6 +496,13 @@ class _Mixes extends StatelessWidget {
         ListTile(leading: const Icon(Icons.tune), title: const Text('Your music taste'),
           subtitle: const Text('Favorite artists, genres and imported preferences'),
           onTap: () => context.open(const _TasteProfile())),
+        if (library.catalogue.songs.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.timer_outlined),
+            title: const Text('Timed mix'),
+            subtitle: const Text('Preview whole songs for the time you have'),
+            onTap: () => context.open(const _TimedMix()),
+          ),
         if (library.catalogue.songs.isNotEmpty) _djControls(context),
         for (final (title, mixes) in sections)
           if (mixes.isNotEmpty) ...[

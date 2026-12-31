@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +17,9 @@ import 'package:yam/main.dart';
 import 'package:yam/ui/design.dart';
 import 'package:yam/ui/shell.dart';
 import 'package:yam/playback/player.dart';
+import 'package:yam/data/transitions.dart';
+import 'package:yam/playback/output.dart';
+import 'package:just_audio/just_audio.dart' show AudioSource;
 
 import 'helpers.dart';
 
@@ -24,6 +28,11 @@ class _LocalStore extends Fake implements DeviceStore {
   Future<void> forget() async {}
   @override
   Future<void> setTransitions(String key, Json data) async {}
+  bool rememberedAutoplay = true;
+  @override
+  Future<void> setAutoplay(String profileKey, bool enabled) async {
+    rememberedAutoplay = enabled;
+  }
   bool rememberedGapless = false;
   @override
   Future<void> setGapless(String profileKey, bool enabled) async {
@@ -71,6 +80,9 @@ class _Client extends YamClient {
   });
   final collection = Catalogue(List.generate(6, tone));
   final djRequests = <Json>[];
+  final timedRequests = <Json>[];
+  final playlistPosts = <Json>[];
+  Json timedResult = {'tracks': [2, 1], 'duration': 328.8};
   final mixes = {
     'day': '2026-12-26',
     'daily': [
@@ -107,6 +119,16 @@ class _Client extends YamClient {
     if (path.startsWith('artists/stats?name=')) {
       final name = Uri.parse(path).queryParameters['name']!;
       return {'artist': name, 'completedPlays': 0, 'topTracks': []};
+    }
+    if (path == 'lyrics/0') {
+      return {'synced': true, 'lines': [
+        {'time_ms': 1000, 'text': 'Diagnostic alpha'},
+        {'time_ms': 3000, 'text': 'Diagnostic beta'},
+        {'time_ms': 7000, 'text': 'Diagnostic gamma'},
+      ]};
+    }
+    if (path == 'lyrics/2') {
+      return {'synced': false, 'lines': [{'text': 'Untimed diagnostic text'}]};
     }
     if (path == 'mixes') {
       return mixes;
@@ -145,6 +167,14 @@ class _Client extends YamClient {
     String method = 'POST',
     Json data = const {},
   }) async {
+    if (path == 'mixes/timed') {
+      timedRequests.add(data);
+      return timedResult;
+    }
+    if (path == 'playlists') {
+      playlistPosts.add(data);
+      return {'id': 42};
+    }
     if (path == 'dj') {
       djRequests.add(data);
       return {
@@ -158,9 +188,20 @@ class _Client extends YamClient {
   }
 }
 
+class _DjSmartOutput extends TestGaplessOutput implements SmartOutput {
+  int smartCalls = 0;
+  @override
+  bool get supportsSmartTransitions => true;
+  @override
+  Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap) {
+    if (next != null && overlap > Duration.zero) smartCalls++;
+    return prepareNext(current, next);
+  }
+}
+
 class _AppFixture {
-  _AppFixture({bool gapless = false})
-      : output = gapless ? TestGaplessOutput() : TestOutput();
+  _AppFixture({bool gapless = false, bool smart = false})
+      : output = smart ? _DjSmartOutput() : gapless ? TestGaplessOutput() : TestOutput();
   final TestOutput output;
   final api = _Client();
   late final player = YamPlayer(output);
@@ -243,6 +284,13 @@ Future<void> _awaitSoftBackdrop(WidgetTester tester) async {
     await tester.pumpAndSettle();
   }
   expect(ready, findsWidgets);
+  await tester.runAsync(() async {
+    await Future.wait(ready.evaluate().map((element) =>
+        precacheImage((element.widget as Image).image, element))).timeout(const Duration(seconds: 8));
+  });
+  await tester.pumpAndSettle();
+  expect(tester.widgetList<RawImage>(find.descendant(of: find.byType(SoftArtworkBackdrop),
+      matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -265,11 +313,12 @@ Future<_AppFixture> _start(
   bool connected = true,
   bool artwork = false,
   bool gapless = false,
+  bool smart = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final fixture = _AppFixture(gapless: gapless);
+  final fixture = _AppFixture(gapless: gapless, smart: smart);
   if (connected) fixture.connect(artwork: artwork);
   addTearDown(fixture.dispose);
   await _fonts(tester);
@@ -346,6 +395,37 @@ void main() {
     unawaited(f.player.stop());
     await tester.pumpAndSettle();
   });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Native lyrics follow seeks and song changes on $platform', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final f = await _start(tester, const Size(390, 844));
+      await tester.tap(find.text('Play mix'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('First Light').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pumpAndSettle();
+      expect(find.text('Diagnostic alpha'), findsOneWidget);
+      expect(f.player.playing, isTrue);
+      await f.player.seek(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('lyrics-1')), findsOneWidget);
+      expect(find.text('Diagnostic beta'), findsOneWidget);
+      await f.player.seek(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('lyrics-0')), findsOneWidget);
+      await f.player.skipToNext();
+      await tester.pumpAndSettle();
+      expect(find.text('Untimed diagnostic text'), findsOneWidget);
+      expect(find.text('Unsynchronized lyrics'), findsOneWidget);
+      expect(find.text('Diagnostic beta'), findsNothing);
+      expect(f.player.playing, isTrue);
+      await f.player.stop();
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('Artist avatars use initials in the artist list and detail', (tester) async {
     expect(artistInitials('J. Cole'), 'JC');
@@ -654,8 +734,11 @@ void main() {
             matching: find.byType(GlassPanel))).single;
         expect(glass.radius, 28);
         expect(glass.control, isTrue);
+        final miniGlass = tester.widget<GlassPanel>(find.byKey(const ValueKey('floating-mini-player')));
+        expect(miniGlass.anchored, isTrue);
+        expect(miniGlass.radius, 0);
         expect(find.descendant(of: find.byKey(const ValueKey('floating-mini-player')),
-            matching: find.byType(GlassPanel)), findsNothing);
+            matching: find.byType(BackdropFilter)), findsOneWidget);
         expect(find.byKey(const ValueKey('nav-2')), findsNothing);
       } else {
         expect(dock.left, 0);
@@ -697,6 +780,151 @@ void main() {
       expect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')), findsOneWidget);
     });
   }
+
+  testWidgets('iPhone grouped glass settings preserve all controls and appearance choices', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    final f = await _start(tester, const Size(402, 874), artwork: true, gapless: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final groups = find.byType(cupertino.CupertinoListSection);
+    expect(groups, findsWidgets);
+    expect(find.text('Paper'), findsNothing); // Appearance controls live on their own screen.
+    final playback = find.byKey(const ValueKey('ios-settings-group-Playback'));
+    expect((tester.widget<cupertino.CupertinoListSection>(playback).decoration!.color!).a, lessThan(.5));
+    final switches = find.descendant(of: playback, matching: find.byType(cupertino.CupertinoSwitch));
+    expect(switches, findsNWidgets(2));
+    final gapless = f.player.gapless;
+    final autoplay = f.player.autoplay;
+    await tester.tap(switches.first);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, !gapless);
+    await tester.tap(switches.last);
+    await tester.pumpAndSettle();
+    expect(f.player.autoplay, !autoplay);
+    await tester.tap(switches.first);
+    await tester.pumpAndSettle();
+    await tester.tap(switches.last);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, gapless);
+    expect(f.player.autoplay, autoplay);
+    await tester.ensureVisible(find.text('Appearance'));
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Transparent mode'), findsOneWidget);
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass-light');
+    await tester.ensureVisible(find.text('Paper'));
+    await tester.tap(find.text('Paper'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'paper');
+    expect(find.text('Transparent mode'), findsNothing);
+    await tester.tap(find.text('Transparent'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass');
+    await tester.ensureVisible(find.text('Dark'));
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass-dark');
+    await _awaitSoftBackdrop(tester);
+    await _shot(tester, 'ios-glass-appearance');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transparent · Dark'), findsOneWidget);
+    final settings = find.byKey(const ValueKey('ios-settings-list'));
+    for (final label in ['Equalizer', 'Music taste', 'Send to another device', 'Resume here',
+      'Scan library', 'Downloads', 'Sign out or change server', 'Open-source licenses']) {
+      await tester.scrollUntilVisible(find.text(label), 85,
+        scrollable: find.descendant(of: settings, matching: find.byType(Scrollable)));
+      await tester.pumpAndSettle();
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await _shot(tester, 'ios-glass-settings-bottom');
+    await tester.tap(find.text('Sign out or change server'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(f.library.connected, isTrue);
+  });
+
+  testWidgets('iPhone anchored transport shows artwork through glass in dark and light', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    final f = await _start(tester, const Size(402, 874), artwork: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final mini = find.byKey(const ValueKey('floating-mini-player'));
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
+    }
+    for (final theme in ['glass-dark', 'glass-light']) {
+      await f.library.setTheme(theme);
+      await tester.pumpAndSettle();
+      await _awaitSoftBackdrop(tester);
+      final strip = tester.widget<GlassPanel>(mini);
+      final rect = tester.getRect(mini);
+      final colors = Theme.of(tester.element(mini)).colorScheme;
+      expect(strip.anchored, isTrue);
+      expect(rect.left, 0);
+      expect(rect.right, 402);
+      expect(rect.bottom, lessThanOrEqualTo(840));
+      expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsOneWidget);
+      expect(tester.widgetList<ColoredBox>(find.descendant(of: mini, matching: find.byType(ColoredBox)))
+          .any((w) => w.color.a <= .23), isTrue);
+      // Render actual pixels in the blank center of the strip, away from
+      // artwork thumbnail, metadata, transport icons and the progress line.
+      final button = tester.getRect(find.byTooltip('Pause'));
+      final eq = tester.getRect(find.text('Equalizer'));
+      final samples = await tester.runAsync(() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('capture')));
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          Color pixel(double x, double y) {
+            final offset = (y.round() * image.width + x.round()) * 4;
+            return Color.fromARGB(data.getUint8(offset + 3), data.getUint8(offset),
+                data.getUint8(offset + 1), data.getUint8(offset + 2));
+          }
+          return [
+            pixel(rect.left + rect.width * .61, rect.center.dy),
+            pixel(button.center.dx + button.width * .31, button.center.dy),
+            pixel(eq.right - 28, eq.center.dy),
+          ];
+        } finally { image.dispose(); }
+      });
+      expect(samples, isNotNull);
+      final sample = samples![0];
+      expect(sample, isNot(colors.surface));
+      final channels = [sample.r, sample.g, sample.b]..sort();
+      expect(channels.last - channels.first, greaterThan(.025));
+      expect(contrast(sample, colors.onSurface), greaterThanOrEqualTo(4.5));
+      expect(contrast(sample, colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+      expect(contrast(samples[1], colors.brightness == Brightness.light ? Colors.white : colors.onSurface), greaterThanOrEqualTo(3));
+      expect(contrast(samples[2], colors.onSurface), greaterThanOrEqualTo(4.5));
+      expect(contrast(samples[2], colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+      await _shot(tester, 'ios-glass-settings-${theme.endsWith('dark') ? 'dark' : 'light'}');
+    }
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsNothing);
+  });
 
   testWidgets('First launch asks for a server before showing credentials', (
     tester,
@@ -800,6 +1028,8 @@ void main() {
       expect(find.byKey(const PageStorageKey('mixes')), findsOneWidget);
       expect(dj, findsOneWidget);
       expect(f.api.djRequests, isNotEmpty);
+      expect(find.text('Standard playback · Smart mixing is not yet available on this device.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dj-smart-mixing')), findsNothing);
       await tester.ensureVisible(find.text('Play DJ'));
       await tester.tap(find.text('Play DJ'));
       await tester.pumpAndSettle();
@@ -820,6 +1050,97 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Timed mixes preview and atomically save on $platform', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final f = await _start(tester, const Size(390, 844));
+      expect(find.text('Timed mix'), findsNothing);
+      final before = f.player.order.songs.map((s) => s.id).toList();
+      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Timed mix'));
+      await tester.pumpAndSettle();
+      expect(f.api.timedRequests, isEmpty);
+      final minutes = find.byKey(const ValueKey('timed-mix-minutes'));
+      await tester.enterText(minutes, '0');
+      await tester.tap(find.text('Preview'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('timed-mix-error')), findsOneWidget);
+      expect(f.api.timedRequests, isEmpty);
+      await tester.enterText(minutes, '8');
+      await tester.tap(find.text('Preview'));
+      await tester.pumpAndSettle();
+      expect(f.api.timedRequests, [{'minutes': 8, 'mood': 'auto'}]);
+      expect(f.api.playlistPosts, isEmpty);
+      expect(find.text('2 songs · 5:28 of 8 min before fades'), findsOneWidget);
+      expect(find.byKey(const ValueKey('timed-mix-track-0')), findsOneWidget);
+      expect(f.player.order.songs.map((s) => s.id).toList(), before);
+      await tester.ensureVisible(find.byKey(const ValueKey('timed-mix-name')));
+      await tester.enterText(find.byKey(const ValueKey('timed-mix-name')), 'My eight minutes');
+      await tester.ensureVisible(find.text('Save playlist'));
+      await tester.tap(find.text('Save playlist'));
+      await tester.pumpAndSettle();
+      expect(f.api.playlistPosts, [{'name': 'My eight minutes', 'tracks': [2, 1]}]);
+      final saved = f.library.user.lists.singleWhere((list) => list.id == 42);
+      expect(saved.tracks, [2, 1]);
+      expect(find.text('My eight minutes'), findsOneWidget);
+      expect(f.player.order.songs.map((s) => s.id).toList(), before);
+    });
+  }
+
+  testWidgets('Timed mix rejects duplicate, stale and cross-profile plans', (tester) async {
+    final f = await _start(tester, const Size(390, 844));
+    f.api.timedResult = {'tracks': [1, 1], 'duration': 328.8};
+    await expectLater(f.library.previewTimedMix(8, 'auto'), throwsA(isA<Failure>()));
+    f.api.timedResult = {'tracks': [1, 99], 'duration': 328.8};
+    await expectLater(f.library.previewTimedMix(8, 'auto'), throwsA(isA<Failure>()));
+    f.api.timedResult = {'tracks': [1, 2], 'duration': 328.8};
+    final plan = await f.library.previewTimedMix(8, 'auto');
+    f.library.catalogue = Catalogue([tone(1)]);
+    await expectLater(f.library.saveTimedMix(plan, 'Do not save'), throwsA(isA<Failure>()));
+    f.library.catalogue = f.api.collection;
+    f.library.profile = Profile.fromJson({'profileKey': '9' * 32, 'name': 'Other', 'admin': 0});
+    await expectLater(f.library.saveTimedMix(plan, 'Do not save'), throwsA(isA<Failure>()));
+    expect(f.api.playlistPosts, isEmpty);
+  });
+
+  testWidgets('DJ Smart mixing is explicit and stays inside its session', (tester) async {
+    final f = await _start(tester, const Size(390, 844), smart: true);
+    final player = f.player, output = f.output as _DjSmartOutput;
+    const custom = TransitionPolicy(TransitionPreset.custom, Duration(seconds: 9));
+    player.applyPolicy('playlist:1', custom);
+    await tester.tap(find.text('Mixes'));
+    await tester.pumpAndSettle();
+    final mixing = find.byKey(const ValueKey('dj-smart-mixing'));
+    expect(mixing, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(mixing).value, isTrue);
+    await tester.ensureVisible(find.text('Play DJ'));
+    await tester.tap(find.text('Play DJ'));
+    await tester.pumpAndSettle();
+    expect(player.djMood, isNotNull);
+    expect(player.policy.preset, TransitionPreset.auto);
+    expect(output.smartCalls, greaterThan(0));
+    await tester.drag(find.byKey(const PageStorageKey('mixes')), const Offset(0, 330));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(mixing);
+    await tester.pumpAndSettle();
+    await tester.tap(mixing);
+    await tester.pumpAndSettle();
+    expect(player.policy.preset, TransitionPreset.off);
+    await tester.tap(mixing);
+    await tester.pumpAndSettle();
+    expect(player.policy.preset, TransitionPreset.auto);
+    await player.start([f.library.catalogue.songs[1]!, f.library.catalogue.songs[2]!], 0, 'playlist:1');
+    await tester.pumpAndSettle();
+    expect(player.djMood, isNull);
+    expect(player.policy.preset, TransitionPreset.custom);
+    expect(player.policy.overlap, const Duration(seconds: 9));
+    expect(player.policyFor(null).preset, TransitionPreset.off);
+    await player.stop();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('DJ card uses one translucent surface in both Transparent modes', (tester) async {
     final f = await _start(tester, const Size(390, 844), artwork: true);

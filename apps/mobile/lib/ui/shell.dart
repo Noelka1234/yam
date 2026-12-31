@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
 
 import '../data/models.dart';
+import '../data/lyrics.dart';
 import '../data/library.dart';
 import '../data/transitions.dart';
 import '../playback/player.dart';
@@ -12,9 +14,11 @@ import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
+part 'timed_mix.dart';
 part 'artist_page.dart';
 part 'tracks.dart';
 part 'playing.dart';
+part 'lyrics.dart';
 part 'transition_editor.dart';
 part 'settings.dart';
 part 'replay.dart';
@@ -327,17 +331,25 @@ class _Screen extends StatelessWidget {
     this.child, {
     this.actions = const [],
     this.player = true,
+    this.centerTitle = false,
   });
   final String title;
   final Widget child;
   final List<Widget> actions;
   final bool player;
+  final bool centerTitle;
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final glassTransport = player && context.glassEnabled &&
+        Theme.of(context).platform == TargetPlatform.iOS;
+    return Scaffold(
+    // iOS's glass transport can only show artwork if the backdrop extends
+    // beneath it. The injected body inset keeps scrollable content reachable.
+    extendBody: glassTransport,
     appBar: AppBar(
       actions: actions,
       titleSpacing: 0,
-      centerTitle: false,
+      centerTitle: centerTitle,
       title: Text(
         title,
         maxLines: 1,
@@ -352,13 +364,17 @@ class _Screen extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 930),
-            child: child,
+            child: glassTransport ? Builder(builder: (context) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+              child: child,
+            )) : child,
           ),
         ),
       ),
     ),
     bottomNavigationBar: player ? const _FloatingMiniPlayer() : null,
-  );
+    );
+  }
 }
 
 Future<bool> _confirm(

@@ -670,7 +670,7 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.anchored = false});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.anchored = false, this.overContent = false});
   final Widget child;
   final double radius;
   final bool control;
@@ -678,6 +678,9 @@ class GlassPanel extends StatelessWidget {
   final bool blur;
   // Edge-to-edge transport strip: one subtle upper highlight, no box rim.
   final bool anchored;
+  // A glass surface over REAL scrolling content needs a stronger contrast
+  // tint than one over the already dim artwork backdrop. Keep it translucent.
+  final bool overContent;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -686,14 +689,18 @@ class GlassPanel extends StatelessWidget {
     final dark = context.colors.brightness == Brightness.dark;
     final effects = context.glassEffects;
     final tintedControl = control && context.lightGlass;
-    final rim = Colors.white.withValues(alpha: tintedControl ? .55 : dark ? .48 : .88);
+    final rim = Colors.white.withValues(alpha: overContent && effects
+        ? (dark ? .34 : .48) : tintedControl ? .55 : dark ? .48 : .88);
+    final tint = overContent && effects
+        ? anchored
+            ? (dark ? context.colors.surface.withValues(alpha: .58) : context.colors.surface.withValues(alpha: .73))
+            : (dark ? context.colors.surface.withValues(alpha: .65) : context.glassControlFill)
+        : control ? context.glassControlFill : context.colors.surface.withValues(
+            alpha: effects ? (anchored ? (dark ? .14 : .22) : (dark ? .18 : .20)) : 1,
+          );
     final corner = BorderRadius.circular(radius);
     final panel = ColoredBox(
-      color: control
-          ? context.glassControlFill
-          : context.colors.surface.withValues(
-              alpha: effects ? (anchored ? (dark ? .14 : .22) : (dark ? .18 : .20)) : 1,
-            ),
+      color: tint,
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: effects
@@ -701,9 +708,9 @@ class GlassPanel extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: anchored ? (dark ? .10 : .20) : tintedControl ? .16 : dark ? .21 : .44),
+                    Colors.white.withValues(alpha: overContent ? (dark ? .04 : .10) : anchored ? (dark ? .10 : .20) : tintedControl ? .16 : dark ? .21 : .44),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: anchored ? (dark ? .04 : .08) : tintedControl ? .06 : dark ? .08 : .16),
+                    Colors.white.withValues(alpha: overContent ? (dark ? .02 : .04) : anchored ? (dark ? .04 : .08) : tintedControl ? .06 : dark ? .08 : .16),
                   ],
                   stops: const [0, .34, 1],
                 )
@@ -718,7 +725,7 @@ class GlassPanel extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: corner,
-      child: blur && context.liveGlassBlur
+      child: blur && context.liveGlassBlur && !overContent
           ? BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
               child: panel,

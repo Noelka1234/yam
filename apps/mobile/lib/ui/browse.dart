@@ -36,8 +36,10 @@ String _mixNote(Mix mix, List<Song> songs) => [
 
 
 class _Home extends StatefulWidget {
-  const _Home({this.compactPhone = false});
-  final bool compactPhone;
+  const _Home({this.bottomInset = 0});
+  // The iPhone glass chrome overlays this list. Padding its scroll CONTENT
+  // rather than clipping the viewport keeps the final rows reachable.
+  final double bottomInset;
   @override
   State<_Home> createState() => _HomeState();
 }
@@ -56,11 +58,7 @@ class _HomeState extends State<_Home> {
         : recent;
     final albums = catalogue.albums.values.take(14).toList();
     final wide = MediaQuery.sizeOf(context).width > 620;
-    // Real iPhones reserve both a status/island area and a home-indicator
-    // inset. Keep the existing desktop/Android rhythm, but give one more
-    // album caption room above the iPhone's docked transport.
-    final compactPhone = !wide && widget.compactPhone;
-    final albumSize = compactPhone ? 132.0 : 146.0;
+    const albumSize = 146.0;
     final actions = mix == null
         ? null
         : Wrap(
@@ -86,13 +84,13 @@ class _HomeState extends State<_Home> {
     return ListView(
       key: const PageStorageKey('home'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + widget.bottomInset),
       children: [
         if (library.offline)
           _offline(context)
         else if (mix != null && picks.isNotEmpty)
           Padding(
-            padding: EdgeInsets.fromLTRB(gutter, compactPhone ? 8 : 18, gutter, 0),
+            padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -100,7 +98,7 @@ class _HomeState extends State<_Home> {
                   builder: (context, bounds) {
                     final size = math.min(
                       wide ? 176.0 : 206.0,
-                      bounds.maxWidth * (compactPhone ? .32 : .36),
+                      bounds.maxWidth * .36,
                     );
                     return Row(
                       children: [
@@ -111,7 +109,7 @@ class _HomeState extends State<_Home> {
                               Text(
                                 mix.title,
                                 style: context.display(
-                                  bounds.maxWidth < 345 ? 31 : compactPhone ? 34 : 38,
+                                  bounds.maxWidth < 345 ? 31 : 38,
                                 ),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
@@ -137,10 +135,10 @@ class _HomeState extends State<_Home> {
                   },
                 ),
                 if (!wide && actions != null) ...[
-                  SizedBox(height: compactPhone ? 8 : 20),
+                  const SizedBox(height: 20),
                   actions,
                 ],
-                SizedBox(height: compactPhone ? 8 : 24),
+                const SizedBox(height: 24),
                 const Divider(),
                 if (options.length > 1)
                   Row(
@@ -206,7 +204,6 @@ class _HomeState extends State<_Home> {
           Heading(
             library.offline ? 'Downloaded albums' : 'Recently added',
             action: 'All albums',
-            topSpacing: compactPhone ? 8 : 24,
             onTap: () => context.open(const _Albums()),
           ),
           SizedBox(

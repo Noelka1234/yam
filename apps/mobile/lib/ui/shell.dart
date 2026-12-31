@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
@@ -75,10 +76,9 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final library = context.library;
     final iphone = Theme.of(context).platform == TargetPlatform.iOS;
-    final physicalInsets = MediaQuery.viewPaddingOf(context);
-    // Shared Home content hierarchy; compensate only for the extra iPhone
-    // chrome when both safe insets consume display height.
-    final compactHome = iphone && physicalInsets.top + physicalInsets.bottom >= 72;
+    // Let actual Home artwork and rows pass beneath the iPhone glass chrome.
+    // Other tabs and Android retain their existing non-overlaid safe layout.
+    final homeUnderlay = iphone && tab == 0 && context.glassEffects;
     if (!library.connected) return const SizedBox.shrink();
     return PopScope(
       canPop: tab == 0,
@@ -207,7 +207,7 @@ class _ShellState extends State<Shell> {
                       child: Builder(
                         builder: (context) => Padding(
                           padding: EdgeInsets.only(
-                            bottom: context.glassEnabled
+                            bottom: context.glassEnabled && !homeUnderlay
                                 ? MediaQuery.paddingOf(context).bottom
                                 : 0,
                           ),
@@ -220,7 +220,7 @@ class _ShellState extends State<Shell> {
                                 1 => const _Mixes(),
                                 2 => _Search(externalTerm: iphone ? searchField.text.trim() : null),
                                 3 => const _LibraryPage(),
-                                _ => _Home(compactPhone: compactHome),
+                                _ => _Home(bottomInset: homeUnderlay ? MediaQuery.paddingOf(context).bottom : 0),
                               },
                             ),
                           ),
@@ -233,18 +233,33 @@ class _ShellState extends State<Shell> {
             ),
           ),
         ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _FloatingMiniPlayer(safe: false),
-            _navigation(context, iphone),
-          ],
-        ),
+        bottomNavigationBar: _bottomChrome(context, iphone, homeUnderlay),
       ),
     );
   }
 
-  Widget _navigation(BuildContext context, bool iphone) {
+  Widget _bottomChrome(BuildContext context, bool iphone, bool homeUnderlay) {
+    final chrome = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _FloatingMiniPlayer(safe: false, overContent: homeUnderlay),
+        _navigation(context, iphone, overContent: homeUnderlay),
+      ],
+    );
+    if (!homeUnderlay) return chrome;
+    // One clipped backdrop covers the entire iPhone chrome, including the
+    // narrow gap and hardware safe area. The glass controls tint this same
+    // defocused scroll content without extra GPU backdrop readbacks.
+    return ClipRect(
+      child: BackdropFilter(
+        key: const ValueKey('ios-home-glass-underlay'),
+        filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+        child: ColoredBox(color: context.colors.surface.withValues(alpha: .10), child: chrome),
+      ),
+    );
+  }
+
+  Widget _navigation(BuildContext context, bool iphone, {required bool overContent}) {
     final row = Row(
       children: [
         for (final (index, item) in destinations.indexed)
@@ -305,7 +320,7 @@ class _ShellState extends State<Shell> {
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(28),
             clipBehavior: Clip.antiAlias,
-            child: GlassPanel(radius: 28, control: true, child: row),
+            child: GlassPanel(radius: 28, control: true, overContent: overContent, child: row),
           ),
         ),
       );

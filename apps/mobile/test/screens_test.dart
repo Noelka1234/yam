@@ -22,6 +22,7 @@ import 'package:yam/playback/output.dart';
 import 'package:just_audio/just_audio.dart' show AudioSource;
 
 import 'helpers.dart';
+import 'demo_artwork.dart';
 
 class _LocalStore extends Fake implements DeviceStore {
   @override
@@ -41,16 +42,17 @@ class _LocalStore extends Fake implements DeviceStore {
 }
 
 class _Files extends DeviceFiles {
-  _Files(String key, {this.demoArtwork = false})
+  _Files(String key, {this.demoArtwork = false, this.customArtwork = const {}})
     : super(Directory.systemTemp, key);
   final bool demoArtwork;
+  final Map<String, Uint8List> customArtwork;
   @override
   Future<Uint8List?> coverBytes(YamClient? api, String? art) async =>
-      demoArtwork && art != null
+      customArtwork[art] ?? (demoArtwork && art != null
       ? base64Decode(
           'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAIIElEQVR4nA3NsaqCYAAF4PsoDgkigQ7/oCARKAcHBRGhBoeCiCAHhwKRIId/UBARbHCwpaWlJTi09HK37wW+P0XhTKGmcK7QVCgUWgodhUuFnkJfYaAwUpgoXCtMFW4U7BQcFGQKcgUnBYWCi4JKgVRQK2gV9ApuCkYFk4I/ReVMpaZyrtJUKVRaKh2VS5WeSl9loDJSmahcq0xVblTsVBxUZCpyFScVhYqLikqFVFGraFX0Km4qRhWT+gt0znRqOuc6TZ1Cp6XT0bnU6en0dQY6I52JzrXOVOdGx07HQUemI9dx0lHouOiodEgdtY5WR6/jpmPUMem/wODMoGZwbtA0KAxaBh2DS4OeQd9gYDAymBhcG0wNbgzsDBwMZAZyAycDhYGLgcqANFAbaA30Bm4GRgOT8QsEZ4Ka4FzQFBSClqAjuBT0BH3BQDASTATXgqngRmAncBDIBHKBk0AhcBGoBKRALdAK9AI3gVFgEr/A5symZnNu07QpbFo2HZtLm55N32ZgM7KZ2FzbTG1ubOxsHGxkNnIbJxuFjYuNyoa0UdtobfQ2bjZGG5P9CxacLagtOF/QXFAsaC3oLLhc0FvQXzBYMFowWXC9YLrgZoHdAocFsgXyBU4LFAtcFqgWkAvUC7QL9AvcFhgXmBa/wOXMpeZy7tJ0KVxaLh2XS5eeS99l4DJymbhcu0xdblzsXBxcZC5yFycXhYuLi8qFdFG7aF30Lm4uRheT+wt8znxqPuc+TZ/Cp+XT8bn06fn0fQY+I5+Jz7XP1OfGx87HwUfmI/dx8lH4uPiofEgftY/WR+/j5mP0Mfm/IOQspBZyHtIMKUJaIZ2Qy5BeSD9kEDIKmYRch0xDbkLsQhxCZCHyEKcQRYhLiCqEDFGHaEP0IW4hxhBT+AtizmJqMecxzZgiphXTibmM6cX0YwYxo5hJzHXMNOYmxi7GIUYWI49xilHEuMSoYsgYdYw2Rh/jFmOMMcW/YMXZitqK8xXNFcWK1orOissVvRX9FYMVoxWTFdcrpituVtitcFghWyFf4bRCscJlhWoFuUK9QrtCv8JthXGFafULUs5SainnKc2UIqWV0km5TOml9FMGKaOUScp1yjTlJsUuxSFFliJPcUpRpLikqFLIFHWKNkWf4pZiTDGlv2DL2ZbalvMtzS3FltaWzpbLLb0t/S2DLaMtky3XW6ZbbrbYbXHYItsi3+K0RbHFZYtqC7lFvUW7Rb/FbYtxi2n7C/ac7antOd/T3FPsae3p7Lnc09vT3zPYM9oz2XO9Z7rnZo/dHoc9sj3yPU57FHtc9qj2kHvUe7R79Hvc9hj3mPa/4MjZkdqR8yPNI8WR1pHOkcsjvSP9I4MjoyOTI9dHpkdujtgdcTgiOyI/4nREccTliOoIeUR9RHtEf8TtiPGI6fgLcs5yajnnOc2cIqeV08m5zOnl9HMGOaOcSc51zjTnJscuxyFHliPPccpR5LjkqHLIHHWONkef45ZjzDHlv+DM2ZnamfMzzTPFmdaZzpnLM70z/TODM6MzkzPXZ6Znbs7YnXE4IzsjP+N0RnHG5YzqDHlGfUZ7Rn/G7YzxjOn8C0rOSmol5yXNkqKkVdIpuSzplfRLBiWjkknJdcm05KbErsShRFYiL3EqUZS4lKhKyBJ1ibZEX+JWYiwxlb/gytmV2pXzK80rxZXWlc6Vyyu9K/0rgyujK5Mr11emV26u2F1xuCK7Ir/idEVxxeWK6gp5RX1Fe0V/xe2K8Yrp+gskZ5Ka5FzSlBSSlqQjuZT0JH3JQDKSTCTXkqnkRmIncZDIJHKJk0QhcZGoJKRELdFK9BI3iVFikr+g4ayh1nDe0GwoGloNnYbLhl5Dv2HQMGqYNFw3TBtuGuwaHBpkDfIGpwZFg0uDqoFsUDdoG/QNbg3GBlPzCzrOOmod5x3NjqKj1dHpuOzodfQ7Bh2jjknHdce046bDrsOhQ9Yh73DqUHS4dKg6yA51h7ZD3+HWYewwdb9g4GygNnA+0BwoBloDnYHLgd5Af2AwMBqYDFwPTAduBuwGHAZkA/IBpwHFgMuAaoAcUA9oB/QDbgPGAdPwC0bORmoj5yPNkWKkNdIZuRzpjfRHBiOjkcnI9ch05GbEbsRhRDYiH3EaUYy4jKhGyBH1iHZEP+I2Yhwxjb/gztmd2p3zO807xZ3Wnc6dyzu9O/07gzujO5M713emd27u2N1xuCO7I7/jdEdxx+WO6g55R31He0d/x+2O8Y7p/gsenD2oPTh/0HxQPGg96Dy4fNB70H8weDB6MHlw/WD64OaB3QOHB7IH8gdODxQPXB6oHpAP1A+0D/QP3B4YH5gev+DJ2ZPak/MnzSfFk9aTzpPLJ70n/SeDJ6MnkyfXT6ZPbp7YPXF4Insif+L0RPHE5YnqCflE/UT7RP/E7Ynxien5C16cvai9OH/RfFG8aL3ovLh80XvRfzF4MXoxeXH9Yvri5oXdC4cXshfyF04vFC9cXqhekC/UL7Qv9C/cXhhfmF6/4M3Zm9qb8zfNN8Wb1pvOm8s3vTf9N4M3ozeTN9dvpm9u3ti9cXgjeyN/4/RG8cbljeoN+Ub9RvtG/8btjfGN6f0LPpx9qH04/9D8UHxofeh8uPzQ+9D/MPgw+jD5cP1h+uHmg90Hhw+yD/IPTh8UH1w+qD6QH9QftB/0H9w+GD+YPr/gy9mX2pfzL80vxZfWl86Xyy+9L/0vgy+jL5Mv11+mX26+2H1x+CL7Iv/i9EXxxeWL6gv5Rf1F+0X/xe2L8Yvpi3/4UyJMjMQlXgAAAABJRU5ErkJggg==',
         )
-      : null;
+      : null);
   @override
   Future<void> clear() async {
     saved.clear();
@@ -206,16 +208,16 @@ class _AppFixture {
   final api = _Client();
   late final player = YamPlayer(output);
   late final library = Library(_LocalStore(), player)..loading = false;
-  void connect({bool artwork = false}) {
-    final files = _Files(api.person.key, demoArtwork: artwork);
+  void connect({bool artwork = false, Map<String, Uint8List> covers = const {}}) {
+    final files = _Files(api.person.key, demoArtwork: artwork, customArtwork: covers);
     library
       ..api = api
       ..files = files
-      ..catalogue = artwork
+      ..catalogue = artwork || covers.isNotEmpty
           ? Catalogue(
               api.collection.songs.values.map(
                 (song) =>
-                    Song.fromJson({...song.toJson(), 'art': '${'a' * 64}.png'}),
+                    Song.fromJson({...song.toJson(), 'art': covers.isEmpty ? '${'a' * 64}.png' : '${song.id.toString().padLeft(64, '0')}.png'}),
               ),
             )
           : api.collection
@@ -314,12 +316,18 @@ Future<_AppFixture> _start(
   bool artwork = false,
   bool gapless = false,
   bool smart = false,
+  bool simulatorArtwork = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final fixture = _AppFixture(gapless: gapless, smart: smart);
-  if (connected) fixture.connect(artwork: artwork);
+  if (connected) {
+    final covers = simulatorArtwork ? (await tester.runAsync(() async => {
+      for (int i = 0; i < 6; i++) '${i.toString().padLeft(64, '0')}.png': await demoCover(i),
+    }))! : <String, Uint8List>{};
+    fixture.connect(artwork: artwork, covers: covers);
+  }
   addTearDown(fixture.dispose);
   await _fonts(tester);
   await tester.pumpWidget(
@@ -737,8 +745,11 @@ void main() {
         final miniGlass = tester.widget<GlassPanel>(find.byKey(const ValueKey('floating-mini-player')));
         expect(miniGlass.anchored, isTrue);
         expect(miniGlass.radius, 0);
+        expect(miniGlass.overContent, isTrue);
+        expect(glass.overContent, isTrue);
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsOneWidget);
         expect(find.descendant(of: find.byKey(const ValueKey('floating-mini-player')),
-            matching: find.byType(BackdropFilter)), findsOneWidget);
+            matching: find.byType(BackdropFilter)), findsNothing);
         expect(find.byKey(const ValueKey('nav-2')), findsNothing);
       } else {
         expect(dock.left, 0);
@@ -750,16 +761,15 @@ void main() {
       expect(homeTab.bottom, lessThanOrEqualTo(874 - bottom));
       expect(mini.bottom, lessThanOrEqualTo(dock.top));
       expect(artist, findsOneWidget);
-      if (platform == TargetPlatform.iOS) {
-        expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
-      }
       await _awaitArtwork(tester);
       await _awaitSoftBackdrop(tester);
       await _shot(tester, '$name-insets-home-playing');
-      // Android's unchanged original shelf may be partly below the fold on
-      // real system insets. Both platforms must let it scroll clear of the dock.
-      if (tester.getRect(artist).bottom > mini.top) {
-        await tester.drag(find.byKey(const PageStorageKey('home')), const Offset(0, -72));
+      // The exact shared Home shelf may extend below the fold with real safe
+      // insets. Scroll the actual measured obstruction plus gesture slop;
+      // the larger iPhone chrome needs more travel than the Android dock.
+      final obscured = tester.getRect(artist).bottom - mini.top;
+      if (obscured > 0) {
+        await tester.drag(find.byKey(const PageStorageKey('home')), Offset(0, -(obscured + 42)));
         await tester.pumpAndSettle();
       }
       expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
@@ -778,6 +788,108 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')), findsOneWidget);
+    });
+  }
+
+  for (final (platform, top, bottom, name) in [
+    (TargetPlatform.android, 24.0, 24.0, 'android'),
+    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
+  ]) {
+    testWidgets('$name Home matched simulator artwork comparison', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      final f = await _start(tester, const Size(402, 874), simulatorArtwork: true);
+      await f.library.setTheme('glass-dark');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play mix'));
+      await tester.pumpAndSettle();
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-home-matched');
+      final home = find.byKey(const PageStorageKey('home'));
+      // Both platforms now use the same actual Android Home component metrics.
+      final title = tester.widget<Text>(find.descendant(of: home, matching: find.text('Daily mix 01')));
+      expect(title.style!.fontSize, 38);
+      final album = find.byKey(const ValueKey('home-album-0'));
+      expect(tester.getRect(album).width, 146);
+      final sleeve = find.descendant(of: home, matching: find.byType(Sleeve)).first;
+      expect(tester.getRect(sleeve).width, closeTo((402 - 2 * gutter) * .36, .1));
+      final scroll = tester.stateList<ScrollableState>(find.descendant(of: home, matching: find.byType(Scrollable)))
+          .firstWhere((state) => state.axisDirection == AxisDirection.down);
+      final miniFinder = find.byKey(const ValueKey('floating-mini-player'));
+      final dockFinder = find.byKey(const ValueKey('docked-navigation'));
+      Future<List<Color>> sampleChrome() async {
+        final mini = tester.getRect(miniFinder), dock = tester.getRect(dockFinder);
+        return (await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('capture')));
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+            Color pixel(double x, double y) {
+              final offset = (y.round() * image.width + x.round()) * 4;
+              return Color.fromARGB(data.getUint8(offset + 3), data.getUint8(offset),
+                  data.getUint8(offset + 1), data.getUint8(offset + 2));
+            }
+            // Fixed blank pixels within each real glass surface, not the
+            // bright icons/labels, unaffected by playback or scrolling text.
+            return [pixel(mini.left + mini.width * .60, mini.top + 13),
+              pixel(dock.left + 28, dock.center.dy)];
+          } finally { image.dispose(); }
+        }))!;
+      }
+      double difference(Color a, Color b) => (a.r-b.r).abs() + (a.g-b.g).abs() + (a.b-b.b).abs();
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance(), y = b.computeLuminance();
+        return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
+      }
+      final initial = platform == TargetPlatform.iOS ? await sampleChrome() : <Color>[];
+      scroll.position.jumpTo(120);
+      await tester.pumpAndSettle();
+      await _shot(tester, '$name-home-matched-scroll');
+      if (platform == TargetPlatform.iOS) {
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsOneWidget);
+        final moving = await sampleChrome();
+        // Same song/background, same controls, only actual library CONTENT
+        // moved beneath them. Both rendered background pixels must change.
+        expect(f.player.current?.id, 0);
+        expect(difference(initial[0], moving[0]), greaterThan(.025));
+        expect(difference(initial[1], moving[1]), greaterThan(.025));
+        final mini = tester.getRect(miniFinder);
+        final safePadding = tester.widget<ListView>(home).padding!.resolve(TextDirection.ltr).bottom;
+        expect(safePadding, greaterThanOrEqualTo(874 - mini.top));
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final last = find.text('Northern Trail');
+        expect(last.hitTestable(), findsOneWidget);
+        expect(tester.getRect(last).bottom, lessThan(mini.top));
+        // Dark and Light labels must stay legible over moving content, and
+        // the accessibility mode must switch back to opaque safe chrome.
+        for (final theme in ['glass-dark', 'glass-light']) {
+          await f.library.setTheme(theme);
+          await tester.pumpAndSettle();
+          await _awaitSoftBackdrop(tester);
+          for (final offset in [0.0, 120.0]) {
+            scroll.position.jumpTo(offset);
+            await tester.pumpAndSettle();
+            final samples = await sampleChrome();
+            final colors = Theme.of(tester.element(miniFinder)).colorScheme;
+            expect(contrast(samples[0], colors.onSurface), greaterThanOrEqualTo(4.5));
+            expect(contrast(samples[0], colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+            final light = colors.brightness == Brightness.light;
+            expect(contrast(samples[1], light ? Colors.white : colors.primary), greaterThanOrEqualTo(4.5));
+            expect(contrast(samples[1], light ? Color.alphaBlend(Colors.white70, samples[1]) : colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+          }
+        }
+        await _shot(tester, 'ios-home-matched-light-scroll');
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(highContrast: true);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsNothing);
+        expect(tester.widget<GlassPanel>(miniFinder).overContent, isFalse);
+      }
+
     });
   }
 

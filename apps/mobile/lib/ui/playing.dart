@@ -29,8 +29,8 @@ class _SongSwap extends StatelessWidget {
 
 // The transport floats above the docked navigation, never inside its panel.
 class _FloatingMiniPlayer extends StatelessWidget {
-  const _FloatingMiniPlayer({this.safe = true});
-  final bool safe;
+  const _FloatingMiniPlayer({this.safe = true, this.overContent = false});
+  final bool safe, overContent;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -51,6 +51,7 @@ class _FloatingMiniPlayer extends StatelessWidget {
             key: const ValueKey('floating-mini-player'),
             radius: 0,
             anchored: true,
+            overContent: overContent,
             child: mini,
           ),
         );

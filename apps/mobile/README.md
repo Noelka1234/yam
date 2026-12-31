@@ -4,8 +4,17 @@ The Flutter client connects directly to your Yam server. Start with the server a
 
 - Browse mixes and Song Radio, search the library and edit playlists. The queue supports shuffle, repeat, reordering and duplicate songs.
 - Background playback uses native audio controls. The app streams originals and can request converted MP3 or the server equalizer. Android supports gapless playback and transitions for whole playlists and mixes. The web player also offers timed transitions and an independent join preview.
+- Open Lyrics from Now Playing on either Android or iOS. Local synchronized lyrics follow playback and seeks; plain lyrics are readable too. Downloaded tracks cache available lyrics automatically, and existing downloads can cache lyrics by opening them while connected. Lyrics disappear with the song download or profile logout. Yam does not contact an external lyrics provider. Physical iPhone and Android verification is still pending.
 - Download songs for offline listening. Downloads are private to the profile and live in the app cache, which the OS may reclaim. Logging out removes the downloads. Android devices with Dynamics Processing support apply all ten EQ bands in the local audio session, including to downloaded songs. Unsupported devices retain the finite server conversion for streamed EQ; offline files then play without server EQ. EQ failures preserve your settings. Offline playback does not sync history.
 - Appearance shares profile preferences with the web player. Transparent uses a blurred local artwork backdrop and translucent native controls, with a solid accessibility fallback. CSS and JavaScript customization stays in the web player.
+
+### Yam DJ
+
+DJ remains exclusively in Mixes. On either native platform the session can request more recommendations from the connected server even while its final queued song is finishing. On devices whose native output supports Smart transitions, the DJ Smart mixing switch applies only to that session, not to ordinary playlists. Android has the existing native Smart mixing path; iOS currently uses standard playback and does not advertise Smart mixing. Native iOS multi-deck, gapless and offline EQ need separate platform work and physical-device validation.
+
+### Timed mixes
+
+On either Android or iOS, open **Mixes → Timed mix**. Enter 1–120 minutes and choose a mood. Preview the whole songs in order, then explicitly save them as a playlist. Previewing never starts playback or creates a playlist. A saved playlist is available to other clients on the same profile. The time shown is before fades; songs are never truncated to fit. Reconnect to the server for recommendations or save, and download the saved playlist for offline listening.
 
 ## Build and test
 

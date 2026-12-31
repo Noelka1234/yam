@@ -420,6 +420,11 @@ class _NowPlaying extends StatelessWidget {
                 ),
                 title: Text('NOW PLAYING', style: context.label),
                 actions: [
+                  IconButton(
+                    tooltip: 'Lyrics',
+                    icon: const Icon(Icons.lyrics_outlined),
+                    onPressed: () => context.open(const _LyricsScreen()),
+                  ),
                   if (reasons.isNotEmpty)
                     IconButton(
                       tooltip: 'Why this song?',

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/lyrics.dart';
 import '../data/library.dart';
 import '../data/transitions.dart';
 import '../playback/player.dart';
@@ -12,9 +13,11 @@ import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
+part 'timed_mix.dart';
 part 'artist_page.dart';
 part 'tracks.dart';
 part 'playing.dart';
+part 'lyrics.dart';
 part 'transition_editor.dart';
 part 'settings.dart';
 part 'replay.dart';

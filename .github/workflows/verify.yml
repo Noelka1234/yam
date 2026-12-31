@@ -79,7 +79,7 @@ jobs:
           node tests/dj_player.mjs
           node tests/taste_import.mjs
           node tests/autoplay_player.mjs
-          node --test tests/offline_shell.test.mjs
+          node --test tests/offline_shell.test.mjs tests/artist_page.test.mjs
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
@@ -89,6 +89,7 @@ jobs:
           node --test website/demo/demo.test.cjs
           python -m tests.albums_browser
           python -m tests.portraits_browser
+          python -m tests.artist_page_browser
           python -m tests.smart_transition_browser
           python -m tests.quiet_outro_browser
           python -m tests.smart_controls_browser

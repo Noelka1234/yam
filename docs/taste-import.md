@@ -17,4 +17,15 @@ The browser aggregates repeated music plays into up to 1,000 bounded preferences
 
 A recording is matched only by normalized exact title and artist, plus album when provided, and only when a single local track qualifies. Non-unique or unmatched recordings are not assigned to a track. A known artist can still shape recommendations even if their specific recording isn't in your library. Imported records are taste signals, not fabricated Yam plays: they do not count toward Yam Replay totals and do not automatically like music.
 
+## Import Spotify liked songs separately
+
+1. Request **Account data** (not just extended streaming history) at [Spotify account privacy](https://www.spotify.com/account/privacy/). Spotify's [data export documentation](https://support.spotify.com/us/article/understanding-your-data/) describes **Your Library** as a snapshot of saved songs, artists, albums and other items.
+2. Extract the archive on your own device. In Yam's browser player, navigate to **Liked songs → Import Spotify liked songs**, or use the separate saved songs button in **Your music taste**.
+3. Select `YourLibrary.json` only. Yam supports the saved music `tracks` list containing `artist`, `track`, `album` and Spotify track `uri`. It accepts up to 5,000 entries (24 MB file limit); incomplete metadata, local-only Spotify entries and nonmusic items are not imported.
+4. Choose **Preview saved songs** to see how many unique song identities match, are ambiguous, are unmatched, are already liked, or can be added. If you're happy with the preview, choose **Add matched songs to Liked Songs**.
+
+This optional action adds likes to your current Yam profile. It does not replace existing likes, import other users' data, create listening history, or change the shared audio library. The same file can be imported again without duplicates; a preview is required and changed library matches must be previewed again. Match requires an exact normalized track artist, title and album with only one available local recording. Saved albums/artists do not imply saved songs; `Playlist*.json`, history files, podcasts and unrelated files are not supported here. No music is fetched. Only track artist, title and album, and confirmed local match IDs, reach your Yam server; Spotify URIs and the original file remain in the browser.
+
+Import from the web player while signed into your profile; the resulting likes appear across your other Yam clients on that server. Removing history-derived taste preferences does not remove these explicit likes. You can unlike individual songs in the normal Liked Songs view.
+
 Apple Music export formats need validation before direct import can be supported. For now, enter favorite artists and genres manually. Apple users can request their data separately from [Apple Data & Privacy](https://privacy.apple.com/).

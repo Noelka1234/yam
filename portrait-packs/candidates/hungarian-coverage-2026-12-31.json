@@ -1,0 +1,408 @@
+{
+  "as_of": "2026-12-31",
+  "roster": "hungarian-artists-50-2026-12-31.json",
+  "methodology": "Completion snapshot of the researched 50-act Hungarian coverage priority list, not an official ranking. Unverified portraits are not shipped; available local admin-supplied photos or initials remain the fallback. Availability can change.",
+  "coverage": {
+    "verified": 15,
+    "no_exact_wikidata_identity_established": 15,
+    "held_after_source_review": 9,
+    "no_clear_eligible_identity_image": 11
+  },
+  "artists": [
+    {
+      "artist": "DESH",
+      "wikidata": "Q123180170",
+      "musicbrainz": "16360658-0f83-4ef9-81d5-1638188e266f",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:DESH_at_Sziget_Festival.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "cbad5bacf2d89f87ca46dccbc1b7c3bf2d96bd4acdd5cc0d59f57eddc03427bc"
+    },
+    {
+      "artist": "Young Fly",
+      "wikidata": null,
+      "musicbrainz": "6bf2e4a8-9d83-44a7-ab29-4aa3d81d0af1",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Azahriah",
+      "wikidata": "Q109626459",
+      "musicbrainz": "60dc3148-3752-4b87-a6e3-1ea961171d98",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Azahriah_Sziget_Fesztiv%C3%A1l_2022.jpg",
+      "license": "CC0-1.0",
+      "sha256": "a24ef97efc2c3a50f3bd9e2e149084eebb45a2988870f34f3e8ed16b51830e79"
+    },
+    {
+      "artist": "Beton.Hofi",
+      "wikidata": "Q110907305",
+      "musicbrainz": "4f6370b6-46cc-44dd-a891-c58735310499",
+      "status": "held_after_source_review",
+      "reason": "Beton.Hofi: Commons only suitable candidate is an unreviewed YouTube CC-BY claim; no confirmed license proof or alternate still."
+    },
+    {
+      "artist": "Dzsúdló",
+      "wikidata": "Q106318545",
+      "musicbrainz": "aec358e1-5e4a-4da1-9b64-f7f2deb11d7b",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Dzsudlo_BudapestPark_2024.jpg",
+      "license": "CC-BY-4.0",
+      "sha256": "d66d5618d671e985ea4ff4385189d4e5b93b159dd4c62ba366c986c6511c1a04"
+    },
+    {
+      "artist": "Majka",
+      "wikidata": "Q1163722",
+      "musicbrainz": "62cf0f36-8b22-49fd-bdf8-e01f67e8ca9f",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Majka_(6)_(cropped).jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "a78ef91c6c0f3590628903d6a14beaae8a9c50da3e14fe0410d99bfa6b014ed3"
+    },
+    {
+      "artist": "Pogány Induló",
+      "wikidata": "Q114321587",
+      "musicbrainz": "e14decaf-824e-4bc9-8fa3-54ff61c3f1d0",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Szirmai_Marcell.jpg",
+      "license": "CC-BY-4.0",
+      "sha256": "6b613db8f97349e9d8270d14f56af32d5b9b2b481038d972eed49d5da7e1b744"
+    },
+    {
+      "artist": "Manuel",
+      "wikidata": "Q105828960",
+      "musicbrainz": "b827f540-6f8f-4c02-97c1-9d8fd75b26a0",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "T. Danny",
+      "wikidata": "Q114728315",
+      "musicbrainz": "8465dedb-3e3b-4dbd-958e-cfe9fd029cf3",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "BSW",
+      "wikidata": "Q115806166",
+      "musicbrainz": "ab3dfc25-c2d0-43a1-a620-86f6f7c0ce13",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Moriones",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "L.L. Junior",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Mario",
+      "wikidata": null,
+      "musicbrainz": "7b3f7b26-af6c-46ea-9880-c2da7b47eee3",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Essemm",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Fehér Krisztián",
+      "wikidata": "Q131538578",
+      "musicbrainz": null,
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Burai",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Nagy Bogi",
+      "wikidata": "Q135479001",
+      "musicbrainz": "72f61772-3515-4835-bcc9-7936c9b069f0",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Nagy_Bogi_2025._06._26.jpg",
+      "license": "CC0-1.0",
+      "sha256": "e74a0b96abd05da13b459dd8396e73b9e714c0df30401acf31c684df849c0525"
+    },
+    {
+      "artist": "KKevin",
+      "wikidata": null,
+      "musicbrainz": "36eb3876-16be-4814-b923-9dc11e555c81",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Bruno X Spacc",
+      "wikidata": null,
+      "musicbrainz": "2589689a-b881-47f4-8970-77f055f74691",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Mehringer",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "VINI",
+      "wikidata": null,
+      "musicbrainz": "4398a739-63f6-447a-9d35-34245ae82ab4",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Rúzsa Magdolna",
+      "wikidata": "Q236792",
+      "musicbrainz": "c8de3ead-8cd3-43bc-9e0d-6632620cbff4",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:R%C3%BAzsa_Magdi_fot%C3%B3z%C3%A1s_2012_Erzs%C3%A9bet-h%C3%ADd_2.JPG",
+      "license": "CC-BY-SA-3.0",
+      "sha256": "4131b99376ae540b0a2c4166908bc071ac596c152ede15225f16b8c6f00022c0"
+    },
+    {
+      "artist": "Halott Pénz",
+      "wikidata": "Q20435285",
+      "musicbrainz": "bed8c975-babe-47ba-aaed-740f06aef4db",
+      "status": "held_after_source_review",
+      "reason": "Halott Pénz: only found Commons group still is an unverified YouTube CC-BY claim; no independent license review."
+    },
+    {
+      "artist": "Lotfi Begi",
+      "wikidata": "Q115745180",
+      "musicbrainz": "852fb257-4cc7-4ec4-85d7-f542c93dd775",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "New Level Empire",
+      "wikidata": "Q25457509",
+      "musicbrainz": "0b0238db-e1a5-4fa1-b89c-38d827662aea",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Wellhello",
+      "wikidata": "Q24238803",
+      "musicbrainz": "6aa3e6e3-a5f2-4d9e-a963-faee850162b1",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "DR BRS",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "ByeAlex",
+      "wikidata": "Q6024828",
+      "musicbrainz": "9d8211cc-5d95-4284-8d54-4e4bd5190477",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:ByeAlex,_ESC2013_press_conference_03.jpg",
+      "license": "CC-BY-SA-3.0",
+      "sha256": "b478cd7a02477ca344e863100e11e518aadac36d262b1cf296b2dae0b8c5dca8"
+    },
+    {
+      "artist": "Follow The Flow",
+      "wikidata": "Q61069848",
+      "musicbrainz": "bb62ec84-5a96-412f-a2d7-e1ccbc192cb2",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Follow_The_Flow.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "55fb4e7708b624c9d002e59936c464923d284dbd54377f6c9f0032a07b9f5b64"
+    },
+    {
+      "artist": "Curtis",
+      "wikidata": "Q4818450",
+      "musicbrainz": "44214efa-0062-47ab-be17-8db6ad54014a",
+      "status": "held_after_source_review",
+      "reason": "Curtis: correct football-era photo not a clear artist portrait; alternative group photo lacks positional identity, cannot safely isolate him."
+    },
+    {
+      "artist": "Rácz Gergő",
+      "wikidata": "Q1252163",
+      "musicbrainz": "45becce0-5b39-4292-aacc-90216380efe2",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:R%C3%A1cz_Gerg%C5%91.jpg",
+      "license": "CC-BY-SA-3.0",
+      "sha256": "3c87753c7ce57e1636f0849e7113b5e8ed0bfab7e6136b9fdac54426f52f6f05"
+    },
+    {
+      "artist": "Kowalsky meg a Vega",
+      "wikidata": "Q1120587",
+      "musicbrainz": null,
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Caramel",
+      "wikidata": "Q1178602",
+      "musicbrainz": "738101f1-6e4c-4487-8294-0705e6745e80",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Moln%C3%A1r_Ferenc_Caramel.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "c805d5d886479cff33fe309de4eecf51aaebcef1a9cdd83d44810c697d46917b"
+    },
+    {
+      "artist": "Honeybeast",
+      "wikidata": "Q16520497",
+      "musicbrainz": "68fea544-4def-4ea6-97ed-66c894835d0c",
+      "status": "held_after_source_review",
+      "reason": "Honeybeast: group photo mostly distant crowd/stage; frontwoman-only portrait not an image of the whole group."
+    },
+    {
+      "artist": "Margaret Island",
+      "wikidata": "Q28324709",
+      "musicbrainz": "66111c6c-ea63-4c6c-99a2-ab2be36ef421",
+      "status": "held_after_source_review",
+      "reason": "Margaret Island: main group photo distant stage; alternate lacked usable thumbnail."
+    },
+    {
+      "artist": "Király Viktor",
+      "wikidata": "Q1109276",
+      "musicbrainz": "c2582b58-1cec-449a-86e5-f92bca75c77b",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:A_Dal_2018_Kir%C3%A1ly_Viktor_2018-02-24.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "2040286db9eb747d55da5fe78901d09dbb984d64eda41bba72531e4c28a49464"
+    },
+    {
+      "artist": "Magna Cum Laude",
+      "wikidata": "Q1161704",
+      "musicbrainz": "5e1465ce-12c7-4766-a014-7280857584e1",
+      "status": "held_after_source_review",
+      "reason": "Magna Cum Laude: first live photo showed only three of five musicians; second two; further photo was distant dark stage/crowd."
+    },
+    {
+      "artist": "Ákos",
+      "wikidata": "Q126515",
+      "musicbrainz": "b8696047-080a-4e24-9901-238aa87717d0",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:%C3%81kos_-_2015.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "efcf347b7f03d2170d3f6e2346e7ad510440a8b198be0148030ec4b16e4a8561"
+    },
+    {
+      "artist": "Horváth Tamás",
+      "wikidata": "Q47506794",
+      "musicbrainz": "ccc3b93a-d0cf-4d24-b64e-8e9c1afcbd11",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:A_Dal_2018_Horv%C3%A1th_Tam%C3%A1s_2017-12-06.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "00ed73bf4938f5cba1bcc0c1bb19282261f04541dae088872b27e3017e02dcc4"
+    },
+    {
+      "artist": "TNT",
+      "wikidata": "Q1315753",
+      "musicbrainz": null,
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Bagossy Brothers Company",
+      "wikidata": "Q16517540",
+      "musicbrainz": null,
+      "status": "held_after_source_review",
+      "reason": "Bagossy Brothers Company: main photo dark distant stage; posed alternate lacked usable thumbnail; another live image distant/incomplete five-member lineup."
+    },
+    {
+      "artist": "ValMar",
+      "wikidata": "Q115707331",
+      "musicbrainz": "eb57695b-82f7-4289-8174-74eaf0e210f2",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Dér Heni",
+      "wikidata": null,
+      "musicbrainz": "14c84232-714d-4a5e-b78d-020555294abd",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Tóth Abigél",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Krúbi",
+      "wikidata": "Q65218402",
+      "musicbrainz": "34756f7d-d7fe-4b67-87a7-32c95641cd29",
+      "status": "verified",
+      "reason": "Exact artist identity, source rights/creator and actual output image reviewed; included in regional bundle.",
+      "source": "https://commons.wikimedia.org/wiki/File:Kr%C3%BAbi.jpg",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "62da9b97930c9b7624c32946dd91f44f3e33d39e1493c3e7e73059a1f6b77e9e"
+    },
+    {
+      "artist": "Carson Coma",
+      "wikidata": "Q97193194",
+      "musicbrainz": "6467c23d-1038-4960-9ad3-5a320a767f85",
+      "status": "held_after_source_review",
+      "reason": "Carson Coma: initial title conflicted with Kamchatka caption; corrected alternate actual group but faces too small; later live photo shows five of six identifiable performers and stage/crowd dominate."
+    },
+    {
+      "artist": "Co Lee",
+      "wikidata": null,
+      "musicbrainz": "3f33610f-10a8-4c38-af98-a0916cbf69c8",
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    },
+    {
+      "artist": "Blahalouisiana",
+      "wikidata": "Q25456714",
+      "musicbrainz": "80fa0791-6daa-414d-86b1-ef92812050c5",
+      "status": "held_after_source_review",
+      "reason": "Exact band identity established. Elekes Andor 2017 (2) and (3) CC BY-SA4.0 sources both visually rejected: distant stage, obstructed musicians and tiny unidentifiable faces. No further suitable exact source; initials remain fallback."
+    },
+    {
+      "artist": "Ossian",
+      "wikidata": "Q1226571",
+      "musicbrainz": "93c4a36b-12ce-4b02-822a-927c84f78309",
+      "status": "no_clear_eligible_identity_image",
+      "reason": "Identity/image missing or ambiguous in Wikidata"
+    },
+    {
+      "artist": "Marics Peti",
+      "wikidata": null,
+      "musicbrainz": null,
+      "status": "no_exact_wikidata_identity_established",
+      "reason": "No exact Wikidata artist identity established in this chart-backed roster; no guessed homonym or photo. Initials remain fallback."
+    }
+  ]
+}

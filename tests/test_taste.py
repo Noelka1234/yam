@@ -118,3 +118,56 @@ async def test_invalid_taste_summary_does_not_replace_existing(library_dir, aioh
 
 def db_count(db):
     return db.execute('SELECT COUNT(*) FROM taste_import').fetchone()[0]
+
+
+async def test_saved_likes_are_explicit_additive_and_user_scoped(library_dir, aiohttp_client):
+    c = await aiohttp_client(create_app())
+    await analyzed(c, 0)
+    endpoint = '/api/taste/spotify/likes'
+    assert (await c.post(endpoint + '/preview', json={'entries': []})).status == 401
+    await c.post('/api/setup', json=ADMIN)
+    await c.post('/api/users', json=OTHER)
+    db = c.app[DB]
+    populate(db)
+    with db:
+        db.execute("""INSERT INTO tracks(id,root,path,stamp,title,artist,genre,album,album_artist,duration,format)
+            VALUES (9, 'fixture', '9', '0', 'Harbor', 'The Lakes', 'Rock', 'Second', 'The Lakes', 180, 'wav')""")
+        db.execute('INSERT INTO unavailable(track) VALUES(8)')
+    assert (await c.put('/api/likes/3', json={})).ok
+    assert (await c.post('/api/login', json=OTHER)).ok
+    assert (await c.put('/api/likes/6', json={})).ok
+    assert (await c.post('/api/login', json=ADMIN)).ok
+    before = await (await c.get('/api/me')).json()
+    replay = await (await c.get('/api/replay?days=7')).json()
+    def saved(artist, title, album):
+        return dict(artist=artist,title=title,album=album)
+    entries = [saved(' the lakes ', 'harbor', 'FIRST'), saved('The Lakes','Harbor','First'),
+               saved('The Lakes','Harbor','Second'), saved('The Lakes','Dawn','First'),
+               saved('South','Night','Wrong album'), saved('Sky','Cloud','Other')]
+    body = {'entries':entries}
+    expected = {'tracks':5,'matched':2,'ambiguous':1,'unmatched':2,
+                'already_liked':1,'new':1,'matches':[1,3]}
+    preview = await c.post(endpoint+'/preview', json=body)
+    assert preview.ok and await preview.json() == expected
+    assert (await (await c.get('/api/me')).json())['likes'] == [3]
+    assert (await c.put(endpoint, json=body)).status == 400  # explicit preview required
+    assert (await c.put(endpoint, json={**body, 'matches':[2,3]})).status == 409
+    assert (await c.put(endpoint, json={**body, 'matches':[1,3], 'uid':2})).status == 400
+    assert (await c.post(endpoint+'/preview', json={'entries':[saved('South','Night','')]})).status == 400
+    assert (await c.post(endpoint+'/preview', json={'entries':[dict(entries[0],uri='secret')]})).status == 400
+    # Change an available match between preview and confirmation. No partial import.
+    with db: db.execute('INSERT INTO unavailable(track) VALUES(1)')
+    assert (await c.put(endpoint, json={**body,'matches':[1,3]})).status == 409
+    assert (await (await c.get('/api/me')).json())['likes'] == [3]
+    with db: db.execute('DELETE FROM unavailable WHERE track=1')
+    applied = await c.put(endpoint, json={**body,'matches':[1,3]})
+    assert applied.ok and await applied.json() == expected
+    repeated = await c.put(endpoint, json={**body,'matches':[1,3]})
+    assert repeated.ok and (await repeated.json())['new'] == 0
+    after = await (await c.get('/api/me')).json()
+    assert set(after['likes']) == {1,3}
+    assert before['history'] == after['history']
+    assert await (await c.get('/api/replay?days=7')).json() == replay
+    assert (await (await c.get('/api/taste')).json())['spotify']['tracks'] == 0
+    assert (await c.post('/api/login', json=OTHER)).ok
+    assert (await (await c.get('/api/me')).json())['likes'] == [6]

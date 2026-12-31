@@ -1,0 +1,121 @@
+{
+  "as_of": "2026-12-31",
+  "methodology": "Original 15 exact chart-priority matches retained, 35 additional editorial Hungarian recording artists selected, no invented popularity rank. New editorial additions balance established solo/rock artists (10) with newer popular, folk and crossover artists (9). All source photos independently reviewed. 7 additional reviewed alternatives remain optional outside the 50-photograph regional cap. Original chart omissions are unchanged.",
+  "original_chart_verified": 15,
+  "editorial_verified": 35,
+  "selection": [
+    {
+      "artist": "Korda György",
+      "wikidata": "Q1118885"
+    },
+    {
+      "artist": "Balázs Klári",
+      "wikidata": "Q789868"
+    },
+    {
+      "artist": "Balázs Fecó",
+      "wikidata": "Q789843"
+    },
+    {
+      "artist": "Szikora Róbert",
+      "wikidata": "Q1298290"
+    },
+    {
+      "artist": "Csepregi Éva",
+      "wikidata": "Q804875"
+    },
+    {
+      "artist": "Szörényi Levente",
+      "wikidata": "Q1303951"
+    },
+    {
+      "artist": "Bródy János",
+      "wikidata": "Q583891"
+    },
+    {
+      "artist": "Deák Bill Gyula",
+      "wikidata": "Q904778"
+    },
+    {
+      "artist": "Szűcs Judith",
+      "wikidata": "Q1314308"
+    },
+    {
+      "artist": "Pataky Attila",
+      "wikidata": "Q1230862"
+    },
+    {
+      "artist": "Szalóki Ági",
+      "wikidata": "Q1294448"
+    },
+    {
+      "artist": "Havasi Balázs",
+      "wikidata": "Q1034482"
+    },
+    {
+      "artist": "Palya Bea",
+      "wikidata": "Q456468"
+    },
+    {
+      "artist": "Lajkó Félix",
+      "wikidata": "Q934043"
+    },
+    {
+      "artist": "Mága Zoltán",
+      "wikidata": "Q1180606"
+    },
+    {
+      "artist": "Tolvai Reni",
+      "wikidata": "Q1322271"
+    },
+    {
+      "artist": "Dallos Bogi",
+      "wikidata": "Q15743245"
+    },
+    {
+      "artist": "Tóth Andi",
+      "wikidata": "Q20438057"
+    },
+    {
+      "artist": "Oláh Ibolya",
+      "wikidata": "Q368921"
+    }
+  ],
+  "additional_approved_not_included": [
+    {
+      "artist": "Katona Klári",
+      "wikidata": "Q1105603",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Zalatnay Sarolta",
+      "wikidata": "Q438310",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Somló Tamás",
+      "wikidata": "Q1290021",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Koós János",
+      "wikidata": "Q846172",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Illényi Katica",
+      "wikidata": "Q618011",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Szabó Ádám",
+      "wikidata": "Q17361777",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    },
+    {
+      "artist": "Berkes Olivér",
+      "wikidata": "Q24701175",
+      "reason": "Regional 50-photo cap; keep optional future expansion"
+    }
+  ]
+}

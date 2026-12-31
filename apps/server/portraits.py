@@ -12,7 +12,8 @@ from pathlib import Path
 from .albums import key
 
 MAX_IMAGE = 1024 * 1024
-MAX_MANIFEST = 1024 * 1024
+# Bound the installed metadata while allowing 1000 individually credited portraits.
+MAX_MANIFEST = 4 * 1024 * 1024
 FILENAME = re.compile(r"[a-f0-9]{64}\.(?:jpg|png|webp)")
 
 
@@ -71,7 +72,15 @@ def asset_bytes(data, name):
     return None
 
 
-def manifest(data):
+def manifest(data, artist_names=None):
+    """Read the local manifest; check only requested names when supplied.
+
+    All normalized keys for those names are considered, preserving ambiguity
+    detection. Unrequested portrait files incur no filesystem lookups.
+    """
+    requested = None if artist_names is None else {key(name) for name in artist_names}
+    if requested == set():
+        return {}
     path = directory(data) / "manifest.json"
     try:
         if directory(data).is_symlink() or path.is_symlink() or path.stat().st_size > MAX_MANIFEST:
@@ -86,6 +95,8 @@ def manifest(data):
                 continue
             filename = row.get("file")
             k = key(name)
+            if requested is not None and k not in requested:
+                continue
             if not isinstance(filename, str) or not portrait_file(data, filename):
                 continue
             if k in result and result[k]["file"] != filename:
@@ -94,6 +105,40 @@ def manifest(data):
         return {k: v for k, v in result.items() if k not in ambiguous}
     except (OSError, ValueError, UnicodeError):
         return {}
+
+
+def bundled_data():
+    """Immutable application resources, not the user's persistent data."""
+    from .portrait_archive import local_data
+    root = Path(__file__).resolve().parents[2] / "portrait-packs" / "bundled"
+    return local_data(root)
+
+
+def bundled_enabled():
+    return os.getenv("YAM_BUNDLED_ARTIST_PORTRAITS", "1") != "0"
+
+
+def catalogue_manifest(data, artist_names):
+    """Local-only lookup. Bundled art supplies existing catalogue names only;
+    valid administrator portraits take precedence and keep their own credits.
+    """
+    names = set(artist_names)
+    local = manifest(data, names)
+    if not bundled_enabled():
+        return local
+    missing = {name for name in names if key(name) not in local}
+    root = bundled_data() if missing else None
+    return {**(manifest(root, missing) if root is not None else {}), **local}
+
+
+def catalogue_asset_bytes(data, name):
+    """Serve locally installed or immutable bundled content through /api/art."""
+    blob = asset_bytes(data, name)
+    if blob is None and bundled_enabled():
+        root = bundled_data()
+        if root is not None:
+            blob = asset_bytes(root, name)
+    return blob
 
 
 def get_art(manifest_rows, artist_names):

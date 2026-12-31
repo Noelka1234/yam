@@ -1,0 +1,492 @@
+{
+  "methodology": "Editorial coverage additions, backed by regional official charts or reports of Spotify Wrapped, not a purported unified top-1000 ranking. Names absent from checked 159 verified pack at selection time. Metadata research only; no files downloaded or visual inspections. Serial collector must independently verify original license/authorship, visual identity, hash and crop, deduplicate QIDs. 19 of 20 have plausible candidates; none is declared approved by this roster.",
+  "chart_sources": {
+    "Latin": [
+      "https://www.hitsdailydouble.com/news/streaming/wrapped-latino-what-took-over-latam-on-spotify-in-2025-2025-12-03",
+      "https://billboard.com.co/spotify-wrapped-2025-estos-son-los-artistas-y-creadores-mas-escuchados/"
+    ],
+    "Japan": [
+      "https://www.billboard-japan.com/charts/detail?a=artist_year&year=2026"
+    ],
+    "Korea": [
+      "https://www.ifpi.org/taylor-swift-named-ifpis-official-biggest-selling-global-artist-of-the-year-for-a-sixth-time/"
+    ],
+    "India": [
+      "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+      "https://newsroom.spotify.com/2025-04-15/indian-artists-are-reaching-more-global-fans-than-ever-before-and-the-data-proves-it/",
+      "https://www.gadgets360.com/entertainment/news/spotify-wrapped-2026-india-top-artists-songs-albums-podcasts-12412256",
+      "https://www.ndtvprofit.com/entertainment/spotify-wrapped-2026-top-songs-of-anirudh-ravichander-ar-rahman-thaman-12410736"
+    ],
+    "Africa": [
+      "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+      "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+    ],
+    "Europe": [
+      "https://elpais.com/cultura/2026-12-02/bad-bunny-vuelve-a-reinar-en-spotify-en-el-mundo-y-quevedo-conquista-espana-en-2026.html",
+      "https://www.rtve.es/noticias/20261202/bad-bunny-quevedo-reinan-spotify-artistas-mas-escuchados-2026-espana-mundo/17340536.shtml"
+    ]
+  },
+  "candidates": [
+    {
+      "artist": "Karol G",
+      "region": "Latin",
+      "wikidata": "Q22001324",
+      "musicbrainz": "de22adae-f8ac-414f-b653-b0162611bd60",
+      "identity_source": "https://www.wikidata.org/wiki/Q22001324",
+      "musicbrainz_source": "https://musicbrainz.org/artist/de22adae-f8ac-414f-b653-b0162611bd60",
+      "chart_evidence": "2025 Wrapped top-five Latin artists",
+      "chart_sources": [
+        "https://www.hitsdailydouble.com/news/streaming/wrapped-latino-what-took-over-latam-on-spotify-in-2025-2025-12-03",
+        "https://billboard.com.co/spotify-wrapped-2025-estos-son-los-artistas-y-creadores-mas-escuchados/"
+      ],
+      "commons_candidate": {
+        "file": "2023-11-16 Gala de los Latin Grammy, 15 (cropped 2).jpg",
+        "creator": "Junta de Andalucía; crop Didarrius",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:2023-11-16_Gala_de_los_Latin_Grammy%2C_15_%28cropped_2%29.jpg",
+        "note": "Flickr source https://www.flickr.com/photos/68782198@N02/53347630303/"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Peso Pluma",
+      "region": "Latin",
+      "wikidata": "Q117242724",
+      "musicbrainz": "75e4f8ef-34c3-44fd-8467-88a7d9599f77",
+      "identity_source": "https://www.wikidata.org/wiki/Q117242724",
+      "musicbrainz_source": "https://musicbrainz.org/artist/75e4f8ef-34c3-44fd-8467-88a7d9599f77",
+      "chart_evidence": "2025 Wrapped top-five Latin artists",
+      "chart_sources": [
+        "https://www.hitsdailydouble.com/news/streaming/wrapped-latino-what-took-over-latam-on-spotify-in-2025-2025-12-03",
+        "https://billboard.com.co/spotify-wrapped-2025-estos-son-los-artistas-y-creadores-mas-escuchados/"
+      ],
+      "commons_candidate": {
+        "file": "Peso Pluma Exodo Tour 2024 SD.jpg",
+        "creator": "Ksvela",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Peso_Pluma_Exodo_Tour_2024_SD.jpg",
+        "note": "Own work; inspect face visibility"
+      },
+      "alternate_candidates": [
+        {
+          "file": "Peso Pluma, performing in Monterrey (2024-09-24) (1).png",
+          "creator": "Villa Records México",
+          "license": "CC BY 3.0",
+          "source": "https://commons.wikimedia.org/wiki/File:Peso_Pluma%2C_performing_in_Monterrey_%282024-09-24%29_%281%29.png",
+          "note": "Reviewer Aurelio Sandoval, 2024-10-28; original 835x1168"
+        }
+      ],
+      "note": "Reject AI-upscaled P18 PESO PLUMA - 2024.09.24 (3).jpg"
+    },
+    {
+      "artist": "Rauw Alejandro",
+      "region": "Latin",
+      "wikidata": "Q61586861",
+      "musicbrainz": "197b70c7-8910-4030-ad03-632d82aa40e3",
+      "identity_source": "https://www.wikidata.org/wiki/Q61586861",
+      "musicbrainz_source": "https://musicbrainz.org/artist/197b70c7-8910-4030-ad03-632d82aa40e3",
+      "chart_evidence": "2025 Wrapped top-five Latin artists",
+      "chart_sources": [
+        "https://www.hitsdailydouble.com/news/streaming/wrapped-latino-what-took-over-latam-on-spotify-in-2025-2025-12-03",
+        "https://billboard.com.co/spotify-wrapped-2025-estos-son-los-artistas-y-creadores-mas-escuchados/"
+      ],
+      "commons_candidate": {
+        "file": "2023-11-16 Gala de los Latin Grammy, 13 (cropped).jpg",
+        "creator": "Junta de Andalucía; crop Didarrius",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:2023-11-16_Gala_de_los_Latin_Grammy%2C_13_%28cropped%29.jpg",
+        "note": "Flickr https://www.flickr.com/photos/68782198@N02/53347630363/"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Fuerza Regida",
+      "region": "Latin",
+      "wikidata": "Q118466501",
+      "musicbrainz": "e665ce26-6ce9-4c42-8f6a-7a361a0ba328",
+      "identity_source": "https://www.wikidata.org/wiki/Q118466501",
+      "musicbrainz_source": "https://musicbrainz.org/artist/e665ce26-6ce9-4c42-8f6a-7a361a0ba328",
+      "chart_evidence": "2025 Wrapped top-five Latin artists",
+      "chart_sources": [
+        "https://www.hitsdailydouble.com/news/streaming/wrapped-latino-what-took-over-latam-on-spotify-in-2025-2025-12-03",
+        "https://billboard.com.co/spotify-wrapped-2025-estos-son-los-artistas-y-creadores-mas-escuchados/"
+      ],
+      "commons_candidate": {
+        "file": "Fuerza Regida - Capital One Arena - Washington D.C..jpeg",
+        "creator": "Floppykart",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Fuerza_Regida_-_Capital_One_Arena_-_Washington_D.C..jpeg",
+        "note": "Own work; preserve group, inspect visual"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Kenshi Yonezu",
+      "region": "Japan",
+      "wikidata": "Q11604296",
+      "musicbrainz": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "identity_source": "https://www.wikidata.org/wiki/Q11604296",
+      "musicbrainz_source": "https://musicbrainz.org/artist/09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "chart_evidence": "2026 Billboard Japan Artist 100 #5",
+      "chart_sources": [
+        "https://www.billboard-japan.com/charts/detail?a=artist_year&year=2026"
+      ],
+      "commons_candidate": null,
+      "alternate_candidates": [],
+      "note": "No verified portrait: Commons category has logo/cosplayer; reject these. Hachi alias MBID 8e893bac-144c-4a04-a9d7-9068759a7eed, not separate artist."
+    },
+    {
+      "artist": "Fujii Kaze",
+      "region": "Japan",
+      "wikidata": "Q84803821",
+      "musicbrainz": "c3a4aeca-8f02-4d22-b1ff-693434ab09a8",
+      "identity_source": "https://www.wikidata.org/wiki/Q84803821",
+      "musicbrainz_source": "https://musicbrainz.org/artist/c3a4aeca-8f02-4d22-b1ff-693434ab09a8",
+      "chart_evidence": "2026 Billboard Japan Artist 100 #17",
+      "chart_sources": [
+        "https://www.billboard-japan.com/charts/detail?a=artist_year&year=2026"
+      ],
+      "commons_candidate": {
+        "file": "藤井風-8.25.2024 (cropped).jpg",
+        "creator": "ヨ大",
+        "license": "CC0 1.0",
+        "source": "https://commons.wikimedia.org/wiki/File:%E8%97%A4%E4%BA%95%E9%A2%A8-8.25.2024_%28cropped%29.jpg",
+        "note": "Original 藤井風-8.25.2024.jpg; verify original claim"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "YOASOBI",
+      "region": "Japan",
+      "wikidata": "Q95688943",
+      "musicbrainz": "df6c619f-4334-43e2-8b6a-4a32af1e4f85",
+      "identity_source": "https://www.wikidata.org/wiki/Q95688943",
+      "musicbrainz_source": "https://musicbrainz.org/artist/df6c619f-4334-43e2-8b6a-4a32af1e4f85",
+      "chart_evidence": "2026 Billboard Japan Artist 100 #26",
+      "chart_sources": [
+        "https://www.billboard-japan.com/charts/detail?a=artist_year&year=2026"
+      ],
+      "commons_candidate": {
+        "file": "Yoasobi.jpg",
+        "creator": "Colleen Sturtevant",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Yoasobi.jpg",
+        "note": "Own work; preserve both duo members"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Stray Kids",
+      "region": "Korea",
+      "wikidata": "Q46134670",
+      "musicbrainz": "142b343d-bf5a-428c-a64f-6d1a7566bbe9",
+      "identity_source": "https://www.wikidata.org/wiki/Q46134670",
+      "musicbrainz_source": "https://musicbrainz.org/artist/142b343d-bf5a-428c-a64f-6d1a7566bbe9",
+      "chart_evidence": "2025 IFPI global artist #2",
+      "chart_sources": [
+        "https://www.ifpi.org/taylor-swift-named-ifpis-official-biggest-selling-global-artist-of-the-year-for-a-sixth-time/"
+      ],
+      "commons_candidate": {
+        "file": "Stray Kids at the 40th Golden Disc Awards, January 10, 2026 (1).png",
+        "creator": "K-POPIT 케이팝잇",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Stray_Kids_at_the_40th_Golden_Disc_Awards%2C_January_10%2C_2026_%281%29.png",
+        "note": "Reviewer Sikander verified YouTube license 2026-02-03; preserve group; personality rights warning"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "SEVENTEEN",
+      "region": "Korea",
+      "wikidata": "Q14524548",
+      "musicbrainz": "e04d239e-9fa8-49b3-b9b7-9e439c3cb1d1",
+      "identity_source": "https://www.wikidata.org/wiki/Q14524548",
+      "musicbrainz_source": "https://musicbrainz.org/artist/e04d239e-9fa8-49b3-b9b7-9e439c3cb1d1",
+      "chart_evidence": "2025 IFPI global artist #14",
+      "chart_sources": [
+        "https://www.ifpi.org/taylor-swift-named-ifpis-official-biggest-selling-global-artist-of-the-year-for-a-sixth-time/"
+      ],
+      "commons_candidate": {
+        "file": "171214 Seventeen.png",
+        "creator": "붕어의 느린걸음",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:171214_Seventeen.png",
+        "note": "Source https://boongeo17.tistory.com/88; verified by Explicit 2018-08-13"
+      },
+      "alternate_candidates": [
+        {
+          "file": "Seventeen (세븐틴) at 2015 Summer K-POP Festival.jpg",
+          "creator": "Korea.net / Korean Culture and Information Service (Jeon Han)",
+          "license": "CC BY-SA 2.0",
+          "source": "https://commons.wikimedia.org/wiki/File:Seventeen_%28%EC%84%B8%EB%B8%90%ED%8B%B4%29_at_2015_Summer_K-POP_Festival.jpg",
+          "note": "VRT #2014070110000717; Flickr https://www.flickr.com/photos/koreanet/20103412230/in/dateposted/"
+        }
+      ],
+      "note": "K-pop group, not Indonesian Seventeen Q12514068; preserve full group"
+    },
+    {
+      "artist": "Arijit Singh",
+      "region": "India",
+      "wikidata": "Q4790608",
+      "musicbrainz": "ed3f4831-e3e0-4dc0-9381-f5649e9df221",
+      "identity_source": "https://www.wikidata.org/wiki/Q4790608",
+      "musicbrainz_source": "https://musicbrainz.org/artist/ed3f4831-e3e0-4dc0-9381-f5649e9df221",
+      "chart_evidence": "2026 Spotify Wrapped global #9; India #1",
+      "chart_sources": [
+        "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+        "https://newsroom.spotify.com/2025-04-15/indian-artists-are-reaching-more-global-fans-than-ever-before-and-the-data-proves-it/",
+        "https://www.gadgets360.com/entertainment/news/spotify-wrapped-2026-india-top-artists-songs-albums-podcasts-12412256",
+        "https://www.ndtvprofit.com/entertainment/spotify-wrapped-2026-top-songs-of-anirudh-ravichander-ar-rahman-thaman-12410736"
+      ],
+      "commons_candidate": {
+        "file": "Arijit 5th GiMA Awards.jpg",
+        "creator": "Bollywood Hungama",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Arijit_5th_GiMA_Awards.jpg",
+        "note": "Event photo; VRT #2008030310010794"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Shreya Ghoshal",
+      "region": "India",
+      "wikidata": "Q2050788",
+      "musicbrainz": "a8740949-50a8-4e71-8133-17d31b7cf69c",
+      "identity_source": "https://www.wikidata.org/wiki/Q2050788",
+      "musicbrainz_source": "https://musicbrainz.org/artist/a8740949-50a8-4e71-8133-17d31b7cf69c",
+      "chart_evidence": "2026 India Wrapped #3",
+      "chart_sources": [
+        "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+        "https://newsroom.spotify.com/2025-04-15/indian-artists-are-reaching-more-global-fans-than-ever-before-and-the-data-proves-it/",
+        "https://www.gadgets360.com/entertainment/news/spotify-wrapped-2026-india-top-artists-songs-albums-podcasts-12412256",
+        "https://www.ndtvprofit.com/entertainment/spotify-wrapped-2026-top-songs-of-anirudh-ravichander-ar-rahman-thaman-12410736"
+      ],
+      "commons_candidate": {
+        "file": "Shreya Ghoshal GiMA.jpg",
+        "creator": "Bollywood Hungama",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Shreya_Ghoshal_GiMA.jpg",
+        "note": "Reviewer Tito☸Dutta 2014-02-07; event photo"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "A. R. Rahman",
+      "region": "India",
+      "wikidata": "Q108560",
+      "musicbrainz": "e0bba708-bdd3-478d-84ea-c706413bedab",
+      "identity_source": "https://www.wikidata.org/wiki/Q108560",
+      "musicbrainz_source": "https://musicbrainz.org/artist/e0bba708-bdd3-478d-84ea-c706413bedab",
+      "chart_evidence": "2026 Spotify artist self-reported Wrapped figures (77.1M listeners, 3B streams), reported by NDTV",
+      "chart_sources": [
+        "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+        "https://newsroom.spotify.com/2025-04-15/indian-artists-are-reaching-more-global-fans-than-ever-before-and-the-data-proves-it/",
+        "https://www.gadgets360.com/entertainment/news/spotify-wrapped-2026-india-top-artists-songs-albums-podcasts-12412256",
+        "https://www.ndtvprofit.com/entertainment/spotify-wrapped-2026-top-songs-of-anirudh-ravichander-ar-rahman-thaman-12410736"
+      ],
+      "commons_candidate": {
+        "file": "AR Rahman At The ‘Marvel Anthem’ Launch.jpg",
+        "creator": "Dani Charles / Silverscreen Media Inc.",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:AR_Rahman_At_The_%E2%80%98Marvel_Anthem%E2%80%99_Launch.jpg",
+        "note": "Reviewer Leoboudv 2022-02-06"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Diljit Dosanjh",
+      "region": "India",
+      "wikidata": "Q5276830",
+      "musicbrainz": "f931c961-b647-4861-be8c-f47d84a4de51",
+      "identity_source": "https://www.wikidata.org/wiki/Q5276830",
+      "musicbrainz_source": "https://musicbrainz.org/artist/f931c961-b647-4861-be8c-f47d84a4de51",
+      "chart_evidence": "Spotify official 2025 India export report among leading internationally streamed acts",
+      "chart_sources": [
+        "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+        "https://newsroom.spotify.com/2025-04-15/indian-artists-are-reaching-more-global-fans-than-ever-before-and-the-data-proves-it/",
+        "https://www.gadgets360.com/entertainment/news/spotify-wrapped-2026-india-top-artists-songs-albums-podcasts-12412256",
+        "https://www.ndtvprofit.com/entertainment/spotify-wrapped-2026-top-songs-of-anirudh-ravichander-ar-rahman-thaman-12410736"
+      ],
+      "commons_candidate": {
+        "file": "Diljit Dosanjh grace the media meet of Phillauri 4 (cropped).jpg",
+        "creator": "Bollywood Hungama",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Diljit_Dosanjh_grace_the_media_meet_of_Phillauri_4_%28cropped%29.jpg",
+        "note": "Event photo under VRT #2008030310010794"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Tems",
+      "region": "Africa",
+      "wikidata": "Q72759173",
+      "musicbrainz": "5b2a8faa-ffee-4706-a1a8-58f109bc8ca2",
+      "identity_source": "https://www.wikidata.org/wiki/Q72759173",
+      "musicbrainz_source": "https://musicbrainz.org/artist/5b2a8faa-ffee-4706-a1a8-58f109bc8ca2",
+      "chart_evidence": "2026 Nigerian Spotify export top five",
+      "chart_sources": [
+        "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+        "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+      ],
+      "commons_candidate": {
+        "file": "Tems in 2025.jpg",
+        "creator": "Patrick Cristiano",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tems_in_2025.jpg",
+        "note": "Own photo"
+      },
+      "alternate_candidates": [
+        {
+          "file": "Tems on NdaniTV Sssions 2019.jpg",
+          "creator": "NdaniTV",
+          "license": "CC BY 3.0",
+          "source": "https://commons.wikimedia.org/wiki/File:Tems_on_NdaniTV_Sssions_2019.jpg",
+          "note": "Video still reviewed by Leoboudv 2019-03-21; prefer actual photo"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "artist": "Burna Boy",
+      "region": "Africa",
+      "wikidata": "Q17305712",
+      "musicbrainz": "78a19169-ac75-4868-b504-7e2e073118e0",
+      "identity_source": "https://www.wikidata.org/wiki/Q17305712",
+      "musicbrainz_source": "https://musicbrainz.org/artist/78a19169-ac75-4868-b504-7e2e073118e0",
+      "chart_evidence": "2026 Nigerian Spotify export top five",
+      "chart_sources": [
+        "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+        "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+      ],
+      "commons_candidate": {
+        "file": "Untold 2024 -Burna Boy (53926047977) (cropped).jpg",
+        "creator": "Nuță Lucian",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Untold_2024_-Burna_Boy_%2853926047977%29_%28cropped%29.jpg",
+        "note": "Flickr original Untold 2024 -Burna Boy (53926047977).jpg; verify review"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Rema",
+      "region": "Africa",
+      "wikidata": "Q65071082",
+      "musicbrainz": "720c46ba-a0e4-4b58-aee2-3bd70c70901f",
+      "identity_source": "https://www.wikidata.org/wiki/Q65071082",
+      "musicbrainz_source": "https://musicbrainz.org/artist/720c46ba-a0e4-4b58-aee2-3bd70c70901f",
+      "chart_evidence": "2026 Nigerian Spotify export top five",
+      "chart_sources": [
+        "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+        "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+      ],
+      "commons_candidate": {
+        "file": "Rema at 2019 LFW (cropped).png",
+        "creator": "Thealfe Studios; crop FMSky",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Rema_at_2019_LFW_%28cropped%29.png",
+        "note": "Own work"
+      },
+      "alternate_candidates": [],
+      "note": "Redirected alternative MBID d2981120-8ac4-48c4-a979-18f2d48a96f9"
+    },
+    {
+      "artist": "Wizkid",
+      "region": "Africa",
+      "wikidata": "Q16233663",
+      "musicbrainz": "efc5d365-a448-4e2f-9b5f-4a7c84be725c",
+      "identity_source": "https://www.wikidata.org/wiki/Q16233663",
+      "musicbrainz_source": "https://musicbrainz.org/artist/efc5d365-a448-4e2f-9b5f-4a7c84be725c",
+      "chart_evidence": "2026 Nigerian Spotify export top five",
+      "chart_sources": [
+        "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+        "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+      ],
+      "commons_candidate": {
+        "file": "Wizkid in Canex - Algiers 2025 (cropped).jpg",
+        "creator": "Muhammed amine benloulou; crop BeyPolite",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wizkid_in_Canex_-_Algiers_2025_%28cropped%29.jpg",
+        "note": "Own work; original linked"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Ayra Starr",
+      "region": "Africa",
+      "wikidata": "Q106462586",
+      "musicbrainz": "c4ac4b97-2eac-46f6-85ae-f916c93847e4",
+      "identity_source": "https://www.wikidata.org/wiki/Q106462586",
+      "musicbrainz_source": "https://musicbrainz.org/artist/c4ac4b97-2eac-46f6-85ae-f916c93847e4",
+      "chart_evidence": "2026 Nigerian Spotify export top five",
+      "chart_sources": [
+        "https://www.channelstv.com/2026/12/03/asake-dominates-nigerias-spotify-wrapped-2026-with-seven-songs-in-top-10/",
+        "https://guardian.ng/life/music/asake-tops-spotify-wrapped-2026-with-seven-songs-in-top-10/"
+      ],
+      "commons_candidate": {
+        "file": "Ayra Starr performing in 2023 at Shoke Shoke Festival.jpg",
+        "creator": "Capital FM Kenya",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Ayra_Starr_performing_in_2023_at_Shoke_Shoke_Festival.jpg",
+        "note": "Reviewer Yann verified 2024-05-09"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Rosalía",
+      "region": "Europe",
+      "wikidata": "Q28843759",
+      "musicbrainz": "25f3abd9-63b5-471a-bd25-feb9672dfa11",
+      "identity_source": "https://www.wikidata.org/wiki/Q28843759",
+      "musicbrainz_source": "https://musicbrainz.org/artist/25f3abd9-63b5-471a-bd25-feb9672dfa11",
+      "chart_evidence": "2026 Wrapped most exported Spanish woman",
+      "chart_sources": [
+        "https://elpais.com/cultura/2026-12-02/bad-bunny-vuelve-a-reinar-en-spotify-en-el-mundo-y-quevedo-conquista-espana-en-2026.html",
+        "https://www.rtve.es/noticias/20261202/bad-bunny-quevedo-reinan-spotify-artistas-mas-escuchados-2026-espana-mundo/17340536.shtml"
+      ],
+      "commons_candidate": {
+        "file": "27th Latin GRAMMY Awards - Red Carpet 0292 -Rosalía Vila Tobella (cropped).jpg",
+        "creator": "Jorge Jaramillo / JJxFile.com",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:27th_Latin_GRAMMY_Awards_-_Red_Carpet_0292_-Rosal%C3%ADa_Vila_Tobella_%28cropped%29.jpg",
+        "note": "Own work, EXIF credit and explicit CC terms; 2026-11-12 awards"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    },
+    {
+      "artist": "Quevedo",
+      "region": "Europe",
+      "wikidata": "Q112913522",
+      "musicbrainz": "ef9bb29f-f466-4e28-8064-32558f4bb2df",
+      "identity_source": "https://www.wikidata.org/wiki/Q112913522",
+      "musicbrainz_source": "https://musicbrainz.org/artist/ef9bb29f-f466-4e28-8064-32558f4bb2df",
+      "chart_evidence": "2026 Wrapped most-streamed artist in Spain domestically",
+      "chart_sources": [
+        "https://elpais.com/cultura/2026-12-02/bad-bunny-vuelve-a-reinar-en-spotify-en-el-mundo-y-quevedo-conquista-espana-en-2026.html",
+        "https://www.rtve.es/noticias/20261202/bad-bunny-quevedo-reinan-spotify-artistas-mas-escuchados-2026-espana-mundo/17340536.shtml"
+      ],
+      "commons_candidate": {
+        "file": "Quevedo2023hh.jpg",
+        "creator": "ElHelly",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Quevedo2023hh.jpg",
+        "note": "Own work; Juseph appears left, ensure correct artist crop"
+      },
+      "alternate_candidates": [],
+      "note": ""
+    }
+  ]
+}

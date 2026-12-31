@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spotifyTaste } from '../apps/web/taste-import.js'
+import { spotifyTaste, spotifyLikes } from '../apps/web/taste-import.js'
 
 const now = Date.parse('2026-12-30T00:00:00Z')
 const file = rows => { const raw = JSON.stringify(rows); return { size: raw.length, text: async () => raw } }
@@ -20,3 +20,15 @@ await assert.rejects(() => spotifyTaste([file(standard),file([base])], now), /ei
 await assert.rejects(() => spotifyTaste([file({username:'private'})], now), /not a recognized/)
 await assert.rejects(() => spotifyTaste([file([{...base, ms_played: 1}])], now), /No usable/)
 console.log('Spotify importer: privacy, dedupe, export variants and invalid inputs passed')
+
+const saved = { artist: 'The Lakes', track: 'Dawn', album: 'Harbor', uri: 'spotify:track:' + 'A'.repeat(22) }
+const raw = { tracks: [saved, {...saved, artist:' THE LAKES '}, {...saved, uri:'spotify:episode:' + 'B'.repeat(22)},
+  {...saved, uri:'spotify:local:artist:album:track:99'}, {...saved, album:''}],
+  albums:[{artist:'Private album artist'}], username:'private username' }
+const parsed = await spotifyLikes(file(raw))
+assert.deepEqual(parsed, { entries:[{artist:'The Lakes', title:'Dawn', album:'Harbor'}], skipped:3 })
+await assert.rejects(() => spotifyLikes(file([base])), /YourLibrary.json/)
+await assert.rejects(() => spotifyLikes(file({playlists:[{tracks:[saved]}]})), /YourLibrary.json/)
+await assert.rejects(() => spotifyLikes(file({tracks:[{...saved, uri:'spotify:episode:private'}]})), /No supported/)
+await assert.rejects(() => spotifyLikes(file({tracks:Array(5001).fill(saved)})), /5,000/)
+console.log('Spotify saved tracks: only saved music, private fields discarded, deduplication, unsupported and oversized files passed')

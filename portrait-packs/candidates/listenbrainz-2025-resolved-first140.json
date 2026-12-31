@@ -1,0 +1,1395 @@
+{
+  "chart_sha256": "0f60f81e4dca13996ded602c7b7585715f8e63b7d8e24fbae5b42258a8343ae2",
+  "rows": [
+    {
+      "artist": "Linkin Park",
+      "chart_rank": 1,
+      "listen_count": 706036,
+      "musicbrainz": "f59c5520-5f46-4d2c-b2c4-822eabf53419",
+      "wikidata": "Q261",
+      "wikidata_candidates": [
+        "Q261"
+      ]
+    },
+    {
+      "artist": "Kendrick Lamar",
+      "chart_rank": 2,
+      "listen_count": 686077,
+      "musicbrainz": "381086ea-f511-4aba-bdf9-71c753dc5077",
+      "wikidata": "Q130798",
+      "wikidata_candidates": [
+        "Q130798"
+      ]
+    },
+    {
+      "artist": "Radiohead",
+      "chart_rank": 3,
+      "listen_count": 626318,
+      "musicbrainz": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+      "wikidata": "Q44190",
+      "wikidata_candidates": [
+        "Q44190"
+      ]
+    },
+    {
+      "artist": "Taylor Swift",
+      "chart_rank": 4,
+      "listen_count": 470568,
+      "musicbrainz": "20244d07-534f-4eff-b4d4-930878889970",
+      "wikidata": "Q26876",
+      "wikidata_candidates": [
+        "Q26876"
+      ]
+    },
+    {
+      "artist": "Tyler, The Creator",
+      "chart_rank": 5,
+      "listen_count": 467962,
+      "musicbrainz": "f6beac20-5dfe-4d1f-ae02-0b0a740aafd6",
+      "wikidata": "Q167635",
+      "wikidata_candidates": [
+        "Q167635"
+      ]
+    },
+    {
+      "artist": "The Weeknd",
+      "chart_rank": 6,
+      "listen_count": 452011,
+      "musicbrainz": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "wikidata": "Q2121062",
+      "wikidata_candidates": [
+        "Q2121062"
+      ]
+    },
+    {
+      "artist": "Ye",
+      "chart_rank": 7,
+      "listen_count": 439988,
+      "musicbrainz": "164f0d73-1234-4e2c-8743-d77bf2191051",
+      "wikidata": "Q15935",
+      "wikidata_candidates": [
+        "Q15935"
+      ]
+    },
+    {
+      "artist": "Lady Gaga",
+      "chart_rank": 8,
+      "listen_count": 431185,
+      "musicbrainz": "650e7db6-b795-4eb5-a702-5ea2fc46c848",
+      "wikidata": "Q19848",
+      "wikidata_candidates": [
+        "Q19848"
+      ]
+    },
+    {
+      "artist": "Charli xcx",
+      "chart_rank": 9,
+      "listen_count": 428920,
+      "musicbrainz": "260b6184-8828-48eb-945c-bc4cb6fc34ca",
+      "wikidata": "Q5084390",
+      "wikidata_candidates": [
+        "Q5084390"
+      ]
+    },
+    {
+      "artist": "The Beatles",
+      "chart_rank": 10,
+      "listen_count": 393027,
+      "musicbrainz": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+      "wikidata": "Q1299",
+      "wikidata_candidates": [
+        "Q1299"
+      ]
+    },
+    {
+      "artist": "Daft Punk",
+      "chart_rank": 11,
+      "listen_count": 372511,
+      "musicbrainz": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+      "wikidata": "Q185828",
+      "wikidata_candidates": [
+        "Q185828"
+      ]
+    },
+    {
+      "artist": "Gorillaz",
+      "chart_rank": 12,
+      "listen_count": 363655,
+      "musicbrainz": "e21857d5-3256-4547-afb3-4b6ded592596",
+      "wikidata": "Q189991",
+      "wikidata_candidates": [
+        "Q189991"
+      ]
+    },
+    {
+      "artist": "Pink Floyd",
+      "chart_rank": 13,
+      "listen_count": 352079,
+      "musicbrainz": "83d91898-7763-47d7-b03b-b92132375c47",
+      "wikidata": "Q2306",
+      "wikidata_candidates": [
+        "Q2306"
+      ]
+    },
+    {
+      "artist": "Tame Impala",
+      "chart_rank": 14,
+      "listen_count": 346715,
+      "musicbrainz": "63aa26c3-d59b-4da4-84ac-716b54f1ef4d",
+      "wikidata": "Q9619",
+      "wikidata_candidates": [
+        "Q9619"
+      ]
+    },
+    {
+      "artist": "Sabrina Carpenter",
+      "chart_rank": 15,
+      "listen_count": 339947,
+      "musicbrainz": "1882fe91-cdd9-49c9-9956-8e06a3810bd4",
+      "wikidata": "Q7396400",
+      "wikidata_candidates": [
+        "Q7396400"
+      ]
+    },
+    {
+      "artist": "Deftones",
+      "chart_rank": 16,
+      "listen_count": 335937,
+      "musicbrainz": "7527f6c2-d762-4b88-b5e2-9244f1e34c46",
+      "wikidata": "Q485039",
+      "wikidata_candidates": [
+        "Q485039"
+      ]
+    },
+    {
+      "artist": "Eminem",
+      "chart_rank": 17,
+      "listen_count": 334027,
+      "musicbrainz": "b95ce3ff-3d05-4e87-9e01-c97b66af13d4",
+      "wikidata": "Q5608",
+      "wikidata_candidates": [
+        "Q5608"
+      ]
+    },
+    {
+      "artist": "Billie Eilish",
+      "chart_rank": 18,
+      "listen_count": 333894,
+      "musicbrainz": "f4abc0b5-3f7a-4eff-8f78-ac078dbce533",
+      "wikidata": "Q29564107",
+      "wikidata_candidates": [
+        "Q29564107"
+      ]
+    },
+    {
+      "artist": "BTS",
+      "chart_rank": 19,
+      "listen_count": 325952,
+      "musicbrainz": "0d79fe8e-ba27-4859-bb8c-2f255f346853",
+      "wikidata": "Q13580495",
+      "wikidata_candidates": [
+        "Q13580495"
+      ]
+    },
+    {
+      "artist": "twenty one pilots",
+      "chart_rank": 20,
+      "listen_count": 323227,
+      "musicbrainz": "a6c6897a-7415-4f8d-b5a5-3a5e05f3be67",
+      "wikidata": "Q7857806",
+      "wikidata_candidates": [
+        "Q7857806"
+      ]
+    },
+    {
+      "artist": "System of a Down",
+      "chart_rank": 21,
+      "listen_count": 318541,
+      "musicbrainz": "cc0b7089-c08d-4c10-b6b0-873582c17fd6",
+      "wikidata": "Q45165",
+      "wikidata_candidates": [
+        "Q45165"
+      ]
+    },
+    {
+      "artist": "Coldplay",
+      "chart_rank": 22,
+      "listen_count": 318022,
+      "musicbrainz": "cc197bad-dc9c-440d-a5b5-d52ba2e14234",
+      "wikidata": "Q45188",
+      "wikidata_candidates": [
+        "Q45188"
+      ]
+    },
+    {
+      "artist": "LE SSERAFIM",
+      "chart_rank": 23,
+      "listen_count": 315465,
+      "musicbrainz": "1ee37742-1e3d-4e61-84d2-bc85f4c1459a",
+      "wikidata": "Q111381707",
+      "wikidata_candidates": [
+        "Q111381707"
+      ]
+    },
+    {
+      "artist": "Playboi Carti",
+      "chart_rank": 24,
+      "listen_count": 299428,
+      "musicbrainz": "2baf3276-ed6a-4349-8d2e-f4601e7b2167",
+      "wikidata": "Q27671080",
+      "wikidata_candidates": [
+        "Q27671080"
+      ]
+    },
+    {
+      "artist": "Travis Scott",
+      "chart_rank": 25,
+      "listen_count": 282851,
+      "musicbrainz": "e4a51f17-a57b-47b1-b37b-f552d0f8e9e6",
+      "wikidata": "Q13605596",
+      "wikidata_candidates": [
+        "Q13605596"
+      ]
+    },
+    {
+      "artist": "Ariana Grande",
+      "chart_rank": 26,
+      "listen_count": 277735,
+      "musicbrainz": "f4fdbb4c-e4b7-47a0-b83b-d91bbfcfa387",
+      "wikidata": "Q151892",
+      "wikidata_candidates": [
+        "Q151892"
+      ]
+    },
+    {
+      "artist": "Nirvana",
+      "chart_rank": 27,
+      "listen_count": 276512,
+      "musicbrainz": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+      "wikidata": "Q11649",
+      "wikidata_candidates": [
+        "Q11649"
+      ]
+    },
+    {
+      "artist": "Green Day",
+      "chart_rank": 28,
+      "listen_count": 276473,
+      "musicbrainz": "084308bd-1654-436f-ba03-df6697104e19",
+      "wikidata": "Q47871",
+      "wikidata_candidates": [
+        "Q47871"
+      ]
+    },
+    {
+      "artist": "Drake",
+      "chart_rank": 29,
+      "listen_count": 275849,
+      "musicbrainz": "9fff2f8a-21e6-47de-a2b8-7f449929d43f",
+      "wikidata": "Q33240",
+      "wikidata_candidates": [
+        "Q33240"
+      ]
+    },
+    {
+      "artist": "Metallica",
+      "chart_rank": 30,
+      "listen_count": 272818,
+      "musicbrainz": "65f4f0c5-ef9e-490c-aee3-909e7ae6b2ab",
+      "wikidata": "Q15920",
+      "wikidata_candidates": [
+        "Q15920"
+      ]
+    },
+    {
+      "artist": "Arctic Monkeys",
+      "chart_rank": 31,
+      "listen_count": 271302,
+      "musicbrainz": "ada7a83c-e3e1-40f1-93f9-3e73dbc9298a",
+      "wikidata": "Q170599",
+      "wikidata_candidates": [
+        "Q170599"
+      ]
+    },
+    {
+      "artist": "My Chemical Romance",
+      "chart_rank": 32,
+      "listen_count": 270053,
+      "musicbrainz": "c07f0676-9143-4217-8a9f-4c26bd636f13",
+      "wikidata": "Q483285",
+      "wikidata_candidates": [
+        "Q483285"
+      ]
+    },
+    {
+      "artist": "j‐hope",
+      "chart_rank": 33,
+      "listen_count": 266633,
+      "musicbrainz": "b3977da4-f899-4328-921b-ecc599a5618a",
+      "wikidata": "Q16236223",
+      "wikidata_candidates": [
+        "Q16236223"
+      ]
+    },
+    {
+      "artist": "Toby Fox",
+      "chart_rank": 34,
+      "listen_count": 263715,
+      "musicbrainz": "1c26f82c-b35d-4c8e-a1f4-9c20747495c9",
+      "wikidata": "Q23919389",
+      "wikidata_candidates": [
+        "Q23919389"
+      ]
+    },
+    {
+      "artist": "SZA",
+      "chart_rank": 35,
+      "listen_count": 259910,
+      "musicbrainz": "272989c8-5535-492d-a25c-9f58803e027f",
+      "wikidata": "Q16210722",
+      "wikidata_candidates": [
+        "Q16210722"
+      ]
+    },
+    {
+      "artist": "Bring Me the Horizon",
+      "chart_rank": 36,
+      "listen_count": 259821,
+      "musicbrainz": "074e3847-f67f-49f9-81f1-8c8cea147e8e",
+      "wikidata": "Q494784",
+      "wikidata_candidates": [
+        "Q494784"
+      ]
+    },
+    {
+      "artist": "Red Hot Chili Peppers",
+      "chart_rank": 37,
+      "listen_count": 256739,
+      "musicbrainz": "8bfac288-ccc5-448d-9573-c33ea2aa5c30",
+      "wikidata": "Q10708",
+      "wikidata_candidates": [
+        "Q10708"
+      ]
+    },
+    {
+      "artist": "Jung Kook",
+      "chart_rank": 38,
+      "listen_count": 254931,
+      "musicbrainz": "23c8056b-ee13-4cfc-a772-2f5292e35bb5",
+      "wikidata": "Q22338877",
+      "wikidata_candidates": [
+        "Q22338877"
+      ]
+    },
+    {
+      "artist": "Nine Inch Nails",
+      "chart_rank": 39,
+      "listen_count": 253391,
+      "musicbrainz": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+      "wikidata": "Q11647",
+      "wikidata_candidates": [
+        "Q11647"
+      ]
+    },
+    {
+      "artist": "GloRilla",
+      "chart_rank": 40,
+      "listen_count": 253180,
+      "musicbrainz": "2a7ef045-ca10-4cb5-8fe9-1f5d38e84bc2",
+      "wikidata": "Q114132368",
+      "wikidata_candidates": [
+        "Q114132368"
+      ]
+    },
+    {
+      "artist": "Jin",
+      "chart_rank": 41,
+      "listen_count": 248821,
+      "musicbrainz": "09720eec-3871-49d5-932d-eb7542768cd3",
+      "wikidata": "Q24276424",
+      "wikidata_candidates": [
+        "Q24276424"
+      ]
+    },
+    {
+      "artist": "Chappell Roan",
+      "chart_rank": 42,
+      "listen_count": 246955,
+      "musicbrainz": "56a55378-f155-48de-80a5-d80104221267",
+      "wikidata": "Q110281146",
+      "wikidata_candidates": [
+        "Q110281146"
+      ]
+    },
+    {
+      "artist": "David Bowie",
+      "chart_rank": 43,
+      "listen_count": 246633,
+      "musicbrainz": "5441c29d-3602-4898-b1a1-b77fa23b8e50",
+      "wikidata": "Q5383",
+      "wikidata_candidates": [
+        "Q5383"
+      ]
+    },
+    {
+      "artist": "Queen",
+      "chart_rank": 44,
+      "listen_count": 245095,
+      "musicbrainz": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+      "wikidata": "Q15862",
+      "wikidata_candidates": [
+        "Q15862"
+      ]
+    },
+    {
+      "artist": "Muse",
+      "chart_rank": 45,
+      "listen_count": 239573,
+      "musicbrainz": "9c9f1380-2516-4fc9-a3e6-f9f61941d090",
+      "wikidata": "Q22151",
+      "wikidata_candidates": [
+        "Q22151"
+      ]
+    },
+    {
+      "artist": "Lana Del Rey",
+      "chart_rank": 46,
+      "listen_count": 238538,
+      "musicbrainz": "b7539c32-53e7-4908-bda3-81449c367da6",
+      "wikidata": "Q37150",
+      "wikidata_candidates": [
+        "Q37150"
+      ]
+    },
+    {
+      "artist": "Agust D",
+      "chart_rank": 47,
+      "listen_count": 238517,
+      "musicbrainz": "f09d2950-e3c6-47b2-b21c-2bad2cd3f616",
+      "wikidata": "Q21075020",
+      "wikidata_candidates": [
+        "Q21075020"
+      ]
+    },
+    {
+      "artist": "Paramore",
+      "chart_rank": 48,
+      "listen_count": 236325,
+      "musicbrainz": "44cf61b8-5197-448a-b82b-cef6ee89fac5",
+      "wikidata": "Q473466",
+      "wikidata_candidates": [
+        "Q473466"
+      ]
+    },
+    {
+      "artist": "Jimin",
+      "chart_rank": 49,
+      "listen_count": 234921,
+      "musicbrainz": "d2582c77-6b0f-4b2f-802f-8f3cad1a5fec",
+      "wikidata": "Q20947093",
+      "wikidata_candidates": [
+        "Q20947093"
+      ]
+    },
+    {
+      "artist": "V",
+      "chart_rank": 50,
+      "listen_count": 234495,
+      "musicbrainz": "83096042-3785-481e-8843-dee69f1aad12",
+      "wikidata": "Q18388296",
+      "wikidata_candidates": [
+        "Q18388296"
+      ]
+    },
+    {
+      "artist": "RM",
+      "chart_rank": 51,
+      "listen_count": 231984,
+      "musicbrainz": "58f1e354-ecbc-4fd3-aa25-97eb1d9bd8b9",
+      "wikidata": "Q20514446",
+      "wikidata_candidates": [
+        "Q20514446"
+      ]
+    },
+    {
+      "artist": "Latto",
+      "chart_rank": 52,
+      "listen_count": 228761,
+      "musicbrainz": "355cc194-b8db-4af2-8678-c7ad54213f4b",
+      "wikidata": "Q65029930",
+      "wikidata_candidates": [
+        "Q65029930"
+      ]
+    },
+    {
+      "artist": "Imagine Dragons",
+      "chart_rank": 53,
+      "listen_count": 220703,
+      "musicbrainz": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+      "wikidata": "Q391348",
+      "wikidata_candidates": [
+        "Q391348"
+      ]
+    },
+    {
+      "artist": "Magdalena Bay",
+      "chart_rank": 54,
+      "listen_count": 219885,
+      "musicbrainz": "68c261d5-48c8-4ea9-9466-9fc908dc79bb",
+      "wikidata": "Q97123456",
+      "wikidata_candidates": [
+        "Q97123456"
+      ]
+    },
+    {
+      "artist": "Dua Lipa",
+      "chart_rank": 55,
+      "listen_count": 219228,
+      "musicbrainz": "6f1a58bf-9b1b-49cf-a44a-6cefad7ae04f",
+      "wikidata": "Q21914464",
+      "wikidata_candidates": [
+        "Q21914464"
+      ]
+    },
+    {
+      "artist": "J. Cole",
+      "chart_rank": 56,
+      "listen_count": 218016,
+      "musicbrainz": "875203e1-8e58-4b86-8dcb-7190faf411c5",
+      "wikidata": "Q204018",
+      "wikidata_candidates": [
+        "Q204018"
+      ]
+    },
+    {
+      "artist": "C418",
+      "chart_rank": 57,
+      "listen_count": 216620,
+      "musicbrainz": "fac55e3c-d459-45ed-9f9f-f5078d3b3423",
+      "wikidata": "Q1847436",
+      "wikidata_candidates": [
+        "Q1847436"
+      ]
+    },
+    {
+      "artist": "Sleep Token",
+      "chart_rank": 58,
+      "listen_count": 213997,
+      "musicbrainz": "775ad383-ac2d-479a-af9d-b561442cb749",
+      "wikidata": "Q96405837",
+      "wikidata_candidates": [
+        "Q96405837"
+      ]
+    },
+    {
+      "artist": "PinkPantheress",
+      "chart_rank": 59,
+      "listen_count": 213915,
+      "musicbrainz": "7441014f-f8f5-494f-81db-ff166fbc078d",
+      "wikidata": "Q107570416",
+      "wikidata_candidates": [
+        "Q107570416"
+      ]
+    },
+    {
+      "artist": "BTS",
+      "chart_rank": 60,
+      "listen_count": 213661,
+      "musicbrainz": null,
+      "wikidata": null,
+      "wikidata_candidates": []
+    },
+    {
+      "artist": "The Cure",
+      "chart_rank": 61,
+      "listen_count": 213483,
+      "musicbrainz": "69ee3720-a7cb-4402-b48d-a02c366f2bcf",
+      "wikidata": "Q484427",
+      "wikidata_candidates": [
+        "Q484427"
+      ]
+    },
+    {
+      "artist": "Aphex Twin",
+      "chart_rank": 62,
+      "listen_count": 212512,
+      "musicbrainz": "f22942a1-6f70-4f48-866e-238cb2308fbd",
+      "wikidata": "Q223161",
+      "wikidata_candidates": [
+        "Q223161"
+      ]
+    },
+    {
+      "artist": "박효신",
+      "chart_rank": 63,
+      "listen_count": 210961,
+      "musicbrainz": "e941e097-0f9e-496d-a381-dd74a953682c",
+      "wikidata": "Q484928",
+      "wikidata_candidates": [
+        "Q484928"
+      ]
+    },
+    {
+      "artist": "Michael Jackson",
+      "chart_rank": 64,
+      "listen_count": 204179,
+      "musicbrainz": "f27ec8db-af05-4f36-916e-3d57f91ecf5e",
+      "wikidata": "Q2831",
+      "wikidata_candidates": [
+        "Q2831"
+      ]
+    },
+    {
+      "artist": "Fleetwood Mac",
+      "chart_rank": 65,
+      "listen_count": 203654,
+      "musicbrainz": "bd13909f-1c29-4c27-a874-d4aaf27c5b1a",
+      "wikidata": "Q106648",
+      "wikidata_candidates": [
+        "Q106648"
+      ]
+    },
+    {
+      "artist": "Bad Bunny",
+      "chart_rank": 66,
+      "listen_count": 202919,
+      "musicbrainz": "89aa5ecb-59ad-46f5-b3eb-2d424e941f19",
+      "wikidata": "Q44333953",
+      "wikidata_candidates": [
+        "Q44333953"
+      ]
+    },
+    {
+      "artist": "Fall Out Boy",
+      "chart_rank": 67,
+      "listen_count": 202262,
+      "musicbrainz": "516cef4d-0718-4007-9939-f9b38af3f784",
+      "wikidata": "Q485811",
+      "wikidata_candidates": [
+        "Q485811"
+      ]
+    },
+    {
+      "artist": "Frank Ocean",
+      "chart_rank": 68,
+      "listen_count": 200586,
+      "musicbrainz": "e520459c-dff4-491d-a6e4-c97be35e0044",
+      "wikidata": "Q357645",
+      "wikidata_candidates": [
+        "Q357645"
+      ]
+    },
+    {
+      "artist": "Rihanna",
+      "chart_rank": 69,
+      "listen_count": 200541,
+      "musicbrainz": "73e5e69d-3554-40d8-8516-00cb38737a1c",
+      "wikidata": "Q36844",
+      "wikidata_candidates": [
+        "Q36844"
+      ]
+    },
+    {
+      "artist": "Black Sabbath",
+      "chart_rank": 70,
+      "listen_count": 200415,
+      "musicbrainz": "5182c1d9-c7d2-4dad-afa0-ccfeada921a8",
+      "wikidata": "Q47670",
+      "wikidata_candidates": [
+        "Q47670"
+      ]
+    },
+    {
+      "artist": "Doechii",
+      "chart_rank": 71,
+      "listen_count": 200009,
+      "musicbrainz": "9f75277c-b283-4846-ac8c-f932255cd0ac",
+      "wikidata": "Q106629186",
+      "wikidata_candidates": [
+        "Q106629186"
+      ]
+    },
+    {
+      "artist": "Lorde",
+      "chart_rank": 72,
+      "listen_count": 199296,
+      "musicbrainz": "8e494408-8620-4c6a-82c2-c2ca4a1e4f12",
+      "wikidata": "Q13476175",
+      "wikidata_candidates": [
+        "Q13476175"
+      ]
+    },
+    {
+      "artist": "Bruno Mars",
+      "chart_rank": 73,
+      "listen_count": 197969,
+      "musicbrainz": "afb680f2-b6eb-4cd7-a70b-a63b25c763d5",
+      "wikidata": "Q1450",
+      "wikidata_candidates": [
+        "Q1450"
+      ]
+    },
+    {
+      "artist": "Miguel",
+      "chart_rank": 74,
+      "listen_count": 197584,
+      "musicbrainz": "285e1285-aecc-478f-a8da-0c8cf69e1217",
+      "wikidata": "Q73463",
+      "wikidata_candidates": [
+        "Q73463"
+      ]
+    },
+    {
+      "artist": "Skrillex",
+      "chart_rank": 75,
+      "listen_count": 196959,
+      "musicbrainz": "ae002c5d-aac6-490b-a39a-30aa9e2edf2b",
+      "wikidata": "Q19004",
+      "wikidata_candidates": [
+        "Q19004"
+      ]
+    },
+    {
+      "artist": "Future",
+      "chart_rank": 76,
+      "listen_count": 196188,
+      "musicbrainz": "48262e82-db9f-4a92-b650-dfef979b73ec",
+      "wikidata": "Q3445057",
+      "wikidata_candidates": [
+        "Q3445057"
+      ]
+    },
+    {
+      "artist": "RM",
+      "chart_rank": 77,
+      "listen_count": 193167,
+      "musicbrainz": null,
+      "wikidata": null,
+      "wikidata_candidates": []
+    },
+    {
+      "artist": "The Strokes",
+      "chart_rank": 78,
+      "listen_count": 189051,
+      "musicbrainz": "f181961b-20f7-459e-89de-920ef03c7ed0",
+      "wikidata": "Q211583",
+      "wikidata_candidates": [
+        "Q211583"
+      ]
+    },
+    {
+      "artist": "JPEGMAFIA",
+      "chart_rank": 79,
+      "listen_count": 188686,
+      "musicbrainz": "c42e60f4-4520-4954-b6e4-82bbdf532c11",
+      "wikidata": "Q50415953",
+      "wikidata_candidates": [
+        "Q50415953"
+      ]
+    },
+    {
+      "artist": "Slipknot",
+      "chart_rank": 80,
+      "listen_count": 185645,
+      "musicbrainz": "a466c2a2-6517-42fb-a160-1087c3bafd9f",
+      "wikidata": "Q254138",
+      "wikidata_candidates": [
+        "Q254138"
+      ]
+    },
+    {
+      "artist": "Halsey",
+      "chart_rank": 81,
+      "listen_count": 182368,
+      "musicbrainz": "3377f3bb-60fc-4403-aea9-7e800612e060",
+      "wikidata": "Q18534249",
+      "wikidata_candidates": [
+        "Q18534249"
+      ]
+    },
+    {
+      "artist": "Tool",
+      "chart_rank": 82,
+      "listen_count": 181036,
+      "musicbrainz": "66fc5bf8-daa4-4241-b378-9bc9077939d2",
+      "wikidata": "Q184827",
+      "wikidata_candidates": [
+        "Q184827"
+      ]
+    },
+    {
+      "artist": "Jack Harlow",
+      "chart_rank": 83,
+      "listen_count": 178835,
+      "musicbrainz": "134cb0bc-06fa-42f7-8078-b0c858349975",
+      "wikidata": "Q59727812",
+      "wikidata_candidates": [
+        "Q59727812"
+      ]
+    },
+    {
+      "artist": "Led Zeppelin",
+      "chart_rank": 84,
+      "listen_count": 178167,
+      "musicbrainz": "678d88b2-87b0-403b-b63d-5da7465aecc3",
+      "wikidata": "Q2331",
+      "wikidata_candidates": [
+        "Q2331"
+      ]
+    },
+    {
+      "artist": "Depeche Mode",
+      "chart_rank": 85,
+      "listen_count": 178149,
+      "musicbrainz": "8538e728-ca0b-4321-b7e5-cff6565dd4c0",
+      "wikidata": "Q482964",
+      "wikidata_candidates": [
+        "Q482964"
+      ]
+    },
+    {
+      "artist": "Mac Miller",
+      "chart_rank": 86,
+      "listen_count": 176381,
+      "musicbrainz": "a0e8a1b1-5f8f-475a-a253-17415c17d0ff",
+      "wikidata": "Q324726",
+      "wikidata_candidates": [
+        "Q324726"
+      ]
+    },
+    {
+      "artist": "Doja Cat",
+      "chart_rank": 87,
+      "listen_count": 172916,
+      "musicbrainz": "5df62a88-cac9-490a-b62c-c7c88f4020f4",
+      "wikidata": "Q51120673",
+      "wikidata_candidates": [
+        "Q51120673"
+      ]
+    },
+    {
+      "artist": "The Smiths",
+      "chart_rank": 88,
+      "listen_count": 172616,
+      "musicbrainz": "40f5d9e4-2de7-4f2d-ad41-e31a9a9fea27",
+      "wikidata": "Q180598",
+      "wikidata_candidates": [
+        "Q180598"
+      ]
+    },
+    {
+      "artist": "The Smashing Pumpkins",
+      "chart_rank": 89,
+      "listen_count": 172481,
+      "musicbrainz": "ba0d6274-db14-4ef5-b28d-657ebde1a396",
+      "wikidata": "Q184217",
+      "wikidata_candidates": [
+        "Q184217"
+      ]
+    },
+    {
+      "artist": "Ed Sheeran",
+      "chart_rank": 90,
+      "listen_count": 169110,
+      "musicbrainz": "b8a7c51f-362c-4dcb-a259-bc6e0095f0a6",
+      "wikidata": "Q47447",
+      "wikidata_candidates": [
+        "Q47447"
+      ]
+    },
+    {
+      "artist": "Clairo",
+      "chart_rank": 91,
+      "listen_count": 168036,
+      "musicbrainz": "d786f59b-1836-4ddb-8393-ab753edbe984",
+      "wikidata": "Q52433533",
+      "wikidata_candidates": [
+        "Q52433533"
+      ]
+    },
+    {
+      "artist": "Mitski",
+      "chart_rank": 92,
+      "listen_count": 167667,
+      "musicbrainz": "fa58cf24-0e44-421d-8519-8bf461dcfaa5",
+      "wikidata": "Q23761694",
+      "wikidata_candidates": [
+        "Q23761694"
+      ]
+    },
+    {
+      "artist": "Tate McRae",
+      "chart_rank": 93,
+      "listen_count": 167266,
+      "musicbrainz": "f9133869-f87c-459c-9aa7-2f176cda7e06",
+      "wikidata": "Q95129121",
+      "wikidata_candidates": [
+        "Q95129121"
+      ]
+    },
+    {
+      "artist": "King Gizzard & the Lizard Wizard",
+      "chart_rank": 94,
+      "listen_count": 166415,
+      "musicbrainz": "f58384a4-2ad2-4f24-89c5-c7b74ae1cce7",
+      "wikidata": "Q19366461",
+      "wikidata_candidates": [
+        "Q19366461"
+      ]
+    },
+    {
+      "artist": "A$AP Rocky",
+      "chart_rank": 95,
+      "listen_count": 165951,
+      "musicbrainz": "25b7b584-d952-4662-a8b9-dd8cdfbfeb64",
+      "wikidata": "Q129910",
+      "wikidata_candidates": [
+        "Q129910"
+      ]
+    },
+    {
+      "artist": "Kali Uchis",
+      "chart_rank": 96,
+      "listen_count": 165796,
+      "musicbrainz": "d0c7656d-8169-4f77-9dbe-b8f24e40105d",
+      "wikidata": "Q19004484",
+      "wikidata_candidates": [
+        "Q19004484"
+      ]
+    },
+    {
+      "artist": "bbno$",
+      "chart_rank": 97,
+      "listen_count": 165560,
+      "musicbrainz": "27638856-79a1-4495-b7da-1912899560c7",
+      "wikidata": "Q66938171",
+      "wikidata_candidates": [
+        "Q66938171"
+      ]
+    },
+    {
+      "artist": "Rammstein",
+      "chart_rank": 98,
+      "listen_count": 164919,
+      "musicbrainz": "b2d122f9-eadb-4930-a196-8f221eeb0c66",
+      "wikidata": "Q25177",
+      "wikidata_candidates": [
+        "Q25177"
+      ]
+    },
+    {
+      "artist": "Post Malone",
+      "chart_rank": 99,
+      "listen_count": 164111,
+      "musicbrainz": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19",
+      "wikidata": "Q21621919",
+      "wikidata_candidates": [
+        "Q21621919"
+      ]
+    },
+    {
+      "artist": "blink‐182",
+      "chart_rank": 100,
+      "listen_count": 163549,
+      "musicbrainz": "0743b15a-3c32-48c8-ad58-cb325350befa",
+      "wikidata": "Q482477",
+      "wikidata_candidates": [
+        "Q482477"
+      ]
+    },
+    {
+      "artist": "Joji",
+      "chart_rank": 101,
+      "listen_count": 162809,
+      "musicbrainz": "8264722b-df00-467a-858e-5c97cda169c9",
+      "wikidata": "Q23826617",
+      "wikidata_candidates": [
+        "Q23826617"
+      ]
+    },
+    {
+      "artist": "Tablo",
+      "chart_rank": 102,
+      "listen_count": 162673,
+      "musicbrainz": "0fad358b-6147-46fc-be41-032500786ed1",
+      "wikidata": "Q18800",
+      "wikidata_candidates": [
+        "Q18800"
+      ]
+    },
+    {
+      "artist": "初音ミク",
+      "chart_rank": 103,
+      "listen_count": 162201,
+      "musicbrainz": "130d679a-9a92-4373-8348-0800b6b93a30",
+      "wikidata": "Q552682",
+      "wikidata_candidates": [
+        "Q552682"
+      ]
+    },
+    {
+      "artist": "Foo Fighters",
+      "chart_rank": 104,
+      "listen_count": 160674,
+      "musicbrainz": "67f66c07-6e61-4026-ade5-7e782fad3a5d",
+      "wikidata": "Q483718",
+      "wikidata_candidates": [
+        "Q483718"
+      ]
+    },
+    {
+      "artist": "Queens of the Stone Age",
+      "chart_rank": 105,
+      "listen_count": 160119,
+      "musicbrainz": "7dc8f5bd-9d0b-4087-9f73-dc164950bbd8",
+      "wikidata": "Q1243718",
+      "wikidata_candidates": [
+        "Q1243718"
+      ]
+    },
+    {
+      "artist": "The Rolling Stones",
+      "chart_rank": 106,
+      "listen_count": 159572,
+      "musicbrainz": "b071f9fa-14b0-4217-8e97-eb41da73f598",
+      "wikidata": "Q11036",
+      "wikidata_candidates": [
+        "Q11036"
+      ]
+    },
+    {
+      "artist": "KPop Demon Hunters Cast",
+      "chart_rank": 107,
+      "listen_count": 158982,
+      "musicbrainz": "7ba8efd8-9cef-49dd-8399-3e90dac43fa6",
+      "wikidata": null,
+      "wikidata_candidates": []
+    },
+    {
+      "artist": "Weezer",
+      "chart_rank": 108,
+      "listen_count": 157836,
+      "musicbrainz": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "wikidata": "Q209956",
+      "wikidata_candidates": [
+        "Q209956"
+      ]
+    },
+    {
+      "artist": "ROSALÍA",
+      "chart_rank": 109,
+      "listen_count": 156945,
+      "musicbrainz": "25f3abd9-63b5-471a-bd25-feb9672dfa11",
+      "wikidata": "Q28843759",
+      "wikidata_candidates": [
+        "Q28843759"
+      ]
+    },
+    {
+      "artist": "Florence + the Machine",
+      "chart_rank": 110,
+      "listen_count": 155753,
+      "musicbrainz": "5fee3020-513b-48c2-b1f7-4681b01db0c6",
+      "wikidata": "Q217360",
+      "wikidata_candidates": [
+        "Q217360"
+      ]
+    },
+    {
+      "artist": "Laufey",
+      "chart_rank": 111,
+      "listen_count": 155501,
+      "musicbrainz": "21a89505-10a9-4ac0-8388-833bc07b9f86",
+      "wikidata": "Q61973202",
+      "wikidata_candidates": [
+        "Q61973202"
+      ]
+    },
+    {
+      "artist": "Björk",
+      "chart_rank": 112,
+      "listen_count": 155008,
+      "musicbrainz": "87c5dedd-371d-4a53-9f7f-80522fb7f3cb",
+      "wikidata": "Q42455",
+      "wikidata_candidates": [
+        "Q42455"
+      ]
+    },
+    {
+      "artist": "Ghost",
+      "chart_rank": 113,
+      "listen_count": 154489,
+      "musicbrainz": "2bcf2e02-5bc3-4c76-bf76-41126cb11444",
+      "wikidata": "Q1355578",
+      "wikidata_candidates": [
+        "Q1355578"
+      ]
+    },
+    {
+      "artist": "Korn",
+      "chart_rank": 114,
+      "listen_count": 153996,
+      "musicbrainz": "ac865b2e-bba8-4f5a-8756-dd40d5e39f46",
+      "wikidata": "Q80304",
+      "wikidata_candidates": [
+        "Q80304"
+      ]
+    },
+    {
+      "artist": "Juice WRLD",
+      "chart_rank": 115,
+      "listen_count": 153545,
+      "musicbrainz": "4e4ebde4-0c56-4dec-844b-6c73adcdd92d",
+      "wikidata": "Q52151598",
+      "wikidata_candidates": [
+        "Q52151598"
+      ]
+    },
+    {
+      "artist": "The Marías",
+      "chart_rank": 116,
+      "listen_count": 153110,
+      "musicbrainz": "7a3970c9-ecd8-4eee-a267-4d8c77d97ff3",
+      "wikidata": "Q85807852",
+      "wikidata_candidates": [
+        "Q85807852"
+      ]
+    },
+    {
+      "artist": "Bob Dylan",
+      "chart_rank": 117,
+      "listen_count": 152232,
+      "musicbrainz": "72c536dc-7137-4477-a521-567eeb840fa8",
+      "wikidata": "Q392",
+      "wikidata_candidates": [
+        "Q392"
+      ]
+    },
+    {
+      "artist": "TWICE",
+      "chart_rank": 118,
+      "listen_count": 151823,
+      "musicbrainz": "8da127cc-c432-418f-b356-ef36210d82ac",
+      "wikidata": "Q20645861",
+      "wikidata_candidates": [
+        "Q20645861"
+      ]
+    },
+    {
+      "artist": "Beyoncé",
+      "chart_rank": 119,
+      "listen_count": 150791,
+      "musicbrainz": "859d0860-d480-4efd-970c-c05d5f1776b8",
+      "wikidata": "Q36153",
+      "wikidata_candidates": [
+        "Q36153"
+      ]
+    },
+    {
+      "artist": "Madonna",
+      "chart_rank": 120,
+      "listen_count": 150630,
+      "musicbrainz": "79239441-bfd5-4981-a70c-55c3f15c1287",
+      "wikidata": "Q1744",
+      "wikidata_candidates": [
+        "Q1744"
+      ]
+    },
+    {
+      "artist": "The Offspring",
+      "chart_rank": 121,
+      "listen_count": 149103,
+      "musicbrainz": "23a03e33-a603-404e-bcbf-2c00159d7067",
+      "wikidata": "Q157041",
+      "wikidata_candidates": [
+        "Q157041"
+      ]
+    },
+    {
+      "artist": "Porter Robinson",
+      "chart_rank": 122,
+      "listen_count": 148839,
+      "musicbrainz": "4ae36ade-1798-48c4-b06b-cc68b7d3d83f",
+      "wikidata": "Q21084",
+      "wikidata_candidates": [
+        "Q21084"
+      ]
+    },
+    {
+      "artist": "Mac DeMarco",
+      "chart_rank": 123,
+      "listen_count": 148344,
+      "musicbrainz": "f2492c31-54a8-4347-a1fc-f81f72873bbf",
+      "wikidata": "Q14517",
+      "wikidata_candidates": [
+        "Q14517"
+      ]
+    },
+    {
+      "artist": "Justin Bieber",
+      "chart_rank": 124,
+      "listen_count": 147972,
+      "musicbrainz": "e0140a67-e4d1-4f13-8a01-364355bee46e",
+      "wikidata": "Q34086",
+      "wikidata_candidates": [
+        "Q34086"
+      ]
+    },
+    {
+      "artist": "Lil Wayne",
+      "chart_rank": 125,
+      "listen_count": 147620,
+      "musicbrainz": "ac9a487a-d9d2-4f27-bb23-0f4686488345",
+      "wikidata": "Q15615",
+      "wikidata_candidates": [
+        "Q15615"
+      ]
+    },
+    {
+      "artist": "j-hope",
+      "chart_rank": 126,
+      "listen_count": 147140,
+      "musicbrainz": null,
+      "wikidata": null,
+      "wikidata_candidates": []
+    },
+    {
+      "artist": "Bladee",
+      "chart_rank": 127,
+      "listen_count": 145989,
+      "musicbrainz": "cd689e77-dfdd-4f81-b50c-5e5a3f5e38a4",
+      "wikidata": "Q55433897",
+      "wikidata_candidates": [
+        "Q55433897"
+      ]
+    },
+    {
+      "artist": "Men I Trust",
+      "chart_rank": 128,
+      "listen_count": 145385,
+      "musicbrainz": "25ab7547-a4d2-480b-b028-c7f3497bc858",
+      "wikidata": "Q54901464",
+      "wikidata_candidates": [
+        "Q54901464"
+      ]
+    },
+    {
+      "artist": "David Guetta",
+      "chart_rank": 129,
+      "listen_count": 145088,
+      "musicbrainz": "302bd7b9-d012-4360-897a-93b00c855680",
+      "wikidata": "Q8298",
+      "wikidata_candidates": [
+        "Q8298"
+      ]
+    },
+    {
+      "artist": "Danny Brown",
+      "chart_rank": 130,
+      "listen_count": 144616,
+      "musicbrainz": "960afc67-9c21-46dd-9c7f-ff2b509e3150",
+      "wikidata": "Q2337999",
+      "wikidata_candidates": [
+        "Q2337999"
+      ]
+    },
+    {
+      "artist": "Childish Gambino",
+      "chart_rank": 131,
+      "listen_count": 143730,
+      "musicbrainz": "7fb57fba-a6ef-44c2-abab-2fa3bdee607e",
+      "wikidata": "Q1239933",
+      "wikidata_candidates": [
+        "Q1239933"
+      ]
+    },
+    {
+      "artist": "AC/DC",
+      "chart_rank": 132,
+      "listen_count": 143540,
+      "musicbrainz": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "wikidata": "Q27593",
+      "wikidata_candidates": [
+        "Q27593"
+      ]
+    },
+    {
+      "artist": "Britney Spears",
+      "chart_rank": 133,
+      "listen_count": 143193,
+      "musicbrainz": "45a663b5-b1cb-4a91-bff6-2bef7bbfdd76",
+      "wikidata": "Q11975",
+      "wikidata_candidates": [
+        "Q11975"
+      ]
+    },
+    {
+      "artist": "Three Days Grace",
+      "chart_rank": 134,
+      "listen_count": 142336,
+      "musicbrainz": "fabb37f8-eb2a-4cc1-a72a-b56935bbb72d",
+      "wikidata": "Q486825",
+      "wikidata_candidates": [
+        "Q486825"
+      ]
+    },
+    {
+      "artist": "Jae Jin",
+      "chart_rank": 135,
+      "listen_count": 142301,
+      "musicbrainz": "ad48da93-fce0-4701-bbad-043c0166ab0e",
+      "wikidata": null,
+      "wikidata_candidates": []
+    },
+    {
+      "artist": "Anderson .Paak",
+      "chart_rank": 136,
+      "listen_count": 141810,
+      "musicbrainz": "d02dd67e-f655-4600-bc47-f789f59e7367",
+      "wikidata": "Q20810369",
+      "wikidata_candidates": [
+        "Q20810369"
+      ]
+    },
+    {
+      "artist": "ABBA",
+      "chart_rank": 137,
+      "listen_count": 141801,
+      "musicbrainz": "d87e52c5-bb8d-4da8-b941-9f4928627dc8",
+      "wikidata": "Q18233",
+      "wikidata_candidates": [
+        "Q18233"
+      ]
+    },
+    {
+      "artist": "TV Girl",
+      "chart_rank": 138,
+      "listen_count": 141689,
+      "musicbrainz": "38f0c7ac-46eb-49ca-b3ab-c785ccd05a60",
+      "wikidata": "Q18712591",
+      "wikidata_candidates": [
+        "Q18712591"
+      ]
+    },
+    {
+      "artist": "Olivia Rodrigo",
+      "chart_rank": 139,
+      "listen_count": 141650,
+      "musicbrainz": "6925db17-f35e-42f3-a4eb-84ee6bf5d4b0",
+      "wikidata": "Q63243883",
+      "wikidata_candidates": [
+        "Q63243883"
+      ]
+    },
+    {
+      "artist": "Limp Bizkit",
+      "chart_rank": 140,
+      "listen_count": 139868,
+      "musicbrainz": "8f9d6bb2-dba4-4cca-9967-cc02b9f4820c",
+      "wikidata": "Q240767",
+      "wikidata_candidates": [
+        "Q240767"
+      ]
+    }
+  ]
+}

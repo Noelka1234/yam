@@ -6,7 +6,8 @@ import { clock, createPlayer } from './player.js'
 import { replayReport } from './replay.js'
 import { openTransitionEditor } from './transition-editor.js'
 import { createPresence } from './presence.js'
-import { spotifyTaste } from './taste-import.js'
+import { spotifyTaste, spotifyLikes } from './taste-import.js'
+import { artistCollections } from './artist-page.js'
 
 const $ = (selector) => document.querySelector(selector)
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -67,6 +68,7 @@ let me,
   albums = [],
   artistNames = [],
   limit = 80
+let artistStats, artistStatsError, artistStatsRequest = 0, artistReleaseLimit = 12
 let displayOwned = false, displayTimer
 let lyricsOn = false, lyricsTrack = null, lyricsData = null, lyricsRequest = 0, lyricsTimer, lyricsError = false
 function stopLyrics() {
@@ -487,6 +489,11 @@ function go(next, id = null, clear = true, fromHistory = false) {
     }
   } else wakeDisplay()
   selected = id
+  artistStats = null
+  artistStatsError = false
+  artistStatsRequest++
+  artistReleaseLimit = 12
+  if (page === 'artist') void refreshArtistStats()
   limit = 80
   document.body.classList.remove('open-nav')
   markPage()
@@ -525,6 +532,55 @@ function albumSongs(t) {
       (a, b) =>
         a.disc_number - b.disc_number || a.track_number - b.track_number || a.title.localeCompare(b.title),
     )
+}
+function currentArtist() {
+  return typeof selected === 'string' ? selected : trackArtists(tracks.get(selected))[0]
+}
+async function refreshArtistStats() {
+  const name = currentArtist()
+  if (!name) return
+  const profile = me.profileKey, request = ++artistStatsRequest
+  try {
+    const result = await api('artists/stats?name=' + encodeURIComponent(name))
+    if (request !== artistStatsRequest || page !== 'artist' || me.profileKey !== profile) return
+    artistStats = result.artist === name && Array.isArray(result.topTracks) ? result : null
+    artistStatsError = !artistStats
+  } catch {
+    if (request !== artistStatsRequest || page !== 'artist' || me.profileKey !== profile) return
+    artistStatsError = true
+  }
+  const content = $('#artist-top-content')
+  if (content) content.innerHTML = artistTopContent()
+}
+function artistTopContent() {
+  const top = artistStats?.topTracks?.filter(item => rows.some(track => track.id === item.id)) || []
+  const line = (items) => items.map(item => {
+    const t = tracks.get(item.id)
+    return `<button class="artist-top-track" data-act="artistTopPlay" data-id="${t.id}" aria-label="Play ${esc(t.title)}">
+      ${cover(t)}<span><b>${esc(t.title)}</b><small>${esc(albumTitle(t))}</small></span><small>${counted(item.plays, 'play')}</small></button>`
+  }).join('')
+  return top.length ? '<div class="artist-top-list">' + line(top) + '</div>' : `<p class="artist-note" role="status">${artistStatsError ? 'Listening stats unavailable. Your library is still here.' : artistStats ? 'No completed plays recorded for this artist yet.' : 'Loading listening stats…'}</p>`
+}
+function artistPage(name) {
+  const collection = artistCollections(name, rows, albums, { artistNames: trackArtists, albumKey, albumArtist })
+  const likes = new Set(me.likes)
+  const liked = rows.filter(track => likes.has(track.id)).length
+  const releases = (title, items) => items.length ? `<section class="artist-section"><h2>${title}</h2><div class="artist-releases">
+    ${items.slice(0, artistReleaseLimit).map(t => `<button class="artist-release" data-act="album" data-id="${t.id}">
+      ${cover(t)}<b>${esc(albumTitle(t))}</b><small>${esc([t.year, albumArtist(t)].filter(Boolean).join(' · '))}</small></button>`).join('')}
+    </div>${items.length > artistReleaseLimit ? '<button class="secondary" data-act="artistMoreReleases">Show more releases</button>' : ''}</section>` : ''
+  return `<section class="collection artist-profile-hero">
+    ${artistAvatar(name)}<div class="artist-profile-copy"><h1>${esc(name)}</h1>
+      <p>${counted(rows.length, 'song')} · ${counted(collection.count, 'release')}${liked ? ' · ' + counted(liked, 'liked song') : ''}</p>
+      ${artistPhotoCredit(name)}
+      ${rows.length ? '<div class="actions"><button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button><button class="secondary" data-act="artistShuffle">' + icon('shuffle', 16) + ' Shuffle</button></div>' : ''}
+    </div></section>
+    ${rows.length ? `<section class="artist-section"><h2>Your top songs</h2><p class="artist-note">Based on completed plays recorded by Yam for your profile, not global streams.</p>
+    <div id="artist-top-content">${artistTopContent()}</div></section>
+    ${releases('Discography', collection.releases)}
+    ${releases('Appears on', collection.appearances)}
+    ${collection.collaborators.length ? `<section class="artist-section"><h2>Collaborators in your library</h2><div class="artist-collaborators">${collection.collaborators.slice(0, 8).map(([artist, count]) => `<button data-act="artist" data-artist="${esc(artist)}">${artistAvatar(artist)}<b>${esc(artist)}</b><small>${counted(count, 'shared song')}</small></button>`).join('')}</div></section>` : ''}
+    <section class="artist-section"><h2>All songs</h2>${songList()}</section>` : '<p>No songs by this artist are available in your library.</p>'}`
 }
 function song(t, i, drawer = false) {
   const queued = drawer || page === 'queue'
@@ -747,8 +803,11 @@ async function tasteProfile() {
       <p id="taste-preview-result" role="status"></p>
       <div class="actions"><button type="button" class="primary" id="taste-apply" disabled>Replace imported taste</button>
       <button type="button" class="secondary" id="taste-remove" ${current.spotify.tracks ? '' : 'disabled'}>Remove import</button></div>
-      <p>Imported taste never changes Yam listening history or liked songs. Ambiguous tracks are not matched automatically; known artists can still influence mixes. Apple Music data import is not available yet; use manual favorites for now.</p>
-    </form><p class="error" role="alert"></p></section>`
+      <p>Listening-history import never changes Yam listening history or liked songs. Ambiguous tracks are not matched automatically; known artists can still influence mixes. Apple Music data import is not available yet; use manual favorites for now.</p>
+    </form>
+    <h3>Spotify saved songs</h3><p>Already have a collection of Liked Songs on Spotify? Import the songs that exist in your Yam library separately.</p>
+    <button class="secondary" data-act="spotifyLikes">Import Spotify liked songs</button>
+    <p class="error" role="alert"></p></section>`
   const section = dialog.querySelector('.taste-profile')
   const active = () => dialog.open && section.isConnected && me?.profileKey === profile
   const manual = section.querySelector('#taste-manual'), imported = section.querySelector('#taste-import')
@@ -817,6 +876,73 @@ async function tasteProfile() {
     await refresh('Imported taste removed')
   })
   dialog.showModal()
+}
+function spotifyLikesProfile() {
+  const profile = me.profileKey
+  dialog.innerHTML = `<section class="taste-profile">
+    ${heading('Import Spotify liked songs', btn('dismiss', 'close', 'Close'))}
+    <p>Request Account data from Spotify and select <b>YourLibrary.json</b> after extracting it. Only saved songs are considered, not streaming history, playlists or saved albums. No Spotify connection or audio download is needed.</p>
+    <form id="spotify-likes">
+      <label>Spotify YourLibrary.json<input type="file" name="file" accept=".json,application/json" required></label>
+      <button class="secondary">Preview saved songs</button>
+      <p id="spotify-likes-preview" role="status"></p>
+      <button class="primary" type="button" id="spotify-likes-apply" disabled>Add matched songs to Liked Songs</button>
+      <p>Only unique matches on artist, song title and album are added. Existing Yam likes stay; unmatched and ambiguous songs are skipped. This is a one-time import into your signed-in profile, not a sync. The source file stays in your browser.</p>
+    </form><p class="error" role="alert"></p></section>`
+  const section = dialog.querySelector('.taste-profile')
+  const active = () => dialog.open && section.isConnected && me?.profileKey === profile
+  const form = section.querySelector('#spotify-likes'), input = form.elements.file
+  const result = section.querySelector('#spotify-likes-preview'), apply = section.querySelector('#spotify-likes-apply')
+  const error = section.querySelector('.error')
+  let pending = null, busy = false
+  const run = async handler => {
+    if (busy) return
+    busy = true
+    error.textContent = ''
+    const controls = [...form.querySelectorAll('input, button')]
+    controls.forEach(b => b.disabled = true)
+    try { await handler() }
+    catch (e) { if (active()) error.textContent = e.message }
+    finally {
+      controls.forEach(b => b.disabled = false)
+      apply.disabled = !pending
+      busy = false
+    }
+  }
+  input.onchange = () => { pending = null; apply.disabled = true; result.textContent = ''; error.textContent = '' }
+  form.onsubmit = event => {
+    event.preventDefault()
+    run(async () => {
+      pending = null
+      result.textContent = ''
+      const { entries, skipped } = await spotifyLikes(input.files[0])
+      if (!active()) return
+      const summary = await api('taste/spotify/likes/preview', 'POST', { entries })
+      if (!active()) return
+      result.textContent = `${counted(summary.tracks, 'saved song')} · ${summary.matched} matched · ${summary.ambiguous} ambiguous · ${summary.unmatched} unmatched · ${summary.already_liked} already liked · ${summary.new} to add` +
+        (skipped ? ` · ${skipped} unsupported entries skipped` : '')
+      if (summary.new > 0) pending = { entries, matches: summary.matches }
+    })
+  }
+  apply.onclick = () => run(async () => {
+    if (!pending || !active()) return
+    const body = pending
+    pending = null  // Any failed apply requires a fresh preview.
+    const summary = await api('taste/spotify/likes', 'PUT', body)
+    if (me?.profileKey !== profile) return
+    const updated = await api('me')
+    if (me?.profileKey !== profile || updated.profileKey !== profile) return
+    me = updated
+    djPlan = null
+    djPaintKey = null
+    djRequest++
+    djLoading = false
+    if (!active()) { render(); return }
+    dialog.close()
+    go('likes')
+    notify(`${counted(summary.new, 'song')} added to Liked Songs`, true)
+  })
+  if (!dialog.open) dialog.showModal()
 }
 function mixLibrary() {
   if (!tracks.size) return '<h1>Mixes</h1><p>Add songs to your library to get started.</p>'
@@ -1148,7 +1274,12 @@ function render() {
           : 'Copy audio files into a mounted music folder. New songs appear automatically after the next scan.') +
         '</p></article>'
   } else if (page === 'albums') html = '<h1>Albums</h1>' + cards(albums.slice(0, limit)) + more(albums.length)
-  else if (page === 'artists')
+  else if (page === 'artist') {
+    const name = currentArtist()
+    if (!name) return go('artists')
+    rows = library.filter(t => trackArtists(t).includes(name))
+    html = artistPage(name)
+  } else if (page === 'artists')
     html =
       '<h1>Artists</h1><div class="grid">' +
       artistNames
@@ -1168,7 +1299,10 @@ function render() {
       sub = selected.subtitle || mixDetails(selected)
       extra = learn('mixes', 'All mixes')
     }
-    if (page === 'likes') rows = fromIds(me.likes)
+    if (page === 'likes') {
+      rows = fromIds(me.likes)
+      extra = '<button class="secondary" data-act="spotifyLikes">Import Spotify liked songs</button>'
+    }
     if (page === 'history') rows = fromIds(me.history.map((h) => h.track))
     if (page === 'queue') {
       rows = fromIds(player.queue)
@@ -1195,11 +1329,6 @@ function render() {
       sub = [albumArtist(t), t.year, t.genre].filter(Boolean).join(' · ')
       rows = albumSongs(t)
     }
-    if (page === 'artist') {
-      title = typeof selected === 'string' ? selected : trackArtists(tracks.get(selected))[0]
-      if (!title) return go('home')
-      rows = library.filter(v => trackArtists(v).includes(title))
-    }
     if (page === 'search') {
       title = 'Search results'
       const terms = fold($('#query').value).split(/\s+/)
@@ -1212,9 +1341,8 @@ function render() {
       toolbar = view.toolbar
     }
     html =
-      `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : page === 'artist' ? artistAvatar(title) : ''}<div><h1>${esc(title)}</h1>
+      `<div class="collection">${page === 'album' ? cover(rows.find(t => t.art) || rows[0]) : ''}<div><h1>${esc(title)}</h1>
       <p>${sub ? esc(sub) + ' · ' : ''}${counted(rows.length, 'song')}</p>
-      ${page === 'artist' ? artistPhotoCredit(title) : ''}
       <div class="actions">${rows.length ? '<button class="primary" data-act="play" data-index="0">' + icon('play', 16) + ' Play all</button>' : ''}${extra}</div></div></div>` +
       toolbar + (rows.length ? songList() : '<p>No songs here yet.</p>' + learn('songs', 'Browse songs'))
   }
@@ -1325,6 +1453,9 @@ async function action(b) {
   if (act === 'artist') return go('artist', b.dataset.artist || trackArtists(tracks.get(id))[0])
   if (Object.hasOwn(labels, act) || ['playlist', 'album'].includes(act)) return go(act, id)
   switch (act) {
+    case 'spotifyLikes':
+      spotifyLikesProfile()
+      break
     case 'tasteProfile':
       await tasteProfile()
       break
@@ -1502,6 +1633,26 @@ async function action(b) {
         at, listKey(),
       )
       break
+    case 'artistMoreReleases':
+      if (page === 'artist') { artistReleaseLimit += 12; render() }
+      break
+    case 'artistTopPlay': {
+      if (page !== 'artist') break
+      const ids = (artistStats?.topTracks || []).map(item => item.id).filter(id => rows.some(t => t.id === id))
+      const index = ids.indexOf(id)
+      if (index >= 0) player.start(ids, index)
+      break
+    }
+    case 'artistShuffle': {
+      if (page !== 'artist') break
+      const ids = rows.map(t => t.id)
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[ids[i], ids[j]] = [ids[j], ids[i]]
+      }
+      if (ids.length) player.start(ids)
+      break
+    }
     case 'playAlbum':
       player.start(albumSongs(tracks.get(id)).map((t) => t.id))
       break

@@ -1,0 +1,104 @@
+{
+  "methodology": "Editorial contemporary streaming/recording artist candidates based on published global charts and chart-era coverage, not a measured ranking or exact Spotify top list. The chart sources support inclusion as a coverage priority; no listener or rank numbers are inferred. All source photos remain unapproved until reviewed.",
+  "sources": [
+    "https://newsroom.spotify.com/2025-12-03/wrapped-top-artists-songs-albums-podcasts-audiobooks/",
+    "https://ca.billboard.com/charts/year-end-2025/top-artists",
+    "https://ca.billboard.com/charts/year-end-2026/top-artists",
+    "https://newsroom.spotify.com/2020-12-01/the-trends-that-shaped-streaming-in-2020/",
+    "https://newsroom.spotify.com/2024-05-20/best-hip-hop-songs-100-top-tracks/",
+    "https://newsroom.spotify.com/2026-12-02/2026-wrapped-top-artists-songs-albums-podcasts-audiobooks/"
+  ],
+  "entries": [
+    {
+      "artist": "Tyler, the Creator",
+      "wikidata": "Q167635",
+      "global_proxy_rank": 886,
+      "proposed_commons_file": "File:Tyler, The Creator (8048745695) (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q167635"
+    },
+    {
+      "artist": "Frank Ocean",
+      "wikidata": "Q357645",
+      "global_proxy_rank": 991,
+      "proposed_commons_file": "File:Frank Ocean Coachella 2012 (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q357645"
+    },
+    {
+      "artist": "Doja Cat",
+      "wikidata": "Q51120673",
+      "global_proxy_rank": 553,
+      "proposed_commons_file": "File:DojaCatO2140624 (44 of 105) (53793072200) (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q51120673"
+    },
+    {
+      "artist": "21 Savage",
+      "wikidata": "Q25095399",
+      "global_proxy_rank": 1690,
+      "proposed_commons_file": "File:21 Savage 2018 2.jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q25095399"
+    },
+    {
+      "artist": "Lil Uzi Vert",
+      "wikidata": "Q23771950",
+      "global_proxy_rank": 1685,
+      "proposed_commons_file": "File:Lil Uzi Vert (2018).png",
+      "identity_source": "https://www.wikidata.org/wiki/Q23771950"
+    },
+    {
+      "artist": "Playboi Carti",
+      "wikidata": "Q27671080",
+      "global_proxy_rank": 1478,
+      "proposed_commons_file": "File:Playboi Carti (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q27671080"
+    },
+    {
+      "artist": "Metro Boomin",
+      "wikidata": "Q16235273",
+      "global_proxy_rank": null,
+      "proposed_commons_file": "File:Metro Boomin in 2026 (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q16235273"
+    },
+    {
+      "artist": "Juice WRLD",
+      "wikidata": "Q52151598",
+      "global_proxy_rank": 1146,
+      "proposed_commons_file": "File:Juice WRLD - Les Ardentes 2019 (cropped 2).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q52151598"
+    },
+    {
+      "artist": "XXXTentacion",
+      "wikidata": "Q28561969",
+      "global_proxy_rank": 513,
+      "proposed_commons_file": "File:XXXTentacion1 (40123727774).png",
+      "identity_source": "https://www.wikidata.org/wiki/Q28561969"
+    },
+    {
+      "artist": "Tate McRae",
+      "wikidata": "Q95129121",
+      "global_proxy_rank": 1200,
+      "proposed_commons_file": "File:Tate McRae at Fonda Theatre 03 14 2022 (52297725271) (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q95129121"
+    },
+    {
+      "artist": "Morgan Wallen",
+      "wikidata": "Q29561472",
+      "global_proxy_rank": null,
+      "proposed_commons_file": "File:Morgan Wallen performing in Bristol, Tennessee at Country Thunder, Photo by Andrew Wendowski.jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q29561472"
+    },
+    {
+      "artist": "Chappell Roan",
+      "wikidata": "Q110281146",
+      "global_proxy_rank": 1008,
+      "proposed_commons_file": "File:Chappell Roan 18 (cropped).jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q110281146"
+    },
+    {
+      "artist": "KATSEYE",
+      "wikidata": "Q123480242",
+      "global_proxy_rank": null,
+      "proposed_commons_file": "File:KATSEYE in 2024.jpg",
+      "identity_source": "https://www.wikidata.org/wiki/Q123480242"
+    }
+  ]
+}

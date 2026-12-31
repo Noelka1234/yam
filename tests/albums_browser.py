@@ -60,7 +60,9 @@ async def main():
             if album_artist:
                 tags["TPE2"] = album_artist
             write_wav_id3(path, tags)
-        os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='private-fixture-key', SECURE_COOKIE='0')
+        os.environ.update(DATA_DIR=str(root/'data'), MUSIC_DIRS=str(root/'music'), SCAN_INTERVAL='300', SETUP_KEY='private-fixture-key', SECURE_COOKIE='0',
+                          # This grouping regression intentionally asserts the optional initials-only mode.
+                          YAM_BUNDLED_ARTIST_PORTRAITS='0')
         async with TestServer(create_app()) as server:
             async with asyncio.timeout(15):
                 while server.app[LIB].status['revision'] < 1:

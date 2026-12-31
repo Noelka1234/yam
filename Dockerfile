@@ -14,6 +14,7 @@ COPY docs/container-distribution.md ./docs/
 COPY packages/library_scanner/ packages/library_scanner/
 COPY apps/server/ apps/server/
 COPY apps/web/ apps/web/
+COPY portrait-packs/bundled/ portrait-packs/bundled/
 USER listener
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

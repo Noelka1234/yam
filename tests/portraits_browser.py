@@ -23,6 +23,16 @@ def exercise(url):
         page.goto(url)
         page.click('#nav [data-act="artists"]')
         page.wait_for_selector('.card.artist')
+        # A bundled Hungarian portrait appears automatically on a clean server.
+        bundled = page.locator('.card.artist').filter(has_text='Azahriah')
+        assert bundled.locator('.artist-portrait').count() == 1
+        bundled.locator('.artist-portrait').evaluate('(img) => img.decode()')
+        bundled.click()
+        page.locator('.collection .artist-portrait').evaluate('(img) => img.decode()')
+        page.locator('.artist-photo-credit summary').click()
+        assert 'creativecommons.org' in page.locator('.artist-photo-credit').inner_text()
+        page.click('#nav [data-act="artists"]')
+        page.wait_for_selector('.card.artist')
         matched = page.locator('.card.artist').filter(has_text='Example')
         unmatched = page.locator('.card.artist').filter(has_text='Guest')
         assert matched.locator('.artist-portrait').count() == 1
@@ -49,7 +59,7 @@ def exercise(url):
 async def main():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        for i, artist in enumerate(['Example', 'Guest']):
+        for i, artist in enumerate(['Example', 'Guest', 'Azahriah']):
             path = root/'music'/artist/f'{i}.wav'
             sample(path)
             write_wav_id3(path, {'TIT2': f'Track {i}', 'TPE1': artist, 'TALB': 'Album'})

@@ -163,3 +163,55 @@ def replace_import(db, uid, entries):
         db.execute('DELETE FROM taste_import WHERE user=?', (uid,))
         db.executemany('INSERT INTO taste_import(user,artist,title,album,weight) VALUES(?,?,?,?,?)', (
             (uid, *entry) for entry in entries))
+
+
+MAX_LIKES = 5000
+
+
+def normalize_likes(body, apply=False):
+    expected_fields = {'entries', 'matches'} if apply else {'entries'}
+    if set(body) != expected_fields or not isinstance(body['entries'], list):
+        raise ValueError('Choose saved Spotify tracks')
+    if not 1 <= len(body['entries']) <= MAX_LIKES:
+        raise ValueError('Import between 1 and 5000 saved songs')
+    identities = set()
+    for entry in body['entries']:
+        if not isinstance(entry, dict) or set(entry) != {'artist', 'title', 'album'}:
+            raise ValueError('Only artist, title and album are accepted')
+        identities.add(tuple(key(clean(entry[field])) for field in ('artist', 'title', 'album')))
+    expected = None
+    if apply:
+        matches = body['matches']
+        if not isinstance(matches, list) or not 1 <= len(matches) <= MAX_LIKES or any(
+                type(tid) is not int or tid <= 0 for tid in matches) or len(set(matches)) != len(matches):
+            raise ValueError('Preview saved songs before importing')
+        expected = set(matches)
+    return identities, expected
+
+
+def saved_likes(data, uid, identities, expected=None):
+    """Match complete track tags only, not album artist or inferred credits.
+
+    Recheck matches atomically at confirmation; never delete existing likes.
+    Returned match IDs are local only and the imported source metadata is not
+    retained. Unavailable tracks are excluded.
+    """
+    with closing(connect(data)) as db, db:
+        db.execute('BEGIN IMMEDIATE' if expected is not None else 'BEGIN')
+        index = defaultdict(set)
+        for row in db.execute('SELECT id,artist,title,album FROM available_tracks'):
+            identity = tuple(key(row[field]) for field in ('artist', 'title', 'album'))
+            if identity in identities:
+                index[identity].add(row['id'])
+        matches = {next(iter(ids)) for ids in index.values() if len(ids) == 1}
+        ambiguous = sum(len(ids) > 1 for ids in index.values())
+        existing = {row['track'] for row in db.execute('SELECT track FROM likes WHERE user=?', (uid,))}
+        new = matches - existing
+        if expected is not None:
+            if matches != expected:
+                return None
+            db.executemany('INSERT OR IGNORE INTO likes(user,track) VALUES(?,?)',
+                           ((uid, tid) for tid in sorted(new)))
+        return {'tracks': len(identities), 'matched': len(matches), 'ambiguous': ambiguous,
+                'unmatched': len(identities) - len(matches) - ambiguous,
+                'already_liked': len(matches & existing), 'new': len(new), 'matches': sorted(matches)}

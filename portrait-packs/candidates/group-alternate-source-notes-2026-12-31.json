@@ -1,0 +1,37 @@
+{
+  "methodology": "Source research candidates only. Exact underlying license/review records checked for montages; no raw photo downloaded or approval declared. Visual check full lineup and face geometry before use.",
+  "entries": [
+    {
+      "wikidata": "Q126826",
+      "artist": "Aerosmith",
+      "file": "File:Aerosmith member.png",
+      "license": "CC-BY-SA-4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Aerosmith_member.png",
+      "review_note": "Complete historical five-member montage, assembler Sejbin. All linked source files verified: Steven Tyler 5.jpg DaigoOliva Flickr457439106 CC BY-SA2.0 reviewed 1 Apr2008; Aerosmithbajo.jpg Tom Hamilton by Carlos Varela Flickr4640864233 CC BY2.0 reviewed Lymantria 16 Nov2011; Joey Kramer 2013-10-01 001.jpg Ed Vill Flickr10032057975 CC BY2.0 reviewed Leoboudv 13 Sep2014; Joe Perry of Aerosmith 5 April 2013.jpg Harmony Gerber Flickr8622995792 CC BY2.0 reviewed 15 Apr2013; Tomhaerosmith.jpg despite filename explicitly depicts Brad Whitford (linked Brad crop) Carlos Varela Flickr4641493212 CC BY2.0 reviewer Lymantria 16 Nov2011. Full contain, all photographer and assembler credits."
+    },
+    {
+      "wikidata": "Q42482",
+      "artist": "Iron Maiden",
+      "file": "File:IronMaidencollage2.jpg",
+      "license": "CC-BY-SA-2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:IronMaidencollage2.jpg",
+      "review_note": "Complete six-member classic lineup 649×736. Steve Harris 521.jpg adels Flickr3041787917 CC BY2.0 reviewed 3 Jul2010; Davemurray.jpg adels CC BY2.0 High Contrast 31 May2009; Adrian Smith Iron Maiden Newcastle.jpg Mike Lawrence Flickr5970352205 CC BY-SA2.0 confirmed 20 Nov2012; Iron Maiden en Costa Rica Bruce.jpg adels Flickr3041789441 CC BY2.0 confirmed 23 Jun2010; Nicko McBrain 2.jpg adels Flickr3041793783 CC BY2.0 confirmed 2 May2009; Janick Gers @ Bluesfest July 6 2010.jpg Scott Penner Flickr4770552415 CC BY-SA2.0 confirmed 19 Aug2011. Full contain, retain all photographer and assembler credits."
+    },
+    {
+      "wikidata": "Q58381",
+      "artist": "Duran Duran",
+      "file": "File:Duran Duran Interview at SxSW.jpg",
+      "license": "CC-BY-2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Duran_Duran_Interview_at_SxSW.jpg",
+      "review_note": "Earl McGehee Flickr5543319392 confirmed upload 16 Oct2011 CC BY2.0. Caption names left-to-right interviewer John Norris then all four members Simon Le Bon, Nick Rhodes, Roger Taylor, John Taylor. 2000×744. CONDITIONAL: only approve a reviewed rectangular crop excluding interviewer, then contain/pad, if pipeline supports this. No full frame including unrelated interview host."
+    },
+    {
+      "wikidata": "Q124179",
+      "artist": "Kiss",
+      "file": "File:Kiss - Promo Revenge au Virgin, Paris 31 mai 1992.jpg",
+      "license": "CC-BY-SA-4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Kiss_-_Promo_Revenge_au_Virgin,_Paris_31_mai_1992.jpg",
+      "review_note": "Tilly antoine own-work 1992 promo event, 2348×1652. CONDITIONAL full lineup photo only. Alternative Kiss original members.jpg CC BY-SA3.0 montage includes Ace Frehley thebudman623 Flickr6307235885 CC BY-SA2.0; Peter Criss Steven Hoffmaster VRT #2009052010028774 CC BY-SA3.0; Phil Konstantin Paul Stanley explicit worldwide PD. Gene Simmons attribution discrepancy: montage labels dbKing but linked Gene Simmons.jpg is Lokomotive74 own work; dbKing actual Gene Simmons2.jpg Flickr2834479403 CC BY2.0. Only use if exact visual matches correct source and credit."
+    }
+  ]
+}

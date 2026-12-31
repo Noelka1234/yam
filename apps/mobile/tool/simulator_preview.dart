@@ -1,6 +1,7 @@
 // Debug-only simulator entry point. Production builds use lib/main.dart.
 // All tracks, covers and activity are synthetic; no credentials or real media.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -31,6 +32,7 @@ class _DemoClient extends YamClient {
   });
   final covers = <String, Uint8List>{};
   Catalogue collection = Catalogue([]);
+  String? artist;
   final Json mixes = {
     'day': '2026-12-27',
     'daily': [
@@ -52,8 +54,14 @@ class _DemoClient extends YamClient {
   @override
   Future<Catalogue> catalogue({int size = 1000}) async => collection;
   @override
-  Future<Json> get(String path) async => path == 'mixes'
-      ? mixes : {'tracks': [2, 1], 'revision': 'demo'};
+  Future<Json> get(String path) async {
+    if (path.startsWith('artists/stats?name=')) {
+      final name = Uri.parse(path).queryParameters['name']!;
+      return name == artist ? artistDetailStats(name) :
+          {'artist': name, 'completedPlays': 0, 'topTracks': []};
+    }
+    return path == 'mixes' ? mixes : {'tracks': [2, 1], 'revision': 'demo'};
+  }
   @override
   Future<Json> send(String path, {String method = 'POST', Json data = const {}}) async =>
       {'play': 1, 'revision': 'demo', 'id': 2};
@@ -98,15 +106,33 @@ Future<void> main() async {
   final documents = await getApplicationDocumentsDirectory();
   final request = File('${documents.path}/yam-preview-screen.txt');
   final page = (await request.readAsString()).trim();
-  if (!['home', 'playing', 'settings'].contains(page)) {
+  if (!['home', 'playing', 'settings', 'artist'].contains(page)) {
     throw StateError('Unknown preview screen: $page');
   }
   final api = _DemoClient();
   final tracks = <Song>[];
-  for (int i = 0; i < 6; i++) {
+  var songs = List<Song>.generate(6, tone);
+  if (page == 'artist') {
+    // CI prepares this exact, reviewed bundled image and its real attribution
+    // locally from the shipped archive. The visible tracks and releases are
+    // explicitly synthetic; TestOutput never plays a real recording.
+    final fixture = jsonDecode(await File(
+      '${documents.path}/yam-preview-artist.json',
+    ).readAsString()) as Json;
+    api.artist = fixture['name'] as String;
+    final photo = fixture['file'] as String;
+    api.covers[photo] = await File(
+      '${documents.path}/yam-preview-artist.webp',
+    ).readAsBytes();
+    songs = artistDetailFixture(
+      artist: api.artist!, portrait: photo,
+      credit: Map<String, String>.from(fixture['credit'] as Map),
+    );
+  }
+  for (int i = 0; i < songs.length; i++) {
     final key = '${i.toString().padLeft(64, '0')}.png';
     api.covers[key] = await _cover(i);
-    tracks.add(Song.fromJson({...tone(i).toJson(), 'art': key}));
+    tracks.add(Song.fromJson({...songs[i].toJson(), 'art': key}));
   }
   api.collection = Catalogue(tracks);
   final files = DeviceFiles(Directory.systemTemp, api.profileData.key);
@@ -123,8 +149,44 @@ Future<void> main() async {
     ..server = 'https://yam.example';
   player.attach(api, files, api.profileData, library.catalogue);
   await player.start(tracks);
-  runApp(YamApp(library, previewHome: yamSimulatorScreen(page)));
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(File('${documents.path}/yam-preview-ready.txt').writeAsString(page));
-  });
+  final ready = File('${documents.path}/yam-preview-ready.txt');
+  if (page == 'artist') {
+    runApp(YamApp(library, previewHome: _ArtistPreview(api.artist!, ready)));
+  } else {
+    runApp(YamApp(library, previewHome: yamSimulatorScreen(page)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ready.writeAsString(page));
+    });
+  }
+}
+
+// Preserve actual navigation chrome by opening the real artist view as a
+// route above the real Shell, instead of rendering a separately mocked page.
+class _ArtistPreview extends StatefulWidget {
+  const _ArtistPreview(this.artist, this.ready);
+  final String artist;
+  final File ready;
+
+  @override
+  State<_ArtistPreview> createState() => _ArtistPreviewState();
+}
+
+class _ArtistPreviewState extends State<_ArtistPreview> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        allowSnapshotting: false,
+        builder: (_) => yamSimulatorScreen('artist', artist: widget.artist),
+      )));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(widget.ready.writeAsString('artist'));
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => yamSimulatorScreen('home');
 }

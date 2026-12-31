@@ -71,6 +71,8 @@ class _Client extends YamClient {
   });
   final collection = Catalogue(List.generate(6, tone));
   final djRequests = <Json>[];
+  final artistStatsRequests = <String>[];
+  Json? artistStats;
   final mixes = {
     'day': '2026-12-26',
     'daily': [
@@ -106,7 +108,10 @@ class _Client extends YamClient {
   Future<Json> get(String path) async {
     if (path.startsWith('artists/stats?name=')) {
       final name = Uri.parse(path).queryParameters['name']!;
-      return {'artist': name, 'completedPlays': 0, 'topTracks': []};
+      artistStatsRequests.add(name);
+      return artistStats?['artist'] == name
+          ? artistStats!
+          : {'artist': name, 'completedPlays': 0, 'topTracks': []};
     }
     if (path == 'mixes') {
       return mixes;
@@ -410,6 +415,122 @@ void main() {
     expect(text.data, contains('https://creativecommons.org/licenses/by/4.0/'));
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
+  });
+
+  for (final size in [const Size(360, 740), const Size(402, 874)]) {
+    testWidgets('iOS artist detail shows credited local releases and personal ranking at ${size.width.toInt()}px', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final f = await _start(tester, size, artwork: true);
+      f.api.artistStats = artistDetailStats('June Ellis');
+      f.library.catalogue = Catalogue(artistDetailFixture());
+      f.player.attach(f.api, f.library.files!, f.api.person, f.library.catalogue);
+      await f.library.setTheme('glass-dark');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-3')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Artists'));
+      await tester.tap(find.text('Artists'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('June Ellis'));
+      await tester.pumpAndSettle();
+      expect(f.api.artistStatsRequests, ['June Ellis']);
+      expect(find.text('3 songs · 2 releases · 1 liked'), findsOneWidget);
+      final avatar = find.byWidgetPredicate((widget) =>
+          widget is ArtistAvatar && widget.name == 'June Ellis' && widget.size == 140);
+      final photo = find.descendant(of: avatar, matching: find.byType(Image));
+      expect(photo, findsOneWidget);
+      final element = photo.evaluate().single;
+      await tester.runAsync(() async {
+        await precacheImage((element.widget as Image).image, element)
+            .timeout(const Duration(seconds: 8));
+      });
+      await tester.pumpAndSettle();
+      expect(tester.widgetList<RawImage>(
+        find.descendant(of: avatar, matching: find.byType(RawImage)),
+      ).any((raw) => raw.image != null), isTrue);
+      final bounds = tester.getRect(avatar);
+      expect(bounds.left, greaterThanOrEqualTo(0));
+      expect(bounds.right, lessThanOrEqualTo(size.width));
+      await tester.ensureVisible(find.text('Photo credit'));
+      await tester.tap(find.text('Photo credit'));
+      await tester.pumpAndSettle();
+      final text = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(text.data, contains('Fixture photographer'));
+      expect(text.data, contains('https://example.org/photo'));
+      expect(text.data, contains('https://creativecommons.org/licenses/by/4.0/'));
+      expect(text.data, contains('Resized fictional artwork'));
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your top songs'), findsOneWidget);
+      expect(find.text('5 completed plays'), findsOneWidget);
+      expect(find.text('3 completed plays'), findsOneWidget);
+      expect(find.text('99 completed plays'), findsNothing);
+      expect(find.text('11 completed plays'), findsNothing);
+      expect(find.text('0 completed plays'), findsNothing);
+      final top = find.ancestor(of: find.text('5 completed plays'), matching: find.byType(ListTile));
+      final second = find.ancestor(of: find.text('3 completed plays'), matching: find.byType(ListTile));
+      expect(find.descendant(of: top, matching: find.text('Fixture Night')), findsOneWidget);
+      expect(find.descendant(of: second, matching: find.text('Fixture Dawn')), findsOneWidget);
+      await tester.ensureVisible(top);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(top).top, lessThan(tester.getRect(second).top));
+      await tester.tap(top);
+      await tester.pumpAndSettle();
+      expect(f.player.current?.id, 1);
+      expect(f.player.playing, isTrue);
+
+      expect(find.text('Discography'), findsOneWidget);
+      expect(find.text('Appears on'), findsOneWidget);
+      expect(find.text('Collaborators'), findsOneWidget);
+      expect(find.text('1 shared song'), findsOneWidget);
+      final release = find.text('Synthetic release A');
+      await tester.ensureVisible(release);
+      await tester.pumpAndSettle();
+      await tester.tap(release);
+      await tester.pumpAndSettle();
+      expect(find.text('Synthetic release A'), findsWidgets);
+      expect(find.text('Fixture Dawn'), findsWidgets);
+      expect(f.player.current?.id, 1);
+      expect(f.player.playing, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final collaborator = find.widgetWithText(ListTile, '1 shared song');
+      await tester.ensureVisible(collaborator);
+      await tester.pumpAndSettle();
+      await tester.tap(collaborator);
+      await tester.pumpAndSettle();
+      expect(find.text('1 songs · 1 releases · 0 liked'), findsOneWidget);
+      expect(f.player.current?.id, 1);
+      expect(f.player.playing, isTrue);
+      expect(tester.takeException(), isNull);
+      unawaited(f.player.stop());
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('iOS artist detail retains attribution and falls back without listening API offline', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final f = await _start(tester, const Size(360, 740), artwork: true);
+    f.library.catalogue = Catalogue(artistDetailFixture());
+    f.library.offline = true;
+    await tester.pumpWidget(YamApp(f.library));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-3')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Artists'));
+    await tester.tap(find.text('Artists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('June Ellis'));
+    await tester.pumpAndSettle();
+    expect(find.text('Photo credit'), findsOneWidget);
+    expect(find.text('Listening totals are unavailable offline.'), findsOneWidget);
+    expect(find.text('Discography'), findsOneWidget);
+    expect(find.byTooltip('Download songs'), findsNothing);
+    expect(f.api.artistStatsRequests, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Other-device presence is visible without starting local playback', (tester) async {

@@ -23,6 +23,59 @@ Song tone(int id) => Song.fromJson({
   'bpm': 116,
 });
 
+/// Deliberately fictional tracks and release names for artist-page checks.
+List<Song> artistDetailFixture({
+  String artist = 'June Ellis',
+  String portrait = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png',
+  Map<String, String> credit = const {
+    'title': 'Fictional fixture portrait',
+    'creator': 'Fixture photographer',
+    'source': 'https://example.org/photo',
+    'license': 'CC-BY-4.0',
+    'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+    'changes': 'Resized fictional artwork',
+  },
+}) => [
+  for (var id = 0; id < 3; id++)
+    Song.fromJson({
+      ...tone(id).toJson(),
+      'title': ['Fixture Dawn', 'Fixture Night', 'Fixture Duet'][id],
+      'artist': id == 2 ? '$artist; Fixture collaborator' : artist,
+      'artist_names': [artist, if (id == 2) 'Fixture collaborator'],
+      'album': id == 2 ? 'Synthetic guest release' : 'Synthetic release A',
+      'album_artist': id == 2 ? 'Fixture collaborator' : artist,
+      'album_id': id == 2 ? 'fixture-guest' : 'fixture-release',
+      'album_title': id == 2 ? 'Synthetic guest release' : 'Synthetic release A',
+      'album_display_artist': id == 2 ? 'Fixture collaborator' : artist,
+      'track_number': id + 1,
+      'artist_portraits': {artist: portrait},
+      'artist_portrait_credits': {artist: credit},
+    }),
+  Song.fromJson({
+    ...tone(3).toJson(),
+    'title': 'Unrelated fixture track',
+    'artist': 'Unrelated fixture',
+    'artist_names': ['Unrelated fixture'],
+    'album': 'Unrelated fixture release',
+    'album_artist': 'Unrelated fixture',
+    'album_id': 'fixture-unrelated',
+    'album_title': 'Unrelated fixture release',
+    'album_display_artist': 'Unrelated fixture',
+  }),
+];
+
+Json artistDetailStats(String artist) => {
+  'artist': artist,
+  'completedPlays': 8,
+  'topTracks': [
+    {'id': 1, 'plays': 5},
+    {'id': 0, 'plays': 3},
+    {'id': 2, 'plays': 0},
+    {'id': 3, 'plays': 99},
+    {'id': 999, 'plays': 11},
+  ],
+};
+
 /// A controllable native output. The app handler, queue and API are real.
 class TestOutput implements Output {
   final updates = StreamController<void>.broadcast();

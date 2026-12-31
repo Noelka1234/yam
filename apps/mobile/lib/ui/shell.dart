@@ -20,7 +20,8 @@ part 'settings.dart';
 part 'replay.dart';
 
 // Actual app screens, exposed to the separate debug-only simulator entry point.
-Widget yamSimulatorScreen(String page) => switch (page) {
+Widget yamSimulatorScreen(String page, {String artist = 'June Ellis'}) => switch (page) {
+  'artist' => _ArtistPage(artist),
   'playing' => const _NowPlaying(),
   'settings' => const _Settings(),
   _ => const Shell(),

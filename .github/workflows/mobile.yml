@@ -81,6 +81,9 @@ jobs:
           for icon in ic_audio audio_service_play_arrow audio_service_pause audio_service_skip_previous audio_service_skip_next; do
             grep -Eq "drawable/${icon}([[:space:]]|$)" "$RUNNER_TEMP/yam-resources.txt"
           done
+      - name: Verify iOS artist detail behavior
+        if: matrix.target == 'iOS'
+        run: flutter test --no-pub test/screens_test.dart --plain-name 'iOS artist detail'
       - name: Build and capture iOS simulator demo
         if: matrix.target == 'iOS'
         run: |
@@ -90,7 +93,10 @@ jobs:
           xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
           container=$(xcrun simctl get_app_container "$device" dev.noelka.yam data)
           mkdir -p "$container/Documents"
-          for screen in home playing settings; do
+          # Copy only an existing verified bundled portrait and its exact credit
+          # into the isolated simulator's Documents directory. Music is synthetic.
+          (cd ../.. && python3 -m apps.mobile.tool.prepare_simulator_artist "$container/Documents")
+          for screen in home playing settings artist; do
             printf '%s' "$screen" > "$container/Documents/yam-preview-screen.txt"
             rm -f "$container/Documents/yam-preview-ready.txt"
             xcrun simctl launch "$device" dev.noelka.yam

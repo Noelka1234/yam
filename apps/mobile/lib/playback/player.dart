@@ -19,7 +19,9 @@ class _DjSession {
   final reasons = <int, List<String>>{};
   final Catalogue catalogue;
   final YamClient client;
-  bool pending = false, exhausted = false;
+  Completer<void>? pending;
+  bool exhausted = false;
+  TransitionPolicy transition = TransitionPolicy.off;
 }
 
 /// A read-only recommendation batch. The current queue changes only if the
@@ -156,7 +158,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   String? _listKey;
   String? get listKey => _listKey;
   TransitionPolicy _temporary = TransitionPolicy.off;
-  TransitionPolicy policyFor(String? key) => key == null ? _temporary :
+  TransitionPolicy policyFor(String? key) => key == null ? (_dj?.transition ?? _temporary) :
       _policies[key] ?? TransitionPolicy.off;
   TransitionPolicy get policy => policyFor(_listKey);
   Future<void> Function(String key, Json data)? storePolicies;
@@ -236,6 +238,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     }
     if (key != null) {
       _policies[key] = value;
+    } else if (_dj != null) {
+      _dj!.transition = supportsSmartTransitions ? value : TransitionPolicy.off;
     } else {
       _temporary = value;
     }
@@ -541,6 +545,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     Catalogue catalogue, {
     String discovery = 'balanced',
     DjPlan? preview,
+    bool mixTransitions = false,
   }) async {
     final client = _api;
     if (client == null) throw const Failure('Reconnect to your server first.');
@@ -566,6 +571,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     order.replace(picks);
     _otherDevice = false;
     final session = _DjSession(mood, discovery, catalogue, client);
+    if (mixTransitions && supportsSmartTransitions) {
+      session.transition = const TransitionPolicy(TransitionPreset.auto);
+    }
     _rememberDjReasons(session, result, picks);
     _dj = session;
     await _load();
@@ -573,23 +581,25 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   Future<void> _replenishDj() async {
     final session = _dj;
-    if (session == null || session.pending || session.exhausted ||
+    if (session == null || session.exhausted ||
         _otherDevice || _api != session.client ||
         order.songs.length - order.index > 3) {
       return;
     }
+    final inFlight = session.pending;
+    if (inFlight != null) return inFlight.future;
     if (order.songs.length >= 1000) {
       session.exhausted = true;
       return;
     }
-    session.pending = true;
+    final refill = session.pending = Completer<void>();
     try {
       final result = await session.client.send('dj', data: {
         'mood': session.mood,
         'discovery': session.discovery,
         'seed': order.songs.last.id,
         'exclude': order.songs.map((s) => s.id).toList(),
-      });
+      }).timeout(const Duration(seconds: 8));
       if (_dj != session || _otherDevice || _api != session.client) return;
       final queued = order.songs.map((s) => s.id).toSet();
       final picks = session.catalogue.resolve(ids(result['tracks']))
@@ -611,7 +621,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         message?.call('Yam DJ could not find more songs. Your current queue is unchanged.');
       }
     } finally {
-      session.pending = false;
+      session.pending = null;
+      refill.complete();
     }
   }
 
@@ -789,7 +800,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       _finishEvent('finish');
       final next = order.next(automatic: true);
       if (next == null) {
-        if (!resume || !_autoplayAtEnd()) unawaited(stop().then((_) => save()));
+        if (!resume || !(_djAtEnd() || _autoplayAtEnd())) unawaited(stop().then((_) => save()));
       } else {
         order.index = next;
         unawaited(_load(resume: resume));
@@ -811,7 +822,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   void setAutoplay(bool enabled) {
     if (_autoplay == enabled) return;
     _autoplay = enabled;
-    if (!enabled) _cancelAutoplayOnEdit();
+    if (!enabled && _dj == null) _cancelAutoplayOnEdit();
     notifyListeners();
   }
 
@@ -822,6 +833,45 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   void _cancelAutoplayOnEdit() {
     if (_autoplayPending) unawaited(stop().then((_) => save()));
+  }
+
+  // If a DJ batch runs out while its adaptive refill is still in flight,
+  // keep ownership of the session until it finishes. Otherwise stop()
+  // invalidates the response and even a healthy server cannot continue.
+  bool _djAtEnd() {
+    final session = _dj, song = current;
+    if (session == null || session.exhausted || song == null ||
+        _otherDevice || _api != session.client || order.repeat != Repeat.off) {
+      return false;
+    }
+    final request = ++_autoplayRequest, serial = _serial;
+    _timer?.cancel();
+    _timer = null;
+    _autoplayPending = true;
+    _publish();
+
+    bool valid() => request == _autoplayRequest && _autoplayPending &&
+        serial == _serial && _dj == session && _api == session.client &&
+        !_otherDevice && current == song && order.repeat == Repeat.off &&
+        _wantsPlay && output.playing;
+
+    unawaited(() async {
+      try {
+        await _replenishDj();
+        if (!valid()) return;
+        final next = order.next(automatic: true);
+        if (next == null) return;
+        _autoplayPending = false;
+        order.index = next;
+        await _load();
+      } finally {
+        if (request == _autoplayRequest && _autoplayPending) {
+          await stop();
+          await save();
+        }
+      }
+    }());
+    return true;
   }
 
   bool _autoplayAtEnd() {
@@ -1452,6 +1502,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final nextTemporary = _takeNextConversion();
     _serial++;
     _cancelAutoplay();
+    _stopDj();
     _timer?.cancel();
     _planId++;
     _nativeCurrent = null;

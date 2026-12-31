@@ -8,6 +8,7 @@ import '../playback/player.dart';
 import 'client.dart';
 import 'device.dart';
 import 'models.dart';
+import 'lyrics.dart';
 import 'transitions.dart';
 import 'presence.dart';
 
@@ -18,6 +19,24 @@ String describeFailure(Object error) => switch (error) {
   IOException _ => 'The server connection was interrupted.',
   _ => 'Could not complete the request. Check the server and try again.',
 };
+
+const timedMixMoods = <String, String>{
+  'auto': 'For me', 'chill': 'Chill', 'focus': 'Focus', 'workout': 'Workout',
+};
+
+/// An immutable preview bound to one signed-in profile and server.
+class TimedMixPlan {
+  TimedMixPlan._(this._client, this._profile, this._epoch, this.minutes,
+      this.mood, Iterable<Song> songs, this.duration)
+      : songs = List.unmodifiable(songs);
+  final YamClient _client;
+  final String _profile;
+  final int _epoch, minutes;
+  final String mood;
+  final List<Song> songs;
+  final Duration duration;
+  List<int> get tracks => List.unmodifiable(songs.map((song) => song.id));
+}
 
 class Library extends ChangeNotifier {
   Library(this.device, this.player) {
@@ -476,6 +495,75 @@ class Library extends ChangeNotifier {
     await player.applyEq();
   }
 
+  bool _validTimedContext(YamClient client, String key, int epoch) =>
+      !_exiting && !offline && api == client && profile?.key == key && _epoch == epoch;
+
+  Future<TimedMixPlan> previewTimedMix(int minutes, String mood) async {
+    if (minutes < 1 || minutes > 120 || !timedMixMoods.containsKey(mood)) {
+      throw const Failure('Choose 1 to 120 whole minutes and a mood.');
+    }
+    final client = online, key = user.key, epoch = _epoch;
+    final result = await client.send('mixes/timed', data: {'minutes': minutes, 'mood': mood});
+    if (!_validTimedContext(client, key, epoch)) {
+      throw const Failure('Profile changed. Preview the mix again.');
+    }
+    final raw = result['tracks'], duration = result['duration'];
+    if (raw is! List || raw.length > 256 || raw.any((id) => id is! int || id <= 0) ||
+        raw.toSet().length != raw.length || duration is! num || !duration.isFinite ||
+        duration < 0 || duration > minutes * 60) {
+      throw const Failure('Invalid timed-mix response. Preview again.');
+    }
+    final songs = catalogue.resolve(raw.cast<int>());
+    if (songs.length != raw.length) {
+      throw const Failure('Your library changed. Refresh and preview again.');
+    }
+    if (songs.isEmpty) {
+      throw Failure(mood == 'auto'
+          ? 'No whole songs fit. Try a longer time.'
+          : 'No analyzed songs fit. Try For me or a longer time.');
+    }
+    final total = songs.fold<Duration>(Duration.zero, (sum, song) => sum + song.duration);
+    if (songs.any((song) => song.duration <= Duration.zero) ||
+        (total.inMilliseconds - seconds(duration).inMilliseconds).abs() > songs.length ||
+        total.inMilliseconds > minutes * 60000 + songs.length) {
+      throw const Failure('Your library changed. Refresh and preview again.');
+    }
+    return TimedMixPlan._(client, key, epoch, minutes, mood, songs, seconds(duration));
+  }
+
+  Future<Playlist> saveTimedMix(TimedMixPlan plan, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 60) {
+      throw const Failure('Use a playlist name of 1 to 60 characters.');
+    }
+    if (!_validTimedContext(plan._client, plan._profile, plan._epoch)) {
+      throw const Failure('Profile changed. Preview the mix again.');
+    }
+    final current = catalogue.resolve(plan.tracks);
+    if (current.length != plan.songs.length || current.indexed.any((entry) {
+      final old = plan.songs[entry.$1], song = entry.$2;
+      return old.id != song.id || old.duration != song.duration || old.title != song.title ||
+          old.artist != song.artist || old.album != song.album;
+    })) {
+      throw const Failure('Your library changed. Refresh and preview again.');
+    }
+    // One atomic request saves exactly the confirmed order. Never retry a
+    // potentially committed write automatically after a connection loss.
+    final result = await plan._client.send('playlists',
+        data: {'name': trimmed, 'tracks': plan.tracks});
+    final id = result['id'];
+    if (!_validTimedContext(plan._client, plan._profile, plan._epoch)) {
+      throw const Failure('Profile changed. Check the original profile’s playlists.');
+    }
+    if (id is! int || id <= 0) {
+      throw const Failure('Check your playlists before attempting to save again.');
+    }
+    final list = Playlist.fromJson({'id': id, 'name': trimmed, 'tracks': plan.tracks});
+    if (!user.lists.any((existing) => existing.id == id)) user.lists.add(list);
+    notifyListeners();
+    return list;
+  }
+
   Future<Playlist> create(String name) async {
     final result = await online.send('playlists', data: {'name': name.trim()});
     final list = Playlist.fromJson({'id': result['id'], 'name': name.trim()});
@@ -564,6 +652,28 @@ class Library extends ChangeNotifier {
       }
     }
     if (id == _epoch) _downloading = false;
+  }
+
+  Future<TrackLyrics?> lyrics(Song song) async {
+    final epoch = _epoch, key = user.key, client = api, store = files;
+    TrackLyrics? data;
+    if (offline) {
+      data = await store?.lyrics(null, song);
+    } else {
+      final onlineClient = online;
+      if (store != null && has(song)) {
+        // Refresh from the local server when possible; a cached snapshot
+        // remains available if the network is interrupted.
+        try { data = await store.lyrics(onlineClient, song); }
+        catch (_) { data = await store.lyrics(null, song); if (data == null) rethrow; }
+      } else {
+        data = TrackLyrics.fromJson(await onlineClient.get('lyrics/${song.id}'));
+      }
+    }
+    if (_epoch != epoch || profile?.key != key || api != client) {
+      throw const Failure('Profile changed.');
+    }
+    return data;
   }
 
   Future<void> removeDownload(Song song) async {

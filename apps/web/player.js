@@ -85,7 +85,7 @@ export function createPlayer({
     try {
       const result = await deadline(api('dj', 'POST', {
         mood: session.mood, discovery: session.discovery,
-        seed: queue.at(-1), exclude: queue.slice(),
+        seed: queue.at(-1), exclude: queue.slice(), ...(session.early ? {sections: true} : {}),
       }))
       // A user could have replaced the queue or another device could have
       // taken over while the recommendation request was in flight.
@@ -115,7 +115,7 @@ export function createPlayer({
   async function startDj(mood, discovery = 'balanced', preview = null, options = {}) {
     cancelAutoplay()
     const request = ++djRequest
-    const result = preview ?? await api('dj', 'POST', { mood, discovery })
+    const result = preview ?? await api('dj', 'POST', { mood, discovery, ...(options.early === true && options.mix !== false && djCanMix() ? {sections: true} : {}) })
     if (request !== djRequest) return
     const picks = result.tracks.filter((id) => tracks.has(id))
     if (preview && picks.length !== result.tracks.length) throw Error('Your library changed. Refresh the DJ preview first.')

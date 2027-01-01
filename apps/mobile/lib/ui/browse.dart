@@ -297,7 +297,7 @@ class _DjCardState extends State<_DjCard> {
       loading = true; live = false; plan = null; error = null; all = false; started = true;
     });
     try {
-      final result = await library.player.previewDj(mood, library.catalogue, discovery: style);
+      final result = await library.player.previewDj(mood, library.catalogue, discovery: style, earlyTransitions: earlyTransitions && mixTransitions);
       if (mounted && request == _request) setState(() => plan = result);
     } catch (e) {
       if (mounted && request == _request) setState(() => error = describeFailure(e));
@@ -370,11 +370,17 @@ class _DjCardState extends State<_DjCard> {
                       subtitle: const Text('Blend compatible tracks in this DJ session.'),
                       value: active ? player.policy.enabled : mixTransitions,
                       onChanged: playing ? null : (enabled) {
-                        setState(() => mixTransitions = enabled);
+                        final previousEarly = earlyTransitions;
+                        setState(() {
+                          mixTransitions = enabled;
+                          if (!enabled) earlyTransitions = false;
+                        });
                         if (active) {
                           player.applyPolicy(null, enabled
                               ? const TransitionPolicy(TransitionPreset.auto)
                               : TransitionPolicy.off);
+                        } else if (previousEarly != earlyTransitions) {
+                          unawaited(_preview());
                         }
                       },
                     ),
@@ -392,7 +398,7 @@ class _DjCardState extends State<_DjCard> {
                     subtitle: const Text('Measured section joins when verified original audio is ready.'),
                     value: active ? player.djEarlySections : earlyTransitions,
                     onChanged: active || playing || !mixTransitions ? null :
-                        (enabled) => setState(() => earlyTransitions = enabled),
+                        (enabled) { earlyTransitions = enabled; unawaited(_preview()); },
                   ),
                 const SizedBox(height: 12),
                 if (active) ...[
@@ -417,6 +423,8 @@ class _DjCardState extends State<_DjCard> {
                     child: const Text('Refresh picks'),
                   ),
                 ]),
+                if (!active && earlyTransitions && plan?.preparationStatus != null)
+                  Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(plan!.preparationStatus!, style: context.note)),
                 if (loading) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Choosing your tracks…'))
                 else if (error != null && !active) Text(error!, style: context.note)
                 else if (songs.isEmpty) Text('No eligible tracks yet. Scan or add songs, then refresh.', style: context.note)

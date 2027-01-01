@@ -103,10 +103,18 @@ and harmonic compatibility, then tries a bounded fade into a prepared
 successor. This may leave a song earlier; it is not guaranteed to identify
 verses or choruses, and uncertain or unavailable analysis falls back to
 ordinary full-track playback. The original files remain unchanged. The
-source-versioned cache is in memory only, limited to one worker and tracks
-up to 30 minutes. iPhone Home Screen playback and native apps retain their
-existing capabilities; the measured early-join feature currently requires
-the supported browser renderer. A planned section transition does not create
+source-versioned preparation is opt-in: the preview shows how many selected
+tracks have been analyzed, and **Refresh picks** can use newly prepared
+alternatives. You can start immediately; a cold library may still play full
+songs. A single worker prioritizes live plans over a bounded optional batch
+of nearby personalized tracks (up to 30 minutes per track), with no default
+whole-library cue scan. A disposable private `dj-cues.db` in Yam's data
+directory stores up to 512 compact measured cue maps and local source/version
+identities, not audio files, listening history or profile taste; changed
+sources are rechecked before a join. It can be removed with Yam stopped.
+iPhone Home Screen playback and native apps retain their existing capabilities;
+native early joins remain experimental and require an explicitly enabled
+supported renderer. A planned section transition does not create
 a false completed or skipped listen. Actual coverage depends on the library.
 
 Open Now Playing and select **Why this song?** to see the actual local

@@ -35,6 +35,11 @@ class DjPlan {
   final YamClient _client;
   final List<Song> songs;
   final Json _result;
+  String? get preparationStatus {
+    final value = _result['preparation'];
+    if (value is! Map || value['ready'] is! int || value['total'] is! int) return null;
+    return "${value['ready']} of ${value['total']} tracks analyzed for section joins. Start anytime; Yam plays full songs when no safe join is ready.";
+  }
   List<String> reasons(int id) {
     final values = _result['reasons'];
     final reasons = values is Map ? values[id.toString()] : null;
@@ -534,11 +539,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   List<Song> get djUpcoming => _dj == null
       ? const [] : List.unmodifiable(order.songs.skip(order.index));
 
-  Future<DjPlan> previewDj(String mood, Catalogue catalogue, {String discovery = 'balanced'}) async {
+  Future<DjPlan> previewDj(String mood, Catalogue catalogue, {String discovery = 'balanced', bool earlyTransitions = false}) async {
     final client = _api;
     final profile = _profile?.key;
     if (client == null || profile == null) throw const Failure('Reconnect to your server first.');
-    final result = await client.send('dj', data: {'mood': mood, 'discovery': discovery});
+    final result = await client.send('dj', data: {'mood': mood, 'discovery': discovery, if (earlyTransitions && supportsDjSections) 'sections': true});
     if (client != _api || profile != _profile?.key) throw const Failure('Your account changed. Refresh the preview.');
     return DjPlan._(mood, discovery, client, profile,
         List.unmodifiable(catalogue.resolve(ids(result['tracks']))), result);
@@ -577,7 +582,10 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         preview.mood != mood || preview.discovery != discovery)) {
       throw const Failure('Your session changed. Refresh the DJ preview.');
     }
-    final result = preview?._result ?? await client.send('dj', data: {'mood': mood, 'discovery': discovery});
+    final result = preview?._result ?? await client.send('dj', data: {
+      'mood': mood, 'discovery': discovery,
+      if (earlyTransitions && mixTransitions && supportsDjSections) 'sections': true,
+    });
     if (request != _djRequest || _api != client) return;
     final picks = catalogue.resolve(preview?.songs.map((s) => s.id) ?? ids(result['tracks']));
     if (preview != null && picks.length != preview.songs.length) {
@@ -692,6 +700,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     try {
       final result = await session.client.send('dj/plan',data: {
         'current':seed, 'choices':choices, 'sections':false,
+        if (session.earlySections && session.transition.enabled) 'rankSections':true,
         'mood':session.mood, 'discovery':session.discovery,
       }).timeout(const Duration(seconds: 8));
       if (!valid() || result['current'] != seed || result['ranked'] is! List) return;
@@ -740,6 +749,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         'mood': session.mood,
         'discovery': session.discovery,
         'seed': order.songs.last.id,
+        if (session.earlySections) 'sections': true,
         'exclude': order.songs.map((s) => s.id).toList(),
       }).timeout(const Duration(seconds: 8));
       if (_dj != session || _otherDevice || _api != session.client) return;

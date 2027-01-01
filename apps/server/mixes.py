@@ -5,10 +5,11 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import ceil
+from heapq import nsmallest
 
 import numpy as np
 
-from . import taste as seeds
+from . import taste as seeds, dj_cues
 from .audio import NOTES
 from .library import connect
 
@@ -302,7 +303,7 @@ class Recommendations:
         with closing(connect(data)) as db:
             db.execute("BEGIN")
             self.rows = db.execute("""
-                SELECT t.id,t.title,t.duration,artist,genre,album,album_artist,album_artist_tag,bpm,energy,loudness_db,
+                SELECT t.id,t.title,t.duration,t.path,t.stamp,artist,genre,album,album_artist,album_artist_tag,bpm,energy,loudness_db,
                        musical_key,centroid_hz,flatness,bass,dynamics_db,pulse
                 FROM available_tracks t LEFT JOIN audio_features f ON t.id=f.track
                 ORDER BY t.id
@@ -501,7 +502,7 @@ class Recommendations:
                 f'Measured local sound fits the {title} mood.'))
         return result
 
-    def dj(self, mood, seed=None, exclude=(), discovery="balanced", include=None):
+    def dj(self, mood, seed=None, exclude=(), discovery="balanced", include=None, cue_maps=None, prepare=False):
         """A small, fresh session queue using the latest profile history.
 
         Keep both a taste and a local musical-flow signal: repeatedly choosing
@@ -538,6 +539,7 @@ class Recommendations:
         previous = int(previous[0]) if len(previous) else None
         artists, albums = Counter(), Counter()
         selected, reasons = [], {}
+        preparation = []
         analyzed = False
         has_positive_anchor = bool(np.any(sound.valid & (self.taste.anchors >= 0.1)))
         has_history = bool(np.any(np.isfinite(self.taste.last) | self.taste.liked))
@@ -552,6 +554,54 @@ class Recommendations:
                                 for a, b in zip(self.artists, self.albums)])
             score = 0.84 * base + 0.16 * flow - penalty
             picked = int(np.argmax(np.where(remaining, score, -np.inf)))
+            if cue_maps is not None and previous is not None:
+                # Measured compatibility may reach farther into legitimate
+                # personalized candidates; cold BPM only keeps the old narrow
+                # regret bound. Explicit mood and rejected-track rules remain.
+                near = remaining & (score >= score[picked] - .10)
+                broader = remaining & (score >= score[picked] - .18)
+                if mood != "auto":
+                    broader &= mood_match >= max(.30, mood_match[picked] - .20)
+                prior = self.rows[previous]
+                source = cue_maps.get((int(self.ids[previous]), prior["path"], prior["stamp"]))
+                periods = ([edge["grid"]["period"] for edge in source["exits"]]
+                           if source is not None else
+                           [60 / sound.bpm[previous]] if sound.valid[previous] and
+                           np.isfinite(sound.bpm[previous]) and sound.bpm[previous] > 0 else [])
+                hint = np.zeros(len(self.ids))
+                verified = np.zeros(len(self.ids),dtype=bool)
+                if periods:
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        for period in periods:
+                            ratio = period * sound.bpm / 60
+                            error = np.minimum.reduce([abs(ratio / m - 1) for m in (.5, 1, 2)])
+                            hint = np.maximum(hint, np.where(sound.valid & (error <= .035), .055, 0))
+                    # No all-pairs graph or decoding in a request: at most
+                    # the bounded index is visited with the live score mask.
+                    for (tid, path, stamp), target in cue_maps.items():
+                        pos = self.positions.get(tid)
+                        if pos is None or not broader[pos] or self.rows[pos]["path"] != path or self.rows[pos]["stamp"] != stamp:
+                            continue
+                        hint[pos] = 0
+                        if source is not None:
+                            verified[pos] = any(dj_cues.compatible(edge,intro)[0] is not None
+                                for edge in source["exits"] for intro in target["intros"])
+                        elif any(abs(period / intro["grid"]["period"] / m - 1) <= .035
+                                 for period in periods for intro in target["intros"] for m in (.5, 1, 2)):
+                            hint[pos] = .055
+                    if verified.any():
+                        picked = int(np.argmax(np.where(verified,score,-np.inf)))
+                    else:
+                        picked = int(np.argmax(np.where(near,score+hint,-np.inf)))
+                if prepare and len(preparation)<6:
+                    # Queue only a few close, as yet unmeasured alternatives.
+                    # Give both promising tempos and other high-taste picks
+                    # a chance, because whole-track BPM is not the intro grid.
+                    available = (i for i in np.flatnonzero(broader) if
+                        (int(self.ids[i]),self.rows[i]["path"],self.rows[i]["stamp"]) not in cue_maps
+                        and int(self.ids[i]) not in preparation)
+                    preparation.extend(int(self.ids[i]) for i in nsmallest(3,available,
+                        key=lambda i:(-(score[i]+hint[i]),int(self.ids[i]))))
             tid = int(self.ids[picked])
             selected.append(tid)
             # Explain only evidence available to this ranking, using actual
@@ -594,7 +644,8 @@ class Recommendations:
             albums[self.albums[picked]] += 1
             previous = picked
         return {"mood": mood, "mode": "audio" if analyzed else "metadata",
-                "tracks": selected, "discovery": discovery, "reasons": reasons}
+                "tracks": selected, "discovery": discovery, "reasons": reasons,
+                **({"_prepare": list(dict.fromkeys(([seed] if seed else []) + selected + preparation))[:12]} if prepare else {})}
 
     def radio(self, tid, exclude=(), continuation=False):
         indices = np.flatnonzero(self.ids == tid)
@@ -661,9 +712,9 @@ def song_radio(data, uid, tid):
     return Recommendations(data, uid, datetime.now(timezone.utc)).radio(tid)
 
 
-def dj_batch(data, uid, mood, seed=None, exclude=(), now=None, discovery="balanced"):
+def dj_batch(data, uid, mood, seed=None, exclude=(), now=None, discovery="balanced", cue_maps=None, prepare=False):
     return Recommendations(data, uid, now or datetime.now(timezone.utc)).dj(
-        mood, seed, exclude, discovery
+        mood, seed, exclude, discovery, cue_maps=cue_maps, prepare=prepare
     )
 
 

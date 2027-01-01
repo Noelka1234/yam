@@ -151,3 +151,115 @@ async def test_authenticated_plan_and_source_version(tmp_path,monkeypatch,aiohtt
     assert (await c.post("/api/dj/plan",json={**body,"choices":[2,2]})).status==400
     assert (await c.post("/api/dj/plan",json={**body,"choices":[1]})).status==400
     assert str(folder) not in str(result)
+
+
+async def test_persistent_opt_in_cache_and_foreground_priority(tmp_path):
+    value=map_for(recording())
+    assert cues.valid_stored_map(value)
+    store=cues.CueStore(tmp_path/'cue-index.db')
+    calls=[]
+    def analyze(path, stopping):
+        calls.append(path.name)
+        assert not stopping()
+        return value
+    cache=cues.CueCache(lambda p:p.read_text(),analyze,store)
+    assert not store.path.exists()
+    await cache.restore()
+    if __import__("os").name == "posix":
+        assert store.path.stat().st_mode & 0o777 == 0o600
+    files=[]
+    for i in range(cues.MAX_PREPARATION+2):
+        path=tmp_path/f'{i}.wav';path.write_text('v1');files.append(path)
+    for i,path in enumerate(files[:cues.MAX_PREPARATION]):
+        assert cache.request(i,path,'v1',background=True)['status']=='pending'
+    assert cache.request(99,files[-1],'v1',background=True)['status']=='busy'
+    # Foreground work jumps the optional backlog before a decoder starts.
+    assert cache.request(2,files[2],'v1')['status']=='pending'
+    await cache.worker
+    assert calls[0]=='2.wav' and len(calls)==cues.MAX_PREPARATION
+    await cache.close()
+    restarted=cues.CueCache(lambda p:p.read_text(),analyze,store)
+    await restarted.restore()
+    before=len(calls)
+    assert restarted.request(2,files[2],'v1')['status']=='ready'
+    assert len(calls)==before
+    files[2].write_text('v2')
+    assert restarted.request(2,files[2],'v2')['status']=='pending'
+    await restarted.worker
+    assert len(calls)==before+1
+    await restarted.close()
+    third=cues.CueCache(lambda p:p.read_text(),analyze,store)
+    await third.restore()
+    assert (2,str(files[2]),'v1') not in third.snapshot()
+    assert (2,str(files[2]),'v2') in third.snapshot()
+    # Closing drops pending optional jobs rather than completing a scan.
+    assert third.request(99,files[-1],'v1',background=True)['status']=='pending'
+    await third.close()
+    assert not third.preparation and not third.pending
+    assert len(calls)==before+1
+
+
+async def test_real_opt_in_preview_prepares_local_tracks_and_refreshes(tmp_path,monkeypatch,aiohttp_client):
+    from apps.server.main import DJ_CUES
+    folder=tmp_path/'music';folder.mkdir()
+    for i,interval in enumerate((.5,.37,.5,.75),1):
+        x=recording(seconds=92,interval=interval,boundary=60)
+        with wave.open(str(folder/f'Track {i}.wav'),'wb') as w:
+            w.setparams((1,2,RATE,0,'NONE','NONE'))
+            w.writeframes((x*32767).astype('<i2').tobytes())
+    monkeypatch.setenv('MUSIC_DIRS',str(folder))
+    monkeypatch.setenv('DATA_DIR',str(tmp_path/'data'))
+    monkeypatch.setenv('SETUP_KEY','private-fixture-key')
+    client=await aiohttp_client(create_app())
+    await wait_for_scan(client.app[LIB])
+    assert (await client.post('/api/setup',json=ADMIN)).ok
+    cache=client.app[DJ_CUES]
+    plain=await (await client.post('/api/dj',json={})).json()
+    assert 'preparation' not in plain and not cache.store.path.exists()
+    assert not cache.worker
+    preview=await (await client.post('/api/dj',json={'sections':True})).json()
+    assert preview['preparation']['total']==4
+    assert preview['preparation']['pending']==4
+    assert preview['preparation']['ready']==0
+    assert '_prepare' not in preview and str(folder) not in str(preview)
+    await cache.worker
+    again=await (await client.post('/api/dj',json={'sections':True})).json()
+    assert again['preparation']=={'ready':4,'pending':0,'total':4}
+    # The persisted metadata is reusable and safe source versions remain
+    # required by the existing authenticated playback planner.
+    restored=cues.CueCache(cache.stamp,store=cache.store)
+    await restored.restore()
+    assert len(restored.snapshot())==4
+    assert restored.worker is None
+    await restored.close()
+    source=next(tid for tid,_,_ in restored.snapshot())
+    choices=[i for i in again['tracks'] if i!=source]
+    result=await (await client.post('/api/dj/plan',json={'current':source,'choices':choices,'sections':True})).json()
+    assert all(r['sourceStatus']==r['targetStatus']=='ready' for r in result['ranked'])
+
+
+async def test_active_warm_decode_yields_to_foreground(tmp_path):
+    import threading
+    import time
+    warmed=tmp_path/'warm.wav';warmed.write_text('v1')
+    active=tmp_path/'active.wav';active.write_text('v1')
+    started=threading.Event();calls=[];value=map_for(recording())
+    def analyze(path,stopping):
+        calls.append(path.name)
+        if path==warmed:
+            started.set()
+            until=time.monotonic()+2
+            while not stopping() and time.monotonic()<until:
+                time.sleep(.005)
+            assert stopping(), 'Foreground request did not interrupt optional decode'
+            raise InterruptedError()
+        return value
+    cache=cues.CueCache(lambda p:p.read_text(),analyze)
+    cache.request(1,warmed,'v1',background=True)
+    assert await asyncio.to_thread(started.wait,1)
+    cache.request(2,active,'v1')
+    await cache.worker
+    assert calls==['warm.wav','active.wav']
+    assert (1,str(warmed),'v1') not in cache.ready
+    assert cache.request(2,active,'v1')['status']=='ready'
+    await cache.close()

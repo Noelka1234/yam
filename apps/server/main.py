@@ -749,10 +749,45 @@ async def dj(request):
     require(seed is None or (type(seed) is int and 0 < seed < 2**63))
     require(isinstance(exclude, list) and len(exclude) <= DJ_EXCLUSIONS and
             all(type(tid) is int and 0 < tid < 2**63 for tid in exclude))
-    return reply(await asyncio.to_thread(
+    sections = body.get("sections", False)
+    require(type(sections) is bool)
+    cache = request.app[DJ_CUES]
+    if sections:
+        await cache.restore()
+    result = await asyncio.to_thread(
         dj_batch, request.app[LIB].data, request[UID], mood, seed, exclude,
-        discovery=discovery
-    ))
+        discovery=discovery, cue_maps=cache.snapshot() if sections else None,
+        prepare=sections
+    )
+    if sections:
+        ids = result.pop("_prepare",[])
+        rows = [request.app[DB].execute(
+            "SELECT id,root,path,stamp,duration FROM available_tracks WHERE id=?",(tid,)).fetchone()
+            for tid in ids]
+        roots = request.app[LIB].roots
+        valid = await asyncio.to_thread(lambda: [checked_cue_source(row,roots) for row in rows])
+        statuses={}
+        for entry in valid:
+            if entry is not None:
+                tid,path,stamp=entry
+                statuses[tid]=cache.request(tid,path,stamp,background=True)["status"]
+        result["preparation"]={"ready":sum(statuses.get(tid)=="ready" for tid in result["tracks"]),
+            "pending":sum(statuses.get(tid)=="pending" for tid in result["tracks"]),
+            "total":len(result["tracks"])}
+    return reply(result)
+
+
+def checked_cue_source(row,roots):
+    if not row or not row["duration"] or not 8<=row["duration"]<=dj_cues.MAX_SECONDS:
+        return None
+    root,path=Path(row["root"]),Path(row["path"])
+    try:
+        if (root in roots and path.resolve()==path and path.is_relative_to(root)
+                and path.is_file() and file_stamp(path)==row["stamp"]):
+            return row["id"],path,row["stamp"]
+    except (OSError,ValueError,RuntimeError):
+        pass
+    return None
 
 
 @routes.post("/api/dj/plan")
@@ -764,7 +799,8 @@ async def dj_plan(request):
     seed,choices,after=body.get("current"),body.get("choices"),body.get("after",0)
     mood,style=body.get("mood","auto"),body.get("discovery","balanced")
     sections=body.get("sections",True)
-    require(type(sections) is bool)
+    rank_sections=body.get("rankSections",False)
+    require(type(sections) is bool and type(rank_sections) is bool)
     valid_id=lambda v:type(v) is int and 0<v<2**63
     require(valid_id(seed) and isinstance(choices,list) and 1<=len(choices)<=4
             and all(valid_id(x) and x!=seed for x in choices)
@@ -772,6 +808,9 @@ async def dj_plan(request):
     require(type(after) in (int,float) and math.isfinite(after) and 0<=after<=dj_cues.MAX_SECONDS)
     require(isinstance(mood,str) and mood in DJ_MOODS and isinstance(style,str) and style in DJ_STYLES)
     db=request.app[DB]
+    cache=request.app[DJ_CUES]
+    if sections or rank_sections:
+        await cache.restore()
     states={}
     versions={}
     etags={}
@@ -780,24 +819,18 @@ async def dj_plan(request):
             states[tid]={"status":"disabled"}
             continue
         row=db.execute("SELECT id,root,path,stamp,duration FROM available_tracks WHERE id=?",(tid,)).fetchone()
-        if not row or not row["duration"] or not 8<=row["duration"]<=dj_cues.MAX_SECONDS:
+        entry=checked_cue_source(row,request.app[LIB].roots)
+        if entry is None:
             states[tid]={"status":"unavailable"}
             continue
-        root,path=Path(row["root"]),Path(row["path"])
-        try:
-            if (root not in request.app[LIB].roots or path.resolve()!=path
-                    or not path.is_relative_to(root) or not path.is_file()
-                    or file_stamp(path)!=row["stamp"]):
-                raise ValueError("Source unavailable")
-        except (OSError,ValueError):
-            states[tid]={"status":"unavailable"}
-            continue
-        stamp=row["stamp"]
+        _,path,stamp=entry
         versions[tid]=dj_cues.source_version(tid,stamp)
         etags[tid]=dj_cues.source_etag(stamp)
         states[tid]=request.app[DJ_CUES].request(tid,path,stamp)
+    rank_maps=cache.snapshot() if rank_sections else None
     rank=await asyncio.to_thread(lambda:Recommendations(request.app[LIB].data,
-        request[UID],datetime.now(timezone.utc)).dj(mood,seed,(),style,include=choices))
+        request[UID],datetime.now(timezone.utc)).dj(mood,seed,(),style,include=choices,
+            cue_maps=rank_maps))
     rows=[]
     for tid in rank["tracks"]:
         source,sink=states[seed],states[tid]
@@ -1396,7 +1429,7 @@ def create_app():
     app[ENCODERS] = asyncio.Semaphore(3)
     app[WAVEFORM_SLOT] = asyncio.Semaphore(1)
     app[WAVEFORMS] = {}
-    app[DJ_CUES] = dj_cues.CueCache(file_stamp)
+    app[DJ_CUES] = dj_cues.CueCache(file_stamp,store=dj_cues.CueStore(data / "dj-cues.db"))
     app[PRESENCE] = {}
     app.add_routes(routes)
     app.on_response_prepare.append(headers)

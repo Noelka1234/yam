@@ -40,10 +40,19 @@ def exercise(url):
         assert not plans[weak] and plans[good],result
         cue=plans[good][0]
         print("Fixed weak successor has no early join; compatible alternative:",cue,flush=True)
+        # The real user-facing opt-in preview reports measured preparation
+        # availability from the authenticated endpoint, not promised cuts.
+        p.locator('#nav [data-act="mixes"]').click()
+        p.get_by_role("button",name="Play DJ",exact=True).wait_for()
+        p.check("#dj-early")
+        p.get_by_text("3 of 3 tracks analyzed for section joins.",exact=False).wait_for()
+        p.uncheck("#dj-early")
         # Pin only the *preview* fixture queue to exercise the exact user
         # entrypoint with deterministic order. The actual adaptive plan,
         # source versions, streaming and history remain real server requests.
+        previews=[]
         def preview(route):
+            previews.append(route.request.post_data_json)
             route.fulfill(json={"tracks":[src,weak,good],"mood":"auto","mode":"audio",
                  "discovery":"balanced","reasons":{str(t):["Synthetic diagnostic fixture"] for t in (src,weak,good)}})
         p.route("**/api/dj",preview)
@@ -51,8 +60,11 @@ def exercise(url):
         p.locator('#nav [data-act="mixes"]').click()
         p.get_by_role("button",name="Play DJ",exact=True).wait_for()
         p.check("#dj-early")
+        p.get_by_role("button",name="Play DJ",exact=True).wait_for()
+        p.wait_for_function("() => !document.querySelector('[data-act=startDj]')?.disabled")
         p.click('[data-act="startDj"]')
         p.wait_for_selector("body.playing")
+        assert previews[-1].get("sections") is True, previews
         p.wait_for_function("() => starts.length > 0")
         # Seek before the measured change, still with generous preparation
         # lead. The fixture is 220s, which must use segmented decoded windows.

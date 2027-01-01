@@ -164,7 +164,10 @@ class _SectionApi extends YamClient {
   @override
   Future<Json> send(String path,{String method = 'POST',Json data = const {}}) async {
     sent.add((path,method,data));
-    if (path == 'dj') return {'tracks':[1,2,3,4]};
+    if (path == 'dj') {
+      return {'tracks':[1,2,3,4],
+        if (data['sections'] == true) 'preparation': {'ready': 2, 'pending': 2, 'total': 4}};
+    }
     if (path == 'dj/plan' && data['sections'] == true) {
       return {'current':1,'ranked':[{
         'id':2,'sourceVersion':'a'*64,'targetVersion':'b'*64,
@@ -324,7 +327,10 @@ void main() {
         api.close();
         await dir.delete(recursive:true);
       });
-      await player.startDj('auto',catalogue,mixTransitions:true,earlyTransitions:true);
+      final preview = await player.previewDj('auto',catalogue,earlyTransitions:true);
+      expect(api.sent.any((r)=>r.$1=='dj'&&r.$3['sections']==true),isTrue);
+      expect(preview.preparationStatus, contains('2 of 4 tracks analyzed'));
+      await player.startDj('auto',catalogue,preview:preview,mixTransitions:true,earlyTransitions:true);
       await settle();
       expect(player.djEarlySections,isTrue);
       expect(player.supportsSmartTransitions,!sectionOnly);

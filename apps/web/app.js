@@ -650,6 +650,8 @@ function djControls() {
         !picks.length ? '<p role="status">No eligible tracks yet. Scan or add songs to your library, then refresh.</p>' :
         `<ol class="dj-tracks">${visible.map((song, i) => `<li class="dj-track ${active && i === 0 ? 'dj-current' : ''}">${cover(song)}<div><b>${esc(song.title)}</b><span>${esc(song.artist)}</span><small>${esc(songContext(song))}</small><small>${esc(reason(song) || (active && i === 0 ? 'Current song' : 'Selected for this session'))}</small></div><i>${active && i === 0 ? 'Current' : String(i + (active ? 0 : 1)).padStart(2, '0')}</i></li>`).join('')}</ol>
         ${picks.length > 3 ? `<button class="subtle dj-more" data-act="moreDj" aria-expanded="${djShowAll}">${djShowAll ? 'Show less' : 'See all ' + picks.length + ' tracks'}</button>` : ''}`}
+      ${!active && djEarly && Number.isInteger(djPlan?.preparation?.ready) && Number.isInteger(djPlan?.preparation?.total)
+        ? `<p class="dj-caption" role="status">${djPlan.preparation.ready} of ${djPlan.preparation.total} tracks analyzed for section joins. Start anytime; Yam plays full songs when no safe join is ready.</p>` : ''}
       <p class="dj-caption">${active ? 'Yam chooses more tracks as you listen.' : 'These are the tracks you’ll start with. Nothing plays until you press Play DJ.'}</p>
     </div></section>`
 }
@@ -683,7 +685,7 @@ async function requestDjPreview(force = false) {
   djLoading = true
   updateDjCard()
   try {
-    const plan = await api('dj', 'POST', { mood: djMood, discovery: djDiscovery })
+    const plan = await api('dj', 'POST', { mood: djMood, discovery: djDiscovery, ...(djEarly && djMix ? {sections: true} : {}) })
     if (request !== djRequest) return
     // A scan may finish before the browser receives its catalogue event.
     // Refresh once rather than silently dropping songs from the preview.
@@ -1795,11 +1797,13 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'dj-mix' || e.target.id === 'dj-early') {
+    const previousEarly = djEarly
     if (e.target.id === 'dj-mix') {
       djMix = e.target.checked
       if (!djMix) djEarly = false
     } else djEarly = e.target.checked
-    updateDjCard()
+    if (!djLiveStatus() && previousEarly !== djEarly) void requestDjPreview(true)
+    else updateDjCard()
     return
   }
   if (e.target.id === 'dj-discovery' || e.target.id === 'dj-mood') {

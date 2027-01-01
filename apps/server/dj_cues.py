@@ -7,6 +7,12 @@ authorize truncation. No source audio, path or per-user data enters the result.
 from collections import Counter, OrderedDict
 import asyncio
 import hashlib
+import json
+import math
+import os
+import sqlite3
+import stat
+from contextlib import closing
 import subprocess
 import threading
 import time
@@ -377,58 +383,225 @@ def source_version(tid,stamp):
     return hashlib.sha256(f"{VERSION}:{tid}:{stamp}".encode()).hexdigest()
 
 
+MAX_CACHED_MAPS = 512
+MAX_MAP_BYTES = 65536
+MAX_PREPARATION = 12
+
+
+def valid_stored_map(value):
+    """Corrupt/old derived metadata must fail closed, not crash playback."""
+    def number(v,lo,hi):
+        return type(v) in (float,int) and math.isfinite(v) and lo<=v<=hi
+    def series(v,n,lo,hi):
+        return isinstance(v,list) and len(v)==n and all(number(x,lo,hi) for x in v)
+    def edge(v,at):
+        if not isinstance(v,dict) or not isinstance(v.get("grid"),dict):
+            return False
+        g,t=v["grid"],v.get("traits")
+        if not (number(g.get("period"),.2,2) and number(g.get("phase"),0,MAX_SECONDS+2)
+                and number(g.get("confidence"),0,2) and g.get("meter") in (None,0,3,4)):
+            return False
+        if at and not number(v.get("at"),0,MAX_SECONDS):
+            return False
+        if t is None:
+            return at
+        if not isinstance(t,dict):
+            return False
+        return (number(t.get("level"),-200,100) and series(t.get("texture"),4,-100,100)
+                and series(t.get("chroma"),12,0,1) and
+                (t.get("key") is None or t.get("key") in
+                    [f"{note} {mode}" for note in audio.NOTES for mode in ("major","minor")]))
+    return (isinstance(value,dict) and value.get("version")==VERSION
+            and number(value.get("duration"),0,MAX_SECONDS) and isinstance(value.get("counts"),dict)
+            and isinstance(value.get("exits"),list) and len(value["exits"])<=16
+            and all(edge(x,True) for x in value["exits"])
+            and isinstance(value.get("intros"),list) and len(value["intros"])<=3
+            and all(edge(x,False) for x in value["intros"])
+            and "end" in value and (value["end"] is None or edge(value["end"],True)))
+
+
+class CueStore:
+    """Optional private, disposable index; no audio or listening history."""
+    def __init__(self, path):
+        self.path = path
+
+    def connect(self):
+        # The derived index includes local path/stamp identity, so it is
+        # private to the server even when the data directory is group-readable.
+        if self.path.is_symlink():
+            raise OSError("Invalid derived cache path")
+        fd=os.open(self.path,os.O_CREAT|os.O_RDWR|getattr(os,"O_NOFOLLOW",0)|
+                   getattr(os,"O_NONBLOCK",0),0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("Invalid derived cache file")
+            if hasattr(os,"fchmod"):
+                os.fchmod(fd,0o600)
+        finally:
+            os.close(fd)
+        db = sqlite3.connect(self.path, timeout=1)
+        db.execute("""CREATE TABLE IF NOT EXISTS cue_maps (
+            tid INTEGER PRIMARY KEY, path TEXT NOT NULL, stamp TEXT NOT NULL,
+            version INTEGER NOT NULL, payload TEXT NOT NULL, saved INTEGER NOT NULL)""")
+        return db
+
+    def read(self):
+        try:
+            with closing(self.connect()) as db, db:
+                db.execute("DELETE FROM cue_maps WHERE version != ?", (VERSION,))
+                rows = db.execute("""SELECT tid,path,stamp,payload FROM cue_maps
+                    WHERE length(payload)<=? ORDER BY saved DESC LIMIT ?""",
+                    (MAX_MAP_BYTES, MAX_CACHED_MAPS)).fetchall()
+            result = {}
+            for tid,path,stamp,payload in reversed(rows):
+                try:
+                    value = json.loads(payload)
+                    if valid_stored_map(value):
+                        result[(tid,path,stamp)] = {"status":"ready","map":value}
+                except (ValueError,TypeError,AttributeError,RecursionError):
+                    continue
+            return result
+        except (sqlite3.Error,OSError):
+            return {}
+
+    def write(self, key, value):
+        try:
+            if not valid_stored_map(value):
+                return
+            payload = json.dumps(value, separators=(",",":"), allow_nan=False)
+            if len(payload.encode()) > MAX_MAP_BYTES:
+                return
+            with closing(self.connect()) as db, db:
+                db.execute("INSERT OR REPLACE INTO cue_maps VALUES (?,?,?,?,?,?)",
+                           (*key, VERSION, payload, time.time_ns()))
+                db.execute("""DELETE FROM cue_maps WHERE tid NOT IN
+                    (SELECT tid FROM cue_maps ORDER BY saved DESC LIMIT ?)""",(MAX_CACHED_MAPS,))
+        except (sqlite3.Error,OSError,ValueError,TypeError):
+            pass
+
+
 class CueCache:
-    """One bounded worker, memory-only, deduplicated source-version keys.
-    Requests return immediately; ordinary playback never waits for analysis.
-    Pending work contains private local paths, results never contain paths.
+    """One decoder, foreground plans first, bounded opt-in preparation.
+
+    Stored maps are disposable and must still pass live source/version checks
+    and pair planning before a client can authorize any early transition.
     """
-    def __init__(self, stamp, analyzer=analyze):
+    def __init__(self, stamp, analyzer=analyze, store=None):
         self.stamp=stamp
         self.analyzer=analyzer
+        self.store=store
         self.ready=OrderedDict()
         self.pending=OrderedDict()
+        self.preparation=OrderedDict()
         self.running=None
+        self.running_background=False
+        self.interrupt_warm=threading.Event()
+        self.promote_warm=threading.Event()
         self.worker=None
+        self.restore_task=None
         self.stop_event=threading.Event()
 
-    def request(self,tid,path,stamp):
+    async def restore(self):
+        # Never touch the index at ordinary server startup or playback.
+        if self.store is None:
+            return
+        if self.restore_task is None:
+            async def load():
+                saved=await asyncio.to_thread(self.store.read)
+                for key,value in saved.items():
+                    self.ready.setdefault(key,value)
+                self._trim()
+            self.restore_task=asyncio.create_task(load())
+        await asyncio.shield(self.restore_task)
+
+    def _trim(self):
+        while len(self.ready)>MAX_CACHED_MAPS:
+            self.ready.popitem(last=False)
+
+    def snapshot(self):
+        return {key: value["map"] for key,value in self.ready.items()
+                if value["status"]=="ready" and value["map"].get("version")==VERSION}
+
+    def request(self,tid,path,stamp,*,background=False):
         key=(tid,str(path),stamp)
         if key in self.ready:
             self.ready.move_to_end(key)
             return self.ready[key]
         if self.stop_event.is_set():
             return {"status":"unavailable"}
-        if key==self.running or key in self.pending:
+        if key==self.running:
+            if not background and self.running_background:
+                if self.interrupt_warm.is_set() and not self.promote_warm.is_set():
+                    if len(self.pending)>=6 and key not in self.pending:
+                        return {"status":"busy"}
+                    self.pending[key]=path
+                else:
+                    self.promote_warm.set()
             return {"status":"pending"}
-        if len(self.pending)>=6:
-            return {"status":"busy"}
-        self.pending[key]=path
+        if key in self.pending:
+            return {"status":"pending"}
+        if background:
+            if key in self.preparation:
+                return {"status":"pending"}
+            if len(self.preparation)>=MAX_PREPARATION:
+                return {"status":"busy"}
+            self.preparation[key]=path
+        else:
+            if len(self.pending)>=6:
+                return {"status":"busy"}
+            self.preparation.pop(key,None)
+            self.pending[key]=path
+            if self.running_background and not self.promote_warm.is_set():
+                self.interrupt_warm.set()
         if not self.worker or self.worker.done():
             self.worker=asyncio.create_task(self._run())
         return {"status":"pending"}
 
     async def _run(self):
-        while self.pending and not self.stop_event.is_set():
-            key,path=self.pending.popitem(last=False)
+        while (self.pending or self.preparation) and not self.stop_event.is_set():
+            background=not self.pending
+            key,path=(self.preparation if background else self.pending).popitem(last=False)
+            self.running_background=background
+            self.interrupt_warm.clear()
+            self.promote_warm.clear()
             self.running=key
+            deadline=time.monotonic()+15 if background else float("inf")
+            def stopping():
+                return self.stop_event.is_set() or (background and not self.promote_warm.is_set()
+                    and (self.interrupt_warm.is_set() or time.monotonic()>deadline))
+            def measure():
+                if path.resolve()!=path or self.stamp(path)!=key[2]:
+                    raise ValueError("Source changed")
+                value=self.analyzer(path,stopping)
+                if stopping() or path.resolve()!=path or self.stamp(path)!=key[2]:
+                    raise ValueError("Source changed or preparation timed out")
+                return value
             try:
-                if self.stamp(path)!=key[2]:
-                    raise ValueError("Source changed")
-                value=await asyncio.to_thread(self.analyzer,path,self.stop_event.is_set)
-                if self.stamp(path)!=key[2]:
-                    raise ValueError("Source changed")
+                value=await asyncio.to_thread(measure)
                 result={"status":"ready","map":value}
-            except (OSError,ValueError,InterruptedError):
-                result={"status":"unavailable"}
+                if self.store is not None:
+                    await asyncio.to_thread(self.store.write,key,value)
+            except (OSError,ValueError,InterruptedError,RuntimeError):
+                # A warm timeout is not proof that audio is unavailable;
+                # the foreground planner may still measure it with its own limit.
+                result=None if background and (not self.promote_warm.is_set() or self.interrupt_warm.is_set()
+                    or time.monotonic()>deadline) else {"status":"unavailable"}
             finally:
                 self.running=None
-            self.ready[key]=result
-            while len(self.ready)>64:
-                self.ready.popitem(last=False)
+                self.running_background=False
+            if result is not None:
+                self.ready[key]=result
+                self._trim()
+            if background:
+                await asyncio.sleep(.1)
         self.pending.clear()
+        self.preparation.clear()
 
     async def close(self):
         self.stop_event.set()
         self.pending.clear()
+        self.preparation.clear()
         if self.worker:
             await self.worker
+        if self.restore_task:
+            await self.restore_task

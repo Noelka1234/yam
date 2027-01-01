@@ -618,8 +618,9 @@ class _SoftArtworkBackdropState extends State<SoftArtworkBackdrop> {
 }
 
 class GlassBackdrop extends StatelessWidget {
-  const GlassBackdrop({super.key, required this.child});
+  const GlassBackdrop({super.key, required this.child, this.browserMobile = false});
   final Widget child;
+  final bool browserMobile;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEffects) {
@@ -652,9 +653,16 @@ class GlassBackdrop extends StatelessWidget {
                   builder: (context, _) {
                     final songs = context.library.catalogue.songs.values;
                     final song = player.current ?? (songs.isEmpty ? null : songs.first);
+                    final artwork = SoftArtworkBackdrop(song);
                     return Opacity(
-                      opacity: dark ? .29 : .30,
-                      child: SoftArtworkBackdrop(song),
+                      opacity: browserMobile ? (dark ? .82 : .30) : (dark ? .29 : .30),
+                      child: browserMobile && dark
+                          ? ColorFiltered(
+                              colorFilter: ColorFilter.mode(
+                                Colors.black.withValues(alpha: .52), BlendMode.srcATop),
+                              child: artwork,
+                            )
+                          : artwork,
                     );
                   },
                 ),

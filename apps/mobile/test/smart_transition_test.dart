@@ -336,6 +336,11 @@ void main() {
       expect(player.supportsSmartTransitions,!sectionOnly);
       expect(player.supportsGapless,!sectionOnly);
       expect(api.sent.any((r)=>r.$1=='dj/plan'&&r.$3['sections']==true),isTrue);
+      player.djFeedback();
+      await settle();
+      expect(api.sent.any((r)=>r.$1=='dj/plan'&&r.$3['sections']==false&&
+        r.$3['rankSections']==true&&r.$3['current']==2),isTrue);
+      expect(player.nextTrack?.id,2);
       final old=decks.first;
       old.at(77);
       await settle();

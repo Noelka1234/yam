@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import ceil
 from heapq import nsmallest
+from functools import lru_cache
 
 import numpy as np
 
@@ -24,6 +25,9 @@ MAX_DAILY_REGRET = 0.20
 MAX_ANCHORS = 12
 DJ_MOODS = ("auto", "chill", "focus", "workout")
 DJ_BATCH = 6
+DJ_JOURNEY_WIDTH = 6
+DJ_JOURNEY_CHECKS = 256
+DJ_JOURNEY_BRANCHES = 6
 DJ_EXCLUSIONS = 1000
 AUTOPLAY_EXCLUSIONS = 100000
 AUTOPLAY_BATCH = 10
@@ -502,6 +506,131 @@ class Recommendations:
                 f'Measured local sound fits the {title} mood.'))
         return result
 
+    def _dj_journey(self, base, remaining, previous, mood, mood_match, cue_maps):
+        """Small deterministic beam over version-matched measured edges.
+
+        Each expansion uses the same taste, mood and repetition constraints
+        as live DJ. Only verified local edges get the wider regret bound.
+        Unknown edges remain ordinary full-song choices, never guessed cuts.
+        No audio I/O, no N×N matrix, fixed strict-compatibility check budget.
+        """
+        maps = {}
+        for (tid,path,stamp),value in cue_maps.items():
+            i=self.positions.get(tid)
+            if i is not None and (remaining[i] or i==previous) and self.rows[i]["path"]==path and self.rows[i]["stamp"]==stamp:
+                maps[i]=value
+        if len(maps)<2 or not any(m["exits"] for m in maps.values()):
+            return (),0,0
+        checks=0
+        edge_cache={}
+        def edge(a,b,limit=DJ_JOURNEY_CHECKS):
+            nonlocal checks
+            key=(a,b)
+            if key in edge_cache:
+                return edge_cache[key]
+            source,target=maps.get(a),maps.get(b)
+            compatible=False
+            if source and target:
+                for out in source["exits"]:
+                    for intro in target["intros"]:
+                        ratio=out["grid"]["period"]/intro["grid"]["period"]
+                        if not any(abs(ratio/m-1)<=.035 for m in (.5,1,2)):
+                            continue
+                        if checks>=limit:
+                            return False
+                        checks+=1
+                        if dj_cues.compatible(out,intro)[0] is not None:
+                            compatible=True
+                            break
+                    if compatible:
+                        break
+            edge_cache[key]=compatible
+            return compatible
+
+        @lru_cache(maxsize=DJ_JOURNEY_WIDTH)
+        def flow(last):
+            if last is None or not self.sound.valid[last]:
+                return 0.5
+            return np.where(self.sound.valid,np.nan_to_num(self.sound.similar(last)),0.5)
+
+        def expand(path,last):
+            allowed=remaining.copy()
+            if path:
+                allowed[list(path)]=False
+            score=.84*base+.16*flow(last)
+            # Exact same diversity penalty as the greedy DJ ranker.
+            for i in path:
+                score-=.06*(self.artists==self.artists[i])+.04*(self.albums==self.albums[i])
+            eligible=np.where(allowed,score,-np.inf)
+            best=int(np.argmax(eligible))
+            if not np.isfinite(eligible[best]):
+                return []
+            near=allowed & (score>=score[best]-.10)
+            broader=allowed & (score>=score[best]-.18)
+            if mood!="auto":
+                mood_ok=mood_match>=max(.30,mood_match[best]-.20)
+                broader &= mood_ok
+                near &= mood_ok
+            # Always keep the ordinary best pick available, even if a mood
+            # floor cannot be met in a very small library.
+            options={best:False}
+            eligible[best]=-np.inf
+            other=int(np.argmax(np.where(near,eligible,-np.inf)))
+            if near[other] and np.isfinite(eligible[other]):
+                options[other]=False
+            if last is None:
+                # Starting track can be selected from a very nearby taste
+                # set so the first verified journey is not stranded by a
+                # slightly higher-scoring cold/dead-end source.
+                initial=[i for i in maps if near[i] and maps[i]["exits"]]
+                for i in nsmallest(DJ_JOURNEY_BRANCHES,initial,key=lambda i:(-score[i],int(self.ids[i]))):
+                    options[i]=False
+            elif last in maps and maps[last]["exits"]:
+                targets=sorted((i for i in maps if broader[i] and maps[i]["intros"]),
+                               key=lambda i:(-score[i],int(self.ids[i])))
+                # Reserve room for viable onward sources even when several
+                # equally plausible immediate joins lead to dead ends.
+                matched=[]
+                limit=min(DJ_JOURNEY_CHECKS,checks+24)
+                for i in targets:
+                    if edge(last,i,limit):
+                        matched.append(i)
+                    if (len(matched)>=DJ_JOURNEY_BRANCHES*2 and
+                            sum(bool(maps[j]["exits"]) for j in matched)>=2) or checks>=limit:
+                        break
+                selected=matched[:DJ_JOURNEY_BRANCHES-2]
+                selected.extend(i for i in matched if maps[i]["exits"] and i not in selected)
+                selected=selected[:DJ_JOURNEY_BRANCHES]
+                for i in selected:
+                    options[i]=True
+                for i in tuple(options):
+                    if edge(last,i,limit):
+                        options[i]=True
+            return [(i,safe,float(score[i])) for i,safe in options.items()]
+
+        states=[((),previous,0,0.)]
+        for _ in range(min(DJ_BATCH,int(remaining.sum()))):
+            candidates=[]
+            for path,last,joins,total in states:
+                for i,safe,score in expand(path,last):
+                    candidates.append((path+(i,),i,joins+int(safe),total+score))
+            if not candidates:
+                break
+            # Prefer more verified joins, then reward the listener's actual
+            # ranking. A remaining measured exit is only a tie-breaker, not
+            # evidence that the next successor is compatible.
+            quality=lambda s:(-s[2],-s[3],tuple(int(self.ids[i]) for i in s[0]))
+            candidates.sort(key=quality)
+            if _ == min(DJ_BATCH,int(remaining.sum()))-1:
+                states=candidates[:DJ_JOURNEY_WIDTH]
+            else:
+                states=candidates[:DJ_JOURNEY_WIDTH//2]
+                onward=sorted(candidates,key=lambda s:(-s[2],not bool(maps.get(s[1],{}).get("exits")),*quality(s)[1:]))
+                states.extend(s for s in onward if s not in states)
+                states=states[:DJ_JOURNEY_WIDTH]
+        path,_,joins,_=states[0]
+        return (path if joins else ()),joins,checks
+
     def dj(self, mood, seed=None, exclude=(), discovery="balanced", include=None, cue_maps=None, prepare=False):
         """A small, fresh session queue using the latest profile history.
 
@@ -537,14 +666,19 @@ class Recommendations:
         # Start from the requested continuation seed, if it is still known.
         previous = np.flatnonzero(self.ids == seed)
         previous = int(previous[0]) if len(previous) else None
+        journey,journey_joins,journey_checks = self._dj_journey(base,remaining,previous,mood,mood_match,cue_maps) if cue_maps else ((),0,0)
         artists, albums = Counter(), Counter()
         selected, reasons = [], {}
         preparation = []
+        if prepare:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                families=np.floor(12*(np.log2(sound.bpm/60)%1))
+            families=np.where(np.isfinite(families),families,-1).astype(int)
         analyzed = False
         has_positive_anchor = bool(np.any(sound.valid & (self.taste.anchors >= 0.1)))
         has_history = bool(np.any(np.isfinite(self.taste.last) | self.taste.liked))
         personal_scale = 1.0 if mood == "auto" else 0.48
-        for _ in range(min(DJ_BATCH, int(remaining.sum()))):
+        for slot in range(min(DJ_BATCH, int(remaining.sum()))):
             flow = np.full(len(self.ids), 0.5)
             if previous is not None and sound.valid[previous]:
                 flow = np.where(sound.valid, np.nan_to_num(sound.similar(previous)), 0.5)
@@ -569,7 +703,6 @@ class Recommendations:
                            [60 / sound.bpm[previous]] if sound.valid[previous] and
                            np.isfinite(sound.bpm[previous]) and sound.bpm[previous] > 0 else [])
                 hint = np.zeros(len(self.ids))
-                verified = np.zeros(len(self.ids),dtype=bool)
                 if periods:
                     with np.errstate(divide="ignore", invalid="ignore"):
                         for period in periods:
@@ -583,25 +716,52 @@ class Recommendations:
                         if pos is None or not broader[pos] or self.rows[pos]["path"] != path or self.rows[pos]["stamp"] != stamp:
                             continue
                         hint[pos] = 0
-                        if source is not None:
-                            verified[pos] = any(dj_cues.compatible(edge,intro)[0] is not None
-                                for edge in source["exits"] for intro in target["intros"])
-                        elif any(abs(period / intro["grid"]["period"] / m - 1) <= .035
+                        if source is None and any(abs(period / intro["grid"]["period"] / m - 1) <= .035
                                  for period in periods for intro in target["intros"] for m in (.5, 1, 2)):
                             hint[pos] = .055
-                    if verified.any():
-                        picked = int(np.argmax(np.where(verified,score,-np.inf)))
-                    else:
-                        picked = int(np.argmax(np.where(near,score+hint,-np.inf)))
-                if prepare and len(preparation)<6:
+                    picked = int(np.argmax(np.where(near,score+hint,-np.inf)))
+                if slot < len(journey):
+                    picked=journey[slot]
+                if prepare and len(preparation)<12:
                     # Queue only a few close, as yet unmeasured alternatives.
                     # Give both promising tempos and other high-taste picks
                     # a chance, because whole-track BPM is not the intro grid.
-                    available = (i for i in np.flatnonzero(broader) if
-                        (int(self.ids[i]),self.rows[i]["path"],self.rows[i]["stamp"]) not in cue_maps
-                        and int(self.ids[i]) not in preparation)
-                    preparation.extend(int(self.ids[i]) for i in nsmallest(3,available,
-                        key=lambda i:(-(score[i]+hint[i]),int(self.ids[i]))))
+                    excluded_preparation=set(preparation)|set(selected)|{int(self.ids[picked])}
+                    excluded_preparation.update(int(self.ids[i]) for i in journey)
+                    family_best={}
+                    def rank_key(i):
+                        return (-(score[i]+hint[i]),int(self.ids[i]))
+                    def available():
+                        for i in np.flatnonzero(broader):
+                            tid=int(self.ids[i])
+                            if (tid,self.rows[i]["path"],self.rows[i]["stamp"]) in cue_maps or tid in excluded_preparation:
+                                continue
+                            group=families[i]
+                            if group not in family_best or rank_key(i)<rank_key(family_best[group]):
+                                family_best[group]=i
+                            yield i
+                    ranked=nsmallest(24,available(),key=rank_key)
+                    ranked=list(dict.fromkeys(ranked+list(family_best.values())))
+                    # Whole-track BPM is only a hint: one top plausible
+                    # successor, one different folded tempo family, then a
+                    # different artist where possible. Keep the candidate
+                    # pool bounded and still within the nearby taste window.
+                    used_artists={self.artists[self.positions[tid]] for tid in preparation}
+                    used_families={families[self.positions[tid]] for tid in preparation}
+                    for n in range(min(3,len(ranked),12-len(preparation))):
+                        if n==0 and not preparation:
+                            chosen=min(ranked,key=rank_key)
+                        elif n%2==1:
+                            chosen=min(ranked,key=lambda i:(families[i] in used_families,
+                                self.artists[i] in used_artists,*rank_key(i)))
+                        else:
+                            chosen=min(ranked,key=lambda i:(self.artists[i] in used_artists,
+                                families[i] in used_families,*rank_key(i)))
+                        ranked.remove(chosen)
+                        preparation.append(int(self.ids[chosen]))
+                        used_artists.add(self.artists[chosen]);used_families.add(families[chosen])
+            if slot < len(journey):
+                picked=journey[slot]
             tid = int(self.ids[picked])
             selected.append(tid)
             # Explain only evidence available to this ranking, using actual
@@ -645,6 +805,7 @@ class Recommendations:
             previous = picked
         return {"mood": mood, "mode": "audio" if analyzed else "metadata",
                 "tracks": selected, "discovery": discovery, "reasons": reasons,
+                **({"journey": {"potentialJoins":journey_joins,"compatibilityChecks":journey_checks}} if cue_maps is not None else {}),
                 **({"_prepare": list(dict.fromkeys(([seed] if seed else []) + selected + preparation))[:12]} if prepare else {})}
 
     def radio(self, tid, exclude=(), continuation=False):

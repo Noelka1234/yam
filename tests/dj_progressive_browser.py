@@ -46,6 +46,9 @@ def exercise(url):
         p.get_by_role("button",name="Play DJ",exact=True).wait_for()
         p.check("#dj-early")
         p.get_by_text("3 of 3 tracks analyzed for section joins.",exact=False).wait_for()
+        natural=p.locator('.dj-track b').all_text_contents()
+        assert natural[:2]==["A outgoing","C compatible"],natural
+        print("Actual opt-in preview selects a compatible journey:",natural,flush=True)
         p.uncheck("#dj-early")
         # Pin only the *preview* fixture queue to exercise the exact user
         # entrypoint with deterministic order. The actual adaptive plan,

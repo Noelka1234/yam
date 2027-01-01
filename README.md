@@ -105,8 +105,11 @@ verses or choruses, and uncertain or unavailable analysis falls back to
 ordinary full-track playback. The original files remain unchanged. The
 source-versioned preparation is opt-in: the preview shows how many selected
 tracks have been analyzed, and **Refresh picks** can use newly prepared
-alternatives. You can start immediately; a cold library may still play full
-songs. A single worker prioritizes live plans over a bounded optional batch
+alternatives. With prepared cues, Yam can look ahead across its short
+DJ queue for a compatible sequence instead of taking a promising transition
+that leads to a dead end. Your listening history, mood and exclusions still
+constrain those picks; actual joins are independently checked at playback.
+You can start immediately; a cold library may still play full songs. A single worker prioritizes live plans over a bounded optional batch
 of nearby personalized tracks (up to 30 minutes per track), with no default
 whole-library cue scan. A disposable private `dj-cues.db` in Yam's data
 directory stores up to 512 compact measured cue maps and local source/version

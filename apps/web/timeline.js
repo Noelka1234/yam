@@ -21,6 +21,8 @@ export function createTimeline({
   fallback,
   profile,
   trimQuietOutro = () => false,
+  progressive = () => false,
+  earlyPlan = () => null,
 }) {
   const rate = context.sampleRate
   const partSize = secondsPerPart * rate
@@ -88,7 +90,7 @@ export function createTimeline({
     const song = tracks.get(deck.id)
     const stream = '/api/stream/' + deck.id
     if (
-      !mp3 &&
+      !mp3 && !progressive() &&
       part === Math.floor(deck.from / partSize) &&
       song?.duration > 0 &&
       song.duration <= maxDuration &&
@@ -131,7 +133,8 @@ export function createTimeline({
       if (trim + frames > buffer.length) throw Error('Incomplete audio')
     }
     const length = Math.min(partSize, frames - lead)
-    return { buffer, offset: lead + trim, length, last: frames - lead <= partSize }
+    return { buffer, offset: lead + trim, length, last: frames - lead <= partSize,
+      version: response.headers.get("X-Yam-Source-Version") }
   }
 
   function make(id, position = 0) {
@@ -146,6 +149,8 @@ export function createTimeline({
       nodes: new Set(),
       through: null,
       end: null,
+      version: null,
+      rejectedEarly: null,
     }
   }
 
@@ -176,7 +181,31 @@ export function createTimeline({
     return Math.max(active.from, Math.min(now(), active.through) - active.origin) / rate
   }
 
+  function earlyKey(plan) {
+    return plan && `${plan.from}:${plan.to}:${plan.sourceVersion}:${plan.targetVersion}:${plan.start}:${plan.end}`
+  }
+
+  function viableEarly(plan, deck, block, ready) {
+    if (!plan || !active || plan.from !== active.id || plan.to !== deck.id ||
+        !active.version || block.version !== plan.targetVersion ||
+        active.version !== plan.sourceVersion || deck.from !== 0 ||
+        active.origin == null || !Number.isFinite(plan.start) || !Number.isFinite(plan.end)) return null
+    const start = active.origin + Math.round(plan.start * rate)
+    const boundary = active.origin + Math.round(plan.end * rate)
+    const overlap = boundary-start
+    if (overlap < rate*1.4 || overlap > rate*4 || start < ready+rate*.12 ||
+        active.through < boundary || active.soloAt > start ||
+        block.length < overlap + rate*.25 ||
+        (block.last && block.length < overlap*2) ||
+        (active.end != null && boundary >= active.end)) return null
+    return {start,boundary}
+  }
+
   function schedule(deck, block) {
+    if (block.version) {
+      if (deck.version && deck.version !== block.version) throw Error('Audio source changed')
+      deck.version = block.version
+    }
     const partStart = deck.part * partSize
     const skip = Math.max(0, deck.from - partStart)
     const length = block.length - skip
@@ -184,7 +213,13 @@ export function createTimeline({
     const ready = now() + Math.ceil(rate * 0.045)
     let start = deck.through ?? ready
     let join = null
-    if (deck === upcoming && deck.through === null) {
+    if (deck === upcoming && deck.through === null && deck.early) {
+      const timing = viableEarly(deck.early, deck, block, ready)
+      if (!timing) throw Error('Measured DJ join no longer ready')
+      start = timing.start
+      deck.soloAt = timing.boundary
+      join = { predecessor: active, boundary: timing.boundary, early: true }
+    } else if (deck === upcoming && deck.through === null) {
       // A verified silent tail is optional. Only shorten a Smart + Gapless
       // join after its successor decoded, with enough scheduling headroom.
       // The untrimmed source remains available if the plan is cancelled.
@@ -233,6 +268,7 @@ export function createTimeline({
     // A stalled connection may miss the render deadline. Resume from the
     // first unsent frame without dropping samples or counting the stall.
     if (start < now()) {
+      if (join?.early) throw Error("Measured DJ render deadline passed")
       start = now() + Math.ceil(rate * .045)
       // If the render clock passed our planned overlap during preparation,
       // retain the original ending rather than scheduling an inverted fade.
@@ -260,7 +296,11 @@ export function createTimeline({
     if (join) {
       const {predecessor, boundary} = join
       scheduleBlend(predecessor.gain.gain, deck.gain.gain, start / rate, boundary / rate)
-      if (boundary < predecessor.end) {
+      if (join.early) {
+        // Keep the original EOF until the incoming deck actually becomes
+        // audible. Cancelling beforehand leaves a fully playable original.
+        deck.earlyBoundary = boundary
+      } else if (boundary < predecessor.end) {
         predecessor.untrimmedEnd = predecessor.end
         predecessor.end = boundary
       }
@@ -299,6 +339,7 @@ export function createTimeline({
     try {
       const block = await decode(deck, deck.part)
       if (deck.abort.signal.aborted) throw Error('Cancelled')
+      if (deck !== active && deck !== upcoming) return
       schedule(deck, block)
     } catch {
       if (deck !== active && deck !== upcoming) return
@@ -325,7 +366,8 @@ export function createTimeline({
       tail = active
       active = upcoming
       upcoming = null
-      tail.finish = advance(active.index)
+      if (active.earlyBoundary != null) tail.end = active.earlyBoundary
+      tail.finish = advance(active.index, active.earlyBoundary != null)
       finishTail(time)
     }
     if (active.failed) {
@@ -338,8 +380,33 @@ export function createTimeline({
       active.announced = true
       started()
     }
-    if (active.end === null) void fill(active)
-    else {
+    if (upcoming?.early && upcoming.failed) {
+      active.rejectedEarly = earlyKey(upcoming.early)
+      retire(upcoming)
+      upcoming = null
+    }
+    if (!upcoming && progressive() && active.announced && active.origin != null) {
+      const choice = next(), plan = earlyPlan()
+      if (choice && plan?.from === active.id && plan.to === choice.id &&
+          earlyKey(plan) !== active.rejectedEarly && active.version === plan.sourceVersion) {
+        const start = active.origin + Math.round(plan.start*rate)
+        const boundary = active.origin + Math.round(plan.end*rate)
+        // Do not touch outgoing gain until the necessary outgoing frames and
+        // enough incoming decoded data exist. Begin preparation within 12s.
+        if (start-time > rate*.6 && start-time < rate*12 &&
+            active.through >= boundary && (active.end == null || boundary < active.end)) {
+          upcoming = make(choice.id)
+          upcoming.index = choice.index
+          upcoming.setting = pairOverlap(active.id, choice.id, fade)
+          upcoming.early = {...plan}
+          upcoming.plannedOverlap = plan.end-plan.start
+        }
+      }
+    }
+    if (active.end === null) {
+      if (!upcoming?.early || upcoming.start == null) void fill(active)
+      if (upcoming?.early) void fill(upcoming)
+    } else {
       const choice = !upcoming && next()
       if (choice) {
         upcoming = make(choice.id)
@@ -373,7 +440,8 @@ export function createTimeline({
     if (upcoming) {
       const choice = next()
       if (choice?.id === upcoming.id && !upcoming.failed &&
-          upcoming.setting === pairOverlap(active.id, choice.id, fade)) {
+          (upcoming.early ? earlyKey(upcoming.early) === earlyKey(earlyPlan()) &&
+             progressive() : upcoming.setting === pairOverlap(active.id, choice.id, fade))) {
         upcoming.index = choice.index
         return
       }
@@ -396,6 +464,7 @@ export function createTimeline({
     stop,
     position,
     replan,
+    get canRerank() { return !upcoming && !tail },
     get running() {
       return !!active && !paused
     },

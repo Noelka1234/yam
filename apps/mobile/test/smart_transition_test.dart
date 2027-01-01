@@ -143,6 +143,42 @@ class _PcmDeck extends _Deck implements PcmSpliceDeck {
   }
 }
 
+class _SectionDeck extends _PcmDeck implements DjSectionSpliceDeck {
+  _SectionDeck() : super(() {});
+  int sectionRenders = 0;
+  bool rejectSection = false;
+  @override
+  Future<bool> prepareDjSectionSplice(AudioSource outgoing,
+      Duration outgoingDuration, AudioSource incoming, DjSection section) {
+    sectionRenders++;
+    if (rejectSection) return Future.value(false);
+    return preparePcmSplice(outgoing,section.end,incoming,section.overlap);
+  }
+}
+
+class _SectionApi extends YamClient {
+  _SectionApi() : super(Uri.parse('https://yam.example'));
+  final sent = <(String,String,Json)>[];
+  @override
+  Future<Json> send(String path,{String method = 'POST',Json data = const {}}) async {
+    sent.add((path,method,data));
+    if (path == 'dj') return {'tracks':[1,2,3,4]};
+    if (path == 'dj/plan' && data['sections'] == true) {
+      return {'current':1,'ranked':[{
+        'id':2,'sourceVersion':'a'*64,'targetVersion':'b'*64,
+        'sourceETag':'"1-2"','targetETag':'"3-4"',
+        'candidates':[{'start':100.0,'end':102.5}],
+      }]};
+    }
+    if (path == 'dj/plan') {
+      return {'current':data['current'],'ranked':[
+        for(final id in data['choices'] as List) {'id':id,'reasons':[]},
+      ]};
+    }
+    return {'play':sent.length,'revision':'revision'};
+  }
+}
+
 class _Focus implements PlaybackSession {
   final events = StreamController<AudioInterruptionEvent>.broadcast();
   final unplugged = StreamController<void>.broadcast();
@@ -264,6 +300,67 @@ class _Fixture {
 }
 
 void main() {
+  for(final mode in ['handoff','reject','seek']) {
+    test('Experimental native DJ uses measured PCM boundary with safe fallback: $mode', () async {
+      final decks = <_SectionDeck>[];
+      final mixer = DeckMixer(() {
+        final deck = _SectionDeck()..duration=const Duration(seconds:220);
+        if (decks.isNotEmpty && mode=='reject') deck.rejectSection=true;
+        decks.add(deck);
+        return deck;
+      },enableSmart:true,enableDjSections:true);
+      final player = YamPlayer(mixer), api = _SectionApi();
+      final dir = await Directory.systemTemp.createTemp('yam-section-test');
+      final songs = List.generate(4,(i)=>_song(i+1,changes:{'duration':220}));
+      final catalogue = Catalogue(songs);
+      player.attach(api,DeviceFiles(dir,'c'*32),
+        Profile.fromJson({'name':'Experimental','profileKey':'c'*32}),catalogue);
+      addTearDown(() async {
+        await player.stop();
+        player.dispose();
+        api.close();
+        await dir.delete(recursive:true);
+      });
+      await player.startDj('auto',catalogue,mixTransitions:true,earlyTransitions:true);
+      await settle();
+      expect(player.djEarlySections,isTrue);
+      expect(api.sent.any((r)=>r.$1=='dj/plan'&&r.$3['sections']==true),isTrue);
+      final old=decks.first;
+      old.at(77);
+      await settle();
+      expect(decks,hasLength(2));
+      final spare=decks.last;
+      expect(spare.sectionRenders,1);
+      expect(old.playing,isTrue);
+      if (mode=='reject') {
+        old.at(100);
+        await settle();
+        expect(old.playing,isTrue);
+        expect(player.current?.id,1);
+        expect(spare.mixed,isFalse);
+      } else if (mode=='seek') {
+        await player.seek(const Duration(seconds:140));
+        await settle();
+        expect(player.current?.id,1);
+        expect(old.playing,isTrue);
+        expect(spare.playing,isFalse);
+      } else {
+        expect(spare.mixed,isTrue);
+        expect(spare.mixStart,const Duration(seconds:100));
+        old.at(100);
+        await settle();
+        expect(old.playing,isFalse);
+        expect(spare.playing,isTrue);
+        expect(player.current?.id,1);
+        spare.pcmAdvance();
+        await settle();
+        expect(player.current?.id,2);
+        expect(player.position,const Duration(milliseconds:2500));
+        expect(api.sent.where((r)=>r.$2=='PUT'&&r.$3['outcome']!=null),isEmpty);
+      }
+    });
+  }
+
   test('Finite PCM splice advances exactly once at native clip boundary', () async {
     final f = _Fixture(pcm: true);
     await f.start(offline: true);

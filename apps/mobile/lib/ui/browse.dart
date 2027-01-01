@@ -260,7 +260,7 @@ class _DjCard extends StatefulWidget {
 class _DjCardState extends State<_DjCard> {
   String mood = 'auto', style = 'balanced';
   DjPlan? plan;
-  bool mixTransitions = true;
+  bool mixTransitions = true, earlyTransitions = false;
   String? error;
   bool loading = false, live = false, all = false, started = false, playing = false;
   Library? _library;
@@ -280,7 +280,10 @@ class _DjCardState extends State<_DjCard> {
     mood = player.djMood ?? 'auto';
     style = player.djStyle ?? player.djDiscovery;
     live = player.djMood != null;
-    if (live) mixTransitions = player.policy.enabled;
+    if (live) {
+      mixTransitions = player.policy.enabled;
+      earlyTransitions = player.djEarlySections;
+    }
     plan = null; error = null; loading = false; started = false; all = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !live && !started) unawaited(_preview());
@@ -310,7 +313,7 @@ class _DjCardState extends State<_DjCard> {
     setState(() => playing = true);
     try {
       await library.player.startDj(mood, library.catalogue, discovery: style, preview: current,
-          mixTransitions: mixTransitions);
+          mixTransitions: mixTransitions, earlyTransitions: earlyTransitions);
       if (mounted && library.player.djMood != null) {
         setState(() { plan = null; live = true; all = false; });
       }
@@ -380,6 +383,16 @@ class _DjCardState extends State<_DjCard> {
                   const Padding(
                     padding: EdgeInsets.only(top: 10),
                     child: Text('Standard playback · Smart mixing is not yet available on this device.'),
+                  ),
+                if (player.supportsDjSections)
+                  SwitchListTile(
+                    key: const ValueKey('dj-early-sections'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Shorter DJ set (experimental)'),
+                    subtitle: const Text('Measured section joins when verified original audio is ready.'),
+                    value: active ? player.djEarlySections : earlyTransitions,
+                    onChanged: active || playing || !mixTransitions ? null :
+                        (enabled) => setState(() => earlyTransitions = enabled),
                   ),
                 const SizedBox(height: 12),
                 if (active) ...[

@@ -83,7 +83,7 @@ jobs:
           node tests/handoff_player.mjs
           node tests/replay_view.mjs
           node --test tests/smart_transition.test.mjs
-          node --test tests/quiet_outro_timeline.test.mjs
+          node --test tests/quiet_outro_timeline.test.mjs tests/dj_progressive_timeline.test.mjs
           node --test tests/native_background_player.test.mjs
           node --test tests/transition_editor.test.mjs
           node --test website/demo/demo.test.cjs
@@ -95,6 +95,7 @@ jobs:
           python -m tests.smart_controls_browser
           python -m tests.transition_editor_browser
           python -m tests.dj_browser
+          python -m tests.dj_progressive_browser
           python -m tests.taste_browser
           python -m tests.timed_mix_browser
           python -m tests.autoplay_browser

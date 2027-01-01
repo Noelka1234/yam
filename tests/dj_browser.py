@@ -118,16 +118,19 @@ def exercise(url):
             const {playback} = await (await fetch('/api/me')).json();
             return playback.queue.length > 6 && playback.index >= 3;
         }""")
-        assert requests[-1]["seed"] == first[-1]
+        assert requests[-1]["seed"] in first, "Refill seed remains an already selected song"
         assert requests[-1]["discovery"] == "discover"
         assert set(requests[-1]["exclude"]) == set(first)
         state = p.request.get(url + "api/me").json()["playback"]
-        assert state["queue"][:6] == first
+        assert set(first) <= set(state["queue"]), "Uncommitted order may adapt; preview membership remains"
+        assert state["queue"][0] == first[0], "Already-started track must remain committed"
         p.locator('#nav [data-act="home"]').click()
         p.get_by_role("heading", name="Recently added", exact=True).wait_for()
         assert p.locator(".dj-section").count() == 0
         assert p.locator('body').evaluate("el => el.classList.contains('playing')")
-        assert p.request.get(url + "api/me").json()["playback"]["queue"] == state["queue"]
+        after = p.request.get(url + "api/me").json()["playback"]
+        assert after["queue"][:state["index"]+1] == state["queue"][:state["index"]+1]
+        assert set(state["queue"]) <= set(after["queue"]), "Navigation never discards the DJ session"
         p.locator('#nav [data-act="mixes"]').click()
         p.get_by_text("In this session", exact=True).wait_for()
         assert p.locator(".dj-tracks li").count() >= 2

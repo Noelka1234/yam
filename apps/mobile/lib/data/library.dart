@@ -390,6 +390,7 @@ class Library extends ChangeNotifier {
     tasteRevision++;
     notifyListeners();
     await refresh(all: false);
+    player.djFeedback();
   }
 
   Future<List<Song>> radio(Song song) async {
@@ -408,6 +409,7 @@ class Library extends ChangeNotifier {
     await online.send('likes/$id', method: liked ? 'DELETE' : 'PUT');
     liked ? listener.likes.remove(id) : listener.likes.add(id);
     notifyListeners();
+    if (profile == listener) player.djFeedback();
   }
 
   void preview(String? value) {

@@ -20,7 +20,10 @@ class _DjSession {
   final Catalogue catalogue;
   final YamClient client;
   Completer<void>? pending;
-  bool exhausted = false;
+  bool exhausted = false, ranking = false;
+  int lastRankMs = -1, lastSectionMs = -1;
+  bool earlySections = false, sectionPending = false;
+  DjSection? section;
   TransitionPolicy transition = TransitionPolicy.off;
 }
 
@@ -53,13 +56,14 @@ class _PendingFile {
 }
 
 class _PreparedTrack {
-  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion, this.trimQuietOutro = false});
+  const _PreparedTrack(this.source, this.song, this.local, this.smart, this.overlap, {this.conversion, this.trimQuietOutro = false, this.section});
 
   final AudioSource source;
   final Song song;
   final bool local, smart, trimQuietOutro;
   final Duration overlap;
   final TemporaryConversion? conversion;
+  final DjSection? section;
 }
 
 class YamPlayer extends BaseAudioHandler with ChangeNotifier {
@@ -68,6 +72,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           (output is NativeOutput && Platform.isAndroid) {
     addListener(() { selection.value = (current?.id, order.index); });
     _updates = output.changes.listen((_) => _stateChanged());
+    if (supportsDjSections) {
+      _sectionUpdates = output.positions.listen((_) => unawaited(_requestDjSection()));
+    }
     _errors = output.errors.listen((_) {
       if (_autoplayPending) {
         unawaited(stop().then((_) => save()));
@@ -79,6 +86,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
   }
 
   final Output output;
+  StreamSubscription<Duration>? _sectionUpdates;
   // Playback controls can change without invalidating every visible song row.
   final selection = ValueNotifier<(int?, int)>((null, 0));
   // Only Android's affected native decoder uses materialized conversions.
@@ -206,6 +214,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   bool get supportsGapless => _gaplessOutput != null;
   bool get gapless => supportsGapless && _gapless;
+  bool get supportsDjSections => output is DeckMixer && (output as DeckMixer).supportsDjSections;
+  bool get djEarlySections => _dj?.earlySections ?? false;
+
   bool get supportsSmartTransitions {
     final engine = output;
     return engine is SmartOutput && engine.supportsSmartTransitions;
@@ -320,6 +331,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       // or setting EQ uses the established direct playback path.
       final outgoing = current;
       final selected = policy;
+      final candidate = _dj?.section;
+      final section = candidate != null && supportsDjSections && candidate.from == outgoing?.id &&
+          candidate.to == song?.id && candidate.start > position + const Duration(seconds: 3) &&
+          selected.preset == TransitionPreset.auto && !_local && !_converted
+          ? candidate : null;
       final useSmart = supportsSmartTransitions && engine is SmartOutput &&
           selected.enabled && outgoing?.id != song?.id;
       final trimQuietOutro = useSmart && gapless && selected.preset == TransitionPreset.auto &&
@@ -348,7 +364,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       final existing = _prepared;
       if (allowed && _preparedReady && existing != null &&
           existing.song == song && existing.smart == useSmart && existing.overlap == overlap &&
-          existing.trimQuietOutro == trimQuietOutro) {
+          existing.trimQuietOutro == trimQuietOutro && existing.section == section) {
         if (existing.conversion != null && _matchesNextConversion(song, eq)) return;
         if (useSmart && !existing.local && existing.conversion == null) return;
         final file = _files?.audio(song.id);
@@ -425,7 +441,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             : YamSource(_api!, song.id, convert: false, eq: false,
                 offset: Duration.zero, onTransportFailure: _transportFailure);
         final prepared = _PreparedTrack(incoming, song, local, useSmart, overlap,
-            trimQuietOutro: trimQuietOutro);
+            trimQuietOutro: trimQuietOutro, section: local ? null : section);
         _prepared = prepared;
         _preparedReady = false;
         final refined = useSmart && outgoing != null
@@ -433,7 +449,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
         if (!valid()) return;
         final ready = useSmart
             ? await (engine is DeckMixer
-                  ? engine.prepareSmart(source, incoming, refined, trimQuietOutro: trimQuietOutro)
+                  ? engine.prepareSmart(source, incoming, refined, trimQuietOutro: trimQuietOutro, section: prepared.section)
                   : engine.prepareSmart(source, incoming, refined))
             : await engine.prepareNext(source, incoming);
         if (_prepared == prepared) {
@@ -463,7 +479,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     if (active == null || active == _nativeCurrent) return true;
     final previous = _prepared;
     final next = order.next(automatic: true);
-    _finishEvent('finish');
+    if (engine is DeckMixer && engine.takeDjSectionHandoff()) {
+      _event = null; // An intentional shorter set is neither a finish nor a skip.
+    } else {
+      _finishEvent('finish');
+    }
     if (next == null) {
       unawaited(stop().then((_) => save()));
       return false;
@@ -546,6 +566,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     String discovery = 'balanced',
     DjPlan? preview,
     bool mixTransitions = false,
+    bool earlyTransitions = false,
   }) async {
     final client = _api;
     if (client == null) throw const Failure('Reconnect to your server first.');
@@ -573,10 +594,130 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     final session = _DjSession(mood, discovery, catalogue, client);
     if (mixTransitions && supportsSmartTransitions) {
       session.transition = const TransitionPolicy(TransitionPreset.auto);
+      session.earlySections = earlyTransitions && supportsDjSections;
     }
     _rememberDjReasons(session, result, picks);
     _dj = session;
     await _load();
+  }
+
+  /// Keep the currently playing track and its first prepared successor
+  /// committed on both native platforms. Re-rank only a small later window
+  /// with the current profile's real listening signals. No section cut is
+  /// requested here: native renderers retain their existing safe timing.
+  void djFeedback() => unawaited(_rankDj(force: true));
+
+  Future<void> _requestDjSection() async {
+    final session = _dj, outgoing = current, incoming = nextTrack, engine = output;
+    if (session == null || !session.earlySections || session.sectionPending ||
+        !supportsDjSections || engine is! DeckMixer || engine.transitionInProgress ||
+        !session.transition.enabled || _api != session.client || _otherDevice ||
+        !_loaded || _loading || !playing || _local || _converted ||
+        _nativeCurrent is! YamSource || outgoing == null || incoming == null ||
+        outgoing.id == incoming.id || outgoing.duration-position < const Duration(seconds: 20)) {
+      return;
+    }
+    if (session.section?.from == outgoing.id && session.section?.to == incoming.id &&
+        session.section!.start > position) {
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now-session.lastSectionMs < 3500) return;
+    session.lastSectionMs = now;
+    session.sectionPending = true;
+    final serial = _serial, generation = order.generation, key = _profile?.key;
+    bool valid() => _dj == session && _api == session.client && _profile?.key == key &&
+        _serial == serial && order.generation == generation &&
+        current?.id == outgoing.id && nextTrack?.id == incoming.id &&
+        !engine.transitionInProgress && playing && session.transition.enabled;
+    try {
+      final result = await session.client.send('dj/plan',data: {
+        'current':outgoing.id,'choices':[incoming.id],
+        'sections':true,'after':position.inMilliseconds/1000,
+        'mood':session.mood,'discovery':session.discovery,
+      }).timeout(const Duration(seconds: 8));
+      if (!valid() || result['current'] != outgoing.id || result['ranked'] is! List) return;
+      for (final row in result['ranked'] as List) {
+        if (row is! Map || row['id'] != incoming.id || row['candidates'] is! List ||
+            row['sourceVersion'] is! String || row['targetVersion'] is! String ||
+            row['sourceETag'] is! String || row['targetETag'] is! String) {
+          continue;
+        }
+        for (final cue in row['candidates'] as List) {
+          if (cue is! Map || cue['start'] is! num || cue['end'] is! num ||
+              !(cue['start'] as num).isFinite || !(cue['end'] as num).isFinite) {
+            continue;
+          }
+          final from = (cue['start'] as num)*1000, to = (cue['end'] as num)*1000;
+          if (from<0 || to>outgoing.duration.inMilliseconds) continue;
+          final section = DjSection(outgoing.id,incoming.id,
+            Duration(milliseconds:from.round()), Duration(milliseconds:to.round()),
+            row['sourceVersion'],row['targetVersion'],row['sourceETag'],row['targetETag']);
+          if (section.validFor(outgoing.duration) &&
+              section.start > position + const Duration(seconds: 5)) {
+            if (!valid()) return;
+            session.section = section;
+            _planNext();
+            return;
+          }
+        }
+      }
+    } catch (_) {
+      // Optional analysis never interrupts the original source.
+    } finally { session.sectionPending = false; }
+  }
+
+  Future<void> _rankDj({bool force = false}) async {
+    final session = _dj, playingSong = current;
+    if (session == null || playingSong == null || session.ranking ||
+        _otherDevice || _api != session.client || order.shuffled ||
+        order.repeat != Repeat.off || !_loaded || _loading ||
+        !playing || order.index + 3 >= order.songs.length) {
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && now - session.lastRankMs < 3500) return;
+    session.lastRankMs = now;
+    session.ranking = true;
+    final serial = _serial, generation = order.generation;
+    final profile = _profile?.key, cursor = order.index;
+    final seed = order.songs[cursor + 1].id;
+    final choices = order.songs.skip(cursor + 2).take(4).map((s) => s.id).toList();
+    bool valid() => identical(_dj,session) && _api == session.client &&
+        _serial == serial && order.generation == generation &&
+        _profile?.key == profile && order.index == cursor &&
+        current?.id == playingSong.id && !_otherDevice && !order.shuffled &&
+        order.repeat == Repeat.off && playing;
+    try {
+      final result = await session.client.send('dj/plan',data: {
+        'current':seed, 'choices':choices, 'sections':false,
+        'mood':session.mood, 'discovery':session.discovery,
+      }).timeout(const Duration(seconds: 8));
+      if (!valid() || result['current'] != seed || result['ranked'] is! List) return;
+      final ranked = <int>[], reasons = <int,List<String>>{};
+      for (final row in result['ranked'] as List) {
+        if (row is! Map || row['id'] is! int) return;
+        final id = row['id'] as int;
+        if (!choices.contains(id) || ranked.contains(id)) return;
+        ranked.add(id);
+        if (row['reasons'] is List) {
+          reasons[id] = (row['reasons'] as List).whereType<String>().toList();
+        }
+      }
+      if (ranked.isEmpty) return;
+      ranked.addAll(choices.where((id) => !ranked.contains(id)));
+      if (!valid()) return;
+      session.reasons.addAll(reasons);
+      for (var i = 0; i < ranked.length; i++) {
+        final target = cursor + 2 + i;
+        final from = order.songs.indexWhere((s) => s.id == ranked[i], target);
+        if (from >= target) order.move(from, target);
+      }
+      notifyListeners();
+      unawaited(save());
+    } catch (_) {
+      // Older servers or failed optional analysis retain the committed order.
+    } finally { session.ranking = false; }
   }
 
   Future<void> _replenishDj() async {
@@ -615,6 +756,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
       notifyListeners();
       _planNext();
       unawaited(save());
+      unawaited(_rankDj());
     } catch (_) {
       if (_dj == session) {
         session.exhausted = true;
@@ -939,6 +1081,8 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     try {
       final result = (await _api!.send('history/$id'))['play'];
       unawaited(_replenishDj());
+      unawaited(_rankDj(force: true));
+      unawaited(_requestDjSection());
       return result;
     } catch (_) {
       return null;
@@ -959,6 +1103,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
             data: {'track': id, 'outcome': outcome},
           );
           unawaited(_replenishDj());
+          unawaited(_rankDj(force: true));
         } catch (_) {
           /* A missing outcome stays a weak play signal. */
         }
@@ -1508,6 +1653,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     _nativeCurrent = null;
     _updates.cancel();
     _errors.cancel();
+    _sectionUpdates?.cancel();
     final engine = output;
     if (engine is DeckMixer) {
       unawaited(engine.close().whenComplete(() async { await temporary?.dispose(); await nextTemporary?.dispose(); }));

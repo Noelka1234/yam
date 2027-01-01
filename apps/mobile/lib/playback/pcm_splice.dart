@@ -2,6 +2,32 @@ part of 'output.dart';
 
 // Deliberate build-only opt-in until the S9's native clipping seam is checked.
 const _experimentalPcm = bool.fromEnvironment('YAM_PCM_TRANSITIONS');
+// A second independent build-only gate: section splices use the existing
+// Android renderer, but require physical seam/decoder validation before release.
+const _experimentalDjSections = bool.fromEnvironment('YAM_DJ_SECTION_TRANSITIONS');
+
+class DjSection {
+  const DjSection(this.from,this.to,this.start,this.end,this.sourceVersion,
+      this.targetVersion,this.sourceETag,this.targetETag);
+  final int from,to;
+  final Duration start,end;
+  final String sourceVersion,targetVersion,sourceETag,targetETag;
+  Duration get overlap => end-start;
+  bool validFor(Duration duration) => start >= const Duration(seconds: 45) &&
+      end < duration-const Duration(seconds: 12) &&
+      overlap >= const Duration(milliseconds: 1400) &&
+      overlap <= const Duration(seconds: 4) &&
+      RegExp(r'^[0-9a-f]{64}$').hasMatch(sourceVersion) &&
+      RegExp(r'^[0-9a-f]{64}$').hasMatch(targetVersion) &&
+      RegExp(r'^"[0-9a-f]+-[0-9a-f]+"$').hasMatch(sourceETag) &&
+      RegExp(r'^"[0-9a-f]+-[0-9a-f]+"$').hasMatch(targetETag);
+}
+
+abstract interface class DjSectionSpliceDeck implements PcmSpliceDeck {
+  Future<bool> prepareDjSectionSplice(AudioSource outgoing, Duration outgoingDuration,
+      AudioSource incoming, DjSection section);
+}
+
 
 /// Capability for a finite, pre-rendered mix followed by the real successor
 /// on the same player. The temporary clip maps to the outgoing logical song;
@@ -59,12 +85,14 @@ bool _pcmSource(AudioSource? source) => _finiteFile(source) ||
 /// The temporary original remains available until its clipped native
 /// continuation is removed. Existing downloaded files are borrowed, not owned.
 class PcmStagedSource {
-  PcmStagedSource._(this.source, this._folder, this._original, this._length, this._etag);
+  PcmStagedSource._(this.source, this._folder, this._original, this._length, this._etag, [this._version]);
   final UriAudioSource source;
   final Directory? _folder;
   final YamSource? _original;
   final int? _length;
-  final String? _etag;
+  final String? _etag, _version;
+  bool matchesDjStamp(String version, String etag) =>
+      _version == version && _etag == etag && _original?.matchesDjStamp(version,etag) == true;
   bool get matchesCurrent => _original == null ||
       (_original._sourceLength == null || _original._sourceLength == _length) &&
       (_original._etag == null || _original._etag == _etag);
@@ -98,7 +126,8 @@ class PcmSourceStager {
     final checked = YamSource(logical.client, logical.id, convert: false, eq: false,
         offset: Duration.zero)
       .._sourceLength = logical._sourceLength
-      .._etag = logical._etag;
+      .._etag = logical._etag
+      .._sourceVersion = logical._sourceVersion;
     if (checked._sourceLength != null && checked._sourceLength! > _remaining) {
       throw const Failure('PCM staging exceeds the byte budget.');
     }
@@ -144,7 +173,8 @@ class PcmSourceStager {
       await sink.close();
       sink = null;
       final staged = PcmStagedSource._(AudioSource.file(file.path), folder, logical,
-          checked._sourceLength, checked._etag);
+          checked._sourceLength, checked._etag,
+          checked._sourceVersionConflict ? null : checked._sourceVersion);
       if (!staged.matchesCurrent) throw const Failure('Original changed during PCM staging.');
       complete = true;
       return staged;

@@ -501,7 +501,7 @@ class Recommendations:
                 f'Measured local sound fits the {title} mood.'))
         return result
 
-    def dj(self, mood, seed=None, exclude=(), discovery="balanced"):
+    def dj(self, mood, seed=None, exclude=(), discovery="balanced", include=None):
         """A small, fresh session queue using the latest profile history.
 
         Keep both a taste and a local musical-flow signal: repeatedly choosing
@@ -509,6 +509,8 @@ class Recommendations:
         include the already scheduled songs, not the listener's entire history.
         """
         remaining = self.eligible & (self.ids != seed) & ~np.isin(self.ids, list(exclude))
+        if include is not None:
+            remaining &= np.isin(self.ids, list(include))
         if not remaining.any():
             return {"mood": mood, "mode": "metadata", "tracks": [],
                     "discovery": discovery, "reasons": {}}

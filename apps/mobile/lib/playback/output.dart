@@ -36,7 +36,11 @@ class YamSource extends StreamAudioSource {
   final Duration offset;
   final void Function(YamSource source, String reason)? onTransportFailure;
   int? _sourceLength;
-  String? _etag;
+  String? _etag, _sourceVersion;
+  bool _sourceVersionConflict = false;
+  bool matchesDjStamp(String version, String etag) =>
+      !_sourceVersionConflict && _sourceLength != null && _sourceVersion == version &&
+      _etag == etag && !etag.startsWith('W/');
   int _readEpoch = 0;
   bool _reported = false;
 
@@ -141,6 +145,13 @@ class YamSource extends StreamAudioSource {
     }
     if (!convert) {
       final tag = r.headers.value(HttpHeaders.etagHeader);
+      final version = r.headers.value('X-Yam-Source-Version');
+      if (_sourceVersion != null && version != _sourceVersion) {
+        _sourceVersionConflict = true;
+      }
+      _sourceVersion ??= version;
+      // A missing optional DJ validator disables early joins, not ordinary
+      // playback. Existing length and ETag checks still fence source changes.
       if (requireValidator && (tag == null || tag.startsWith('W/'))) {
         return _reject(r, epoch, 'PCM original requires a stable version validator.');
       }
@@ -263,7 +274,7 @@ class LocalEqController {
   }
 }
 
-class _NativeDeck implements PcmSpliceDeck {
+class _NativeDeck implements DjSectionSpliceDeck {
   _NativeDeck({required bool automaticFocus, required LocalEqController eq})
       : _eq = eq, _owner = eq.newOwner(), _player = AudioPlayer(
           handleInterruptions: automaticFocus,
@@ -330,7 +341,26 @@ class _NativeDeck implements PcmSpliceDeck {
 
   @override
   Future<bool> preparePcmSplice(AudioSource outgoing, Duration outgoingDuration,
-      AudioSource incoming, Duration overlap, {bool trimQuietOutro = false}) async {
+      AudioSource incoming, Duration overlap, {bool trimQuietOutro = false}) =>
+      _prepareSplice(outgoing, outgoingDuration, incoming, overlap, trimQuietOutro: trimQuietOutro);
+
+  @override
+  Future<bool> prepareDjSectionSplice(AudioSource outgoing, Duration outgoingDuration,
+      AudioSource incoming, DjSection section) async {
+    // Only original authenticated streams are eligible. Cached downloads and
+    // converted streams do not prove the same server source identity.
+    if (outgoing is! YamSource || incoming is! YamSource ||
+        !outgoing.matchesDjStamp(section.sourceVersion,section.sourceETag) ||
+        !incoming.matchesDjStamp(section.targetVersion,section.targetETag) ||
+        outgoing.id != section.from || incoming.id != section.to) {
+      return false;
+    }
+    return _prepareSplice(outgoing,outgoingDuration,incoming,section.overlap,section:section);
+  }
+
+  Future<bool> _prepareSplice(AudioSource outgoing, Duration outgoingDuration,
+      AudioSource incoming, Duration overlap, {bool trimQuietOutro = false,
+      DjSection? section}) async {
     final incomingDuration = duration;
     if (!supportsPcmSplice || !_pcmSource(outgoing) || !_pcmSource(incoming) ||
         incomingDuration == null || activeSource != incoming || playing ||
@@ -349,11 +379,16 @@ class _NativeDeck implements PcmSpliceDeck {
     try {
       from = await stager.stage(outgoing);
       to = await stager.stage(incoming);
+      if (section != null && (!from.matchesDjStamp(section.sourceVersion,section.sourceETag) ||
+          !to.matchesDjStamp(section.targetVersion,section.targetETag))) {
+        return false;
+      }
       if (render.cancelled || generation != _loadGeneration || activeSource != incoming) return false;
-      final result = await render.render(from.source, outgoingDuration - overlap, to.source, overlap,
+      final result = await render.render(from.source, section?.start ?? outgoingDuration - overlap, to.source, overlap,
           trimQuietOutro: trimQuietOutro, exactSilenceOnly: _eq.enabled);
       if (result == null) return false;
       (file, mixStart) = result;
+      if (section != null && (mixStart-section.start).abs() > const Duration(milliseconds: 20)) return false;
       if (render.cancelled || generation != _loadGeneration || activeSource != incoming ||
           !from.matchesCurrent || !to.matchesCurrent) {
         return false;
@@ -569,6 +604,7 @@ class NativeOutput extends DeckMixer implements LocalEqOutput {
   NativeOutput._(this._eq) : super(
       () => _NativeDeck(automaticFocus: !Platform.isAndroid, eq: _eq),
       enableSmart: Platform.isAndroid,
+      enableDjSections: Platform.isAndroid && _experimentalPcm && _experimentalDjSections,
       session: Platform.isAndroid ? _AndroidPlaybackSession() : null,
     );
   final LocalEqController _eq;

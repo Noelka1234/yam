@@ -13,15 +13,16 @@ import tempfile
 import time
 import wave
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 from aiohttp import web
 
-from . import artists, audio, bootstrap, lyrics, portraits, taste
+from . import artists, audio, bootstrap, dj_cues, lyrics, portraits, taste
 from .artist_page import artist_stats
-from .library import Library, connect
+from .library import Library, connect, file_stamp
 from .mixes import (AUTOPLAY_EXCLUSIONS, DJ_EXCLUSIONS, DJ_MOODS, DJ_STYLES,
-                    TIMED_CANDIDATES, autoplay_batch, daily_mixes, dj_batch,
+                    TIMED_CANDIDATES, Recommendations, autoplay_batch, daily_mixes, dj_batch,
                     song_radio, timed_mix)
 from .replay import PERIODS, listening_report
 
@@ -33,6 +34,7 @@ HASH_SLOTS = web.AppKey("hash_slots", asyncio.Semaphore)
 ENCODERS = web.AppKey("encoders", asyncio.Semaphore)
 WAVEFORM_SLOT = web.AppKey("waveform_slot", asyncio.Semaphore)
 WAVEFORMS = web.AppKey("waveforms", dict)
+DJ_CUES = web.AppKey("dj_cues", dj_cues.CueCache)
 PRESENCE = web.AppKey("playback_presence", dict)
 PRESENCE_TTL = 45
 PRESENCE_PER_PROFILE = 16
@@ -753,6 +755,63 @@ async def dj(request):
     ))
 
 
+@routes.post("/api/dj/plan")
+async def dj_plan(request):
+    """Plan a bounded set of uncommitted successor candidates, never a queue
+    mutation. Personal rank comes from the authenticated user's live taste.
+    Decoder work is asynchronous and only requested by opt-in DJ."""
+    body=request[BODY]
+    seed,choices,after=body.get("current"),body.get("choices"),body.get("after",0)
+    mood,style=body.get("mood","auto"),body.get("discovery","balanced")
+    sections=body.get("sections",True)
+    require(type(sections) is bool)
+    valid_id=lambda v:type(v) is int and 0<v<2**63
+    require(valid_id(seed) and isinstance(choices,list) and 1<=len(choices)<=4
+            and all(valid_id(x) and x!=seed for x in choices)
+            and len(set(choices))==len(choices), "Choose up to four DJ successors")
+    require(type(after) in (int,float) and math.isfinite(after) and 0<=after<=dj_cues.MAX_SECONDS)
+    require(isinstance(mood,str) and mood in DJ_MOODS and isinstance(style,str) and style in DJ_STYLES)
+    db=request.app[DB]
+    states={}
+    versions={}
+    etags={}
+    for tid in (seed,*choices):
+        if not sections:
+            states[tid]={"status":"disabled"}
+            continue
+        row=db.execute("SELECT id,root,path,stamp,duration FROM available_tracks WHERE id=?",(tid,)).fetchone()
+        if not row or not row["duration"] or not 8<=row["duration"]<=dj_cues.MAX_SECONDS:
+            states[tid]={"status":"unavailable"}
+            continue
+        root,path=Path(row["root"]),Path(row["path"])
+        try:
+            if (root not in request.app[LIB].roots or path.resolve()!=path
+                    or not path.is_relative_to(root) or not path.is_file()
+                    or file_stamp(path)!=row["stamp"]):
+                raise ValueError("Source unavailable")
+        except (OSError,ValueError):
+            states[tid]={"status":"unavailable"}
+            continue
+        stamp=row["stamp"]
+        versions[tid]=dj_cues.source_version(tid,stamp)
+        etags[tid]=dj_cues.source_etag(stamp)
+        states[tid]=request.app[DJ_CUES].request(tid,path,stamp)
+    rank=await asyncio.to_thread(lambda:Recommendations(request.app[LIB].data,
+        request[UID],datetime.now(timezone.utc)).dj(mood,seed,(),style,include=choices))
+    rows=[]
+    for tid in rank["tracks"]:
+        source,sink=states[seed],states[tid]
+        result={"id":tid,"sourceVersion":versions.get(seed),"targetVersion":versions.get(tid),"sourceETag":etags.get(seed),"targetETag":etags.get(tid),
+                "sourceStatus":source["status"],"targetStatus":sink["status"],
+                "reasons":rank["reasons"].get(str(tid),[]),"candidates":[]}
+        if source["status"]==sink["status"]=="ready":
+            result.update(dj_cues.pair_plan(source["map"],sink["map"],after))
+            result["sourceCounts"]=source["map"]["counts"]
+            result["targetCounts"]=sink["map"]["counts"]
+        rows.append(result)
+    return reply({"current":seed,"ranked":rows},headers={"Cache-Control":"private, no-store"})
+
+
 @routes.get("/api/radio/{id}")
 async def radio(request):
     result = await asyncio.to_thread(
@@ -1039,6 +1098,7 @@ def mp3_timing(data):
 
 
 async def audio_window(request, path):
+    stamp = file_stamp(path)
     part = int(request.query["part"])
     rate = int(request.query.get("rate", "48000"))
     fmt = request.query.get("format", "wav")
@@ -1118,10 +1178,12 @@ async def audio_window(request, path):
             except (wave.Error, EOFError):
                 raise Problem("No audio in this window", 416)
     require(frames > lead * rate, "No audio in this window", 416)
+    require(file_stamp(path) == stamp, "Source changed during decode", 409)
     return web.Response(
         body=data,
         content_type="audio/mpeg" if mp3 else "audio/wav",
         headers={
+            "X-Yam-Source-Version": dj_cues.source_version(item_id(request),stamp),
             "X-Yam-Frames": str(frames),
             "X-Yam-Coded-Frames": str(coded),
             "X-Yam-Skip": str(skip),
@@ -1244,7 +1306,8 @@ async def stream(request):
         "flac": "audio/flac",
     }
     # FileResponse handles HEAD, validators, byte ranges, and kernel sendfile.
-    return web.FileResponse(path, headers={"Content-Type": types[row["format"]]})
+    return web.FileResponse(path, headers={"Content-Type": types[row["format"]],
+        "X-Yam-Source-Version": dj_cues.source_version(item_id(request), file_stamp(path))})
 
 
 @routes.get("/custom-host")
@@ -1283,6 +1346,7 @@ async def lifecycle(app):
     library.refresh.set()
     library.analysis_requested.set()
     await asyncio.gather(task, analysis)
+    await app[DJ_CUES].close()
     app[DB].close()
 
 
@@ -1332,6 +1396,7 @@ def create_app():
     app[ENCODERS] = asyncio.Semaphore(3)
     app[WAVEFORM_SLOT] = asyncio.Semaphore(1)
     app[WAVEFORMS] = {}
+    app[DJ_CUES] = dj_cues.CueCache(file_stamp)
     app[PRESENCE] = {}
     app.add_routes(routes)
     app.on_response_prepare.append(headers)

@@ -56,6 +56,12 @@ export function createPlayer({
     following = false,
     interacted = false
   let dj = null, djRequest = 0
+  const deadline = async (promise,ms=8000) => {
+    let timer
+    try { return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('DJ request timed out')),ms)})]) }
+    finally { clearTimeout(timer) }
+  }
+  const djCanMix = () => supported && !nativeBackground
   let autoplayRequest = 0, autoplayEnabled = true, soughtToEnd = false
   const autoplayPreference = 'yam.autoplay.' + profile
   try { autoplayEnabled = localStorage.getItem(autoplayPreference) !== 'false' } catch {}
@@ -71,14 +77,16 @@ export function createPlayer({
   }
   async function replenishDj() {
     const session = dj
-    if (!session || session.pending || session.exhausted || following || queue.length - index > 3) return
+    if (!session || session.exhausted || following || queue.length - index > 3) return
+    if (session.pending) return session.pending
     if (queue.length >= 1000) { session.exhausted = true; return }
-    session.pending = true
+    let settle
+    session.pending = new Promise(resolve => { settle = resolve })
     try {
-      const result = await api('dj', 'POST', {
+      const result = await deadline(api('dj', 'POST', {
         mood: session.mood, discovery: session.discovery,
         seed: queue.at(-1), exclude: queue.slice(),
-      })
+      }))
       // A user could have replaced the queue or another device could have
       // taken over while the recommendation request was in flight.
       if (dj !== session || following) return
@@ -90,7 +98,9 @@ export function createPlayer({
         if (Array.isArray(reasons)) session.reasons[id] = reasons.filter(r => typeof r === 'string')
       }
       queue.push(...appended)
-      queueChanged(true)
+      generation++
+      following = false
+      interacted = true
       replan()
       changed()
       save()
@@ -100,9 +110,9 @@ export function createPlayer({
         session.exhausted = true
         notify('Yam DJ could not find more songs. Your current queue is unchanged.')
       }
-    } finally { session.pending = false }
+    } finally { session.pending = null; settle() }
   }
-  async function startDj(mood, discovery = 'balanced', preview = null) {
+  async function startDj(mood, discovery = 'balanced', preview = null, options = {}) {
     cancelAutoplay()
     const request = ++djRequest
     const result = preview ?? await api('dj', 'POST', { mood, discovery })
@@ -121,7 +131,11 @@ export function createPlayer({
     queue = picks
     index = 0
     queueChanged()
-    dj = { mood, discovery, pending: false, exhausted: false, reasons: {} }
+    dj = { mood, discovery, pending: null, exhausted: false, reasons: {},
+      mix: options.mix !== false && djCanMix(),
+      early: options.early === true && options.mix !== false && djCanMix(),
+      plan: null, planner: false, lastPlan: 0, planTrack: null,
+    }
     for (const id of picks) {
       const reasons = result.reasons?.[id]
       if (Array.isArray(reasons)) dj.reasons[id] = reasons.filter(r => typeof r === 'string')
@@ -203,14 +217,14 @@ export function createPlayer({
     persistPolicy()
     if (scope === key) replan()
   }
-  const activePolicy = () => scope ? policies.get(scope) : temporary
+  const activePolicy = () => dj ? (dj.mix ? {preset:"smart",strength:"balanced",maxOverlap:4} : {preset:"off"}) : scope ? policies.get(scope) : temporary
   const overlap = () => {
     const value = activePolicy()
     if (!value) return !scope && mode === 'crossfade' ? fade : 0
     if (value.preset === 'smart') return smartSetting(value.strength, value.maxOverlap)
     return value.preset === 'off' ? 0 : value.seconds
   }
-  const useTimed = () => !nativeBackground && (scope || temporary ? !!overlap() || mode === 'gapless' : mode !== 'direct')
+  const useTimed = () => !nativeBackground && (dj ? dj.mix : scope || temporary ? !!overlap() || mode === 'gapless' : mode !== 'direct')
   const scheduledNext = () => useTimed() ? nextChoice() : null
   const isPlaying = () => (timed ? !!timeline?.running : !audio.paused)
   function replan() {
@@ -280,6 +294,7 @@ export function createPlayer({
           await api('history/' + result.play, 'PUT', { track: event.track, outcome })
           listeningChanged()
           replenishDj()
+          void refreshDjPlan(true)
         })
         .catch((e) => notify(e.message))
   }
@@ -366,11 +381,72 @@ export function createPlayer({
       // Later skips may not be marked as early skips; a new play still
       // provides a weak signal and another chance to fill the queue.
       const session = dj
-      playEvent.promise.then(() => { if (dj === session) replenishDj() }).catch(() => {})
+      playEvent.promise.then(() => { if (dj === session) { replenishDj(); void refreshDjPlan(true) } }).catch(() => {})
     }
+  }
+  async function refreshDjPlan(force = false) {
+    const session = dj, source = current()?.id
+    if (!session || !source || following || repeat || order ||
+        session.planner || timeline?.canRerank === false || !isPlaying()) return
+    const choices = queue.slice(index+1,index+5)
+    if (!choices.length || position() >= current().duration - 8) return
+    const at = position(), now = Date.now()
+    const changedTrack = session.planTrack !== source
+    if (!force && !changedTrack && now-session.lastPlan < (session.plan ? 15000 : 3500)) return
+    if (changedTrack) session.plan = null
+    session.planTrack = source
+    session.lastPlan = now
+    session.planner = true
+    const originalGeneration = generation, originalRequest = autoplayRequest
+    try {
+      const result = await deadline(api('dj/plan','POST',{current:source,choices,after:at,
+        sections:session.early,mood:session.mood,discovery:session.discovery}))
+      if (session !== dj || source !== current()?.id || generation !== originalGeneration || autoplayRequest !== originalRequest ||
+          result?.current !== source || timeline?.canRerank === false || following ||
+          repeat || order || choices.some((id,i)=>queue[index+1+i]!==id) ||
+          !Array.isArray(result.ranked)) return
+      const ranked = result.ranked.filter(row=>choices.includes(row.id))
+      if (!ranked.length) return
+      let plan, selected = ranked[0]
+      if (session.early) {
+        // Only choose among the next four taste-ranked songs. Require a fully
+        // measured, source-versioned early join, not simply a BPM match.
+        for (const candidate of ranked) {
+          const cue = candidate.candidates?.find(c =>
+            Number.isFinite(c.start) && Number.isFinite(c.end) &&
+            c.start > position()+3 && c.end < current().duration-12 &&
+            c.end-c.start >= 1.4 && c.end-c.start <= 4 &&
+            typeof candidate.sourceVersion === 'string' &&
+            typeof candidate.targetVersion === 'string')
+          if (cue) {
+            selected = candidate
+            plan = {...cue,from:source,to:candidate.id,
+              sourceVersion:candidate.sourceVersion,targetVersion:candidate.targetVersion}
+            break
+          }
+        }
+      }
+      const updated = [selected.id,...ranked.map(row=>row.id).filter(id=>id!==selected.id)]
+      for (const id of choices) if (!updated.includes(id)) updated.push(id)
+      for (const row of ranked) if (Array.isArray(row.reasons))
+        session.reasons[row.id] = row.reasons.filter(r=>typeof r==='string')
+      if (plan) session.reasons[selected.id] = [
+        'Potential measured section blend (when both tracks are ready)',...(session.reasons[selected.id] || [])]
+      session.plan = plan || null
+      if (updated.some((id,i)=>id!==choices[i])) {
+        queue.splice(index+1,choices.length,...updated)
+        generation++
+        changed()
+        save()
+      }
+      timeline?.replan(overlap())
+      changed()
+    } catch { /* Optional local planning must not disrupt playback. */ }
+    finally { session.planner = false }
   }
   function tick() {
     if (!el('seek').matches(':active')) progress()
+    if (dj) void refreshDjPlan()
     if (isPlaying() && Date.now() - lastSave > 15000) save()
   }
   function fallback(at) {
@@ -380,6 +456,7 @@ export function createPlayer({
   function scheduled() {
     const graph = equalizer.wake(undefined, true)
     if (graph && ![44100, 48000].includes(graph.context.sampleRate)) return fallback(offset)
+    if (!graph && dj?.mix) { dj.mix = dj.early = false; return fallback(offset) }
     const create = graph ? createTimeline : createMediaTimeline
     timeline ??= create({
       tracks,
@@ -387,12 +464,14 @@ export function createPlayer({
       ...graph,
       profile,
       trimQuietOutro: () => mode === 'gapless',
+      progressive: () => !!dj?.early,
+      earlyPlan: () => dj?.early ? dj.plan : null,
       next: scheduledNext,
       queueNext: nextChoice,
       tick,
       fallback,
       started: beginHistory,
-      advance(target) {
+      advance(target, early = false) {
         const previous = playEvent || null
         playEvent = null
         index = target
@@ -401,7 +480,7 @@ export function createPlayer({
         changed()
         controls()
         save()
-        return () => report('finish', previous)
+        return () => { if (!early) report('finish', previous) }
       },
       ended(failed) {
         report('finish')
@@ -499,6 +578,7 @@ export function createPlayer({
     const at = Math.max(0, Math.min(seconds, current().duration))
     cancelAutoplay()
     soughtToEnd = at === current().duration
+    if (dj) { dj.plan = null; dj.planTrack = null; dj.lastPlan = 0 }
     if (timed && soughtToEnd && isPlaying()) {
       report('finish')
       return step(1, true, false)
@@ -537,6 +617,16 @@ export function createPlayer({
       if (request === autoplayRequest) notify('Could not continue with similar songs.')
     }
   }
+  async function continueDjAtEnd(seed) {
+    const session = dj, token = ++autoplayRequest
+    if (!session || session.exhausted || !seed) return
+    await replenishDj()
+    if (dj !== session || token !== autoplayRequest || following || current()?.id !== seed) return
+    const next = nextChoice()
+    if (!next) return
+    index = next.index
+    load()
+  }
   function step(direction, auto = false, natural = auto && !soughtToEnd) {
     if (!queue.length) return
     if (auto) {
@@ -545,7 +635,7 @@ export function createPlayer({
         const seed = current()?.id
         load(false)
         save()
-        if (natural) return continueListening(seed)
+        if (natural) return dj ? continueDjAtEnd(seed) : continueListening(seed)
         return
       }
       index = choice.index
@@ -779,7 +869,10 @@ export function createPlayer({
     listPolicy, savePolicy,
     transitionScope: () => ({ key: scope, version: generation }),
     startDj,
-    djStatus() { return dj ? { mood: dj.mood, discovery: dj.discovery, tracks: queue.slice(index), exhausted: dj.exhausted } : null },
+    djStatus() { return dj ? { mood: dj.mood, discovery: dj.discovery, tracks: queue.slice(index),
+      exhausted: dj.exhausted, mix:dj.mix, early:dj.early } : null },
+    djCanMix,
+    djFeedback() { if (dj) void refreshDjPlan(true) },
     djReason(id = current()?.id) {
       return dj?.reasons?.[id]?.slice() || []
     },

@@ -616,6 +616,7 @@ function analysisText() {
   const retry = failed && me.admin ? ' Scan the library to retry.' : ''
   return `${done - failed} of ${total} songs analyzed.${failed ? ' Failed to analyze ' + failed + '.' + retry : ''}`
 }
+let djMix = true, djEarly = false
 let djDiscovery = 'balanced', djMood = 'auto', djPlan, djError, djLoading = false, djRequest = 0, djLive = false, djShowAll = false, djPaintKey
 const djMoods = [['auto', 'For me'], ['chill', 'Chill'], ['focus', 'Focus'], ['workout', 'Workout']]
 const djStyles = [['familiar', 'More familiar'], ['balanced', 'Balanced'], ['discover', 'Discover more']]
@@ -634,6 +635,10 @@ function djControls() {
       <p>Made for the moment. A personal session that adapts as you listen.</p>
       <div class="dj-preferences">${select('dj-mood', 'Mood', djMoods, djMood)}
       ${select('dj-discovery', 'Listening style for the next session', djStyles, djDiscovery)}</div>
+      ${player?.djCanMix() ? `<label class="dj-select"><input id="dj-mix" type="checkbox" ${(active?.mix ?? djMix) ? 'checked' : ''} ${active ? 'disabled' : ''}>Smart mixing</label>
+      <label class="dj-select"><input id="dj-early" type="checkbox" ${(active?.early ?? djEarly) ? 'checked' : ''} ${active || !djMix ? 'disabled' : ''}>Shorter DJ set (measured section joins)</label>` :
+       '<p>Standard playback · Smart mixing is not available on this device.</p>'}
+
       ${active
         ? `<div class="dj-live"><span></span>${player.playing ? 'DJ session playing' : 'DJ session paused'}</div><button class="secondary" data-act="refreshDj">Preview a new session</button>`
         : `<button class="primary dj-play" data-act="startDj" ${ready ? '' : 'disabled'}>${icon('play', 18)} Play DJ</button>`}
@@ -652,7 +657,7 @@ function updateDjCard() {
   const card = $('.dj-section')
   if (!card) return
   const active = djLiveStatus()
-  const key = JSON.stringify([djMood, djDiscovery, djLoading, djError, djShowAll, djPlan?.tracks, djRequest, active, active && player.playing])
+  const key = JSON.stringify([djMood, djDiscovery, djMix, djEarly, djLoading, djError, djShowAll, djPlan?.tracks, djRequest, active, active && player.playing])
   if (key === djPaintKey) return
   djPaintKey = key
   const focus = document.activeElement?.closest('.dj-section') ? document.activeElement : null
@@ -1436,6 +1441,7 @@ async function like(id, element) {
   if (!liked) burst(element, true)
   if (page === 'likes') render()
   scheduleMixRefresh()
+  player?.djFeedback()
 }
 function quick(open) {
   const group = $('.quick')
@@ -1564,7 +1570,7 @@ async function action(b) {
     case 'startDj': {
       if (!djPlan || djLoading || !djPlan.tracks.length) break
       const plan = djPlan
-      await player.startDj(djMood, djDiscovery, plan)
+      await player.startDj(djMood, djDiscovery, plan, {mix:djMix,early:djEarly})
       if (player.djStatus()) { djLive = true; djPlan = null; djShowAll = false; updateDjCard() }
       break
     }
@@ -1788,6 +1794,14 @@ document.addEventListener('click', (e) => {
   else if (!e.target.closest('.quick')) quick(false)
 })
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'dj-mix' || e.target.id === 'dj-early') {
+    if (e.target.id === 'dj-mix') {
+      djMix = e.target.checked
+      if (!djMix) djEarly = false
+    } else djEarly = e.target.checked
+    updateDjCard()
+    return
+  }
   if (e.target.id === 'dj-discovery' || e.target.id === 'dj-mood') {
     if (e.target.id === 'dj-discovery') djDiscovery = e.target.value
     else djMood = e.target.value

@@ -91,9 +91,24 @@ blend, or **Discover more** to prioritize songs outside your recent rotation.
 The DJ card shows your initial tracks, with artwork and selection evidence.
 Change the mood or listening style, or select **Refresh picks**, to preview
 a new plan without changing your queue or listening history. **Play DJ** starts
-the exact preview. Once playing, the card updates to show the current and
-upcoming tracks directly; future batches adapt to how you listen.
+the first previewed song and initial queue. Once playing, the card updates to show the current and
+upcoming tracks directly; the next few uncommitted choices and additional batches adapt to how you listen.
 These choices do not change ordinary mixes or your saved music library.
+
+In a supported Web Audio browser, **Smart mixing** is scoped to the DJ
+session. **Shorter DJ set (measured section joins)** is optional and off by
+default. When enabled, Yam analyzes local sections as needed, checks actual
+local beat phase, repeated-accent evidence where available, texture, level
+and harmonic compatibility, then tries a bounded fade into a prepared
+successor. This may leave a song earlier; it is not guaranteed to identify
+verses or choruses, and uncertain or unavailable analysis falls back to
+ordinary full-track playback. The original files remain unchanged. The
+source-versioned cache is in memory only, limited to one worker and tracks
+up to 30 minutes. iPhone Home Screen playback and native apps retain their
+existing capabilities; the measured early-join feature currently requires
+the supported browser renderer. A planned section transition does not create
+a false completed or skipped listen. Actual coverage depends on the library.
+
 Open Now Playing and select **Why this song?** to see the actual local
 recommendation evidence, such as a saved like, sound similarity, or a match to
 the selected mood. Reasons belong to the DJ session and are not invented by a

@@ -498,7 +498,8 @@ class _CoverState extends State<Cover> {
 }
 
 /// One static, dimmed artwork layer per screen. Lists aren't individually blurred.
-// Android's scrolling UI must never depend on full-screen GPU readbacks.
+// The cached artwork backdrop also keeps the Android and iPhone palette
+// consistent without full-screen GPU readbacks.
 // Cache six tiny prepared background rasters per profile's file store.
 final _softCoverCache = Expando<Map<Object, Future<Uint8List?>>>('glass backdrop');
 
@@ -653,16 +654,7 @@ class GlassBackdrop extends StatelessWidget {
                     final song = player.current ?? (songs.isEmpty ? null : songs.first);
                     return Opacity(
                       opacity: dark ? .29 : .30,
-                      child: context.liveGlassBlur ? ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(
-                          sigmaX: 24,
-                          sigmaY: 24,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.cover,
-                          child: song == null ? const Sleeve(0, size: 160) : Cover(song, size: 160),
-                        ),
-                      ) : SoftArtworkBackdrop(song),
+                      child: SoftArtworkBackdrop(song),
                     );
                   },
                 ),
@@ -678,12 +670,17 @@ class GlassBackdrop extends StatelessWidget {
 
 /// Limited compositing: curved rim, gentle specular highlight and real backdrop blur.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true});
+  const GlassPanel({super.key, required this.child, this.radius = 24, this.control = false, this.blur = true, this.anchored = false, this.overContent = false});
   final Widget child;
   final double radius;
   final bool control;
   // Large content regions can reuse the pre-softened artwork behind them.
   final bool blur;
+  // Edge-to-edge transport strip: one subtle upper highlight, no box rim.
+  final bool anchored;
+  // A glass surface over REAL scrolling content needs a stronger contrast
+  // tint than one over the already dim artwork backdrop. Keep it translucent.
+  final bool overContent;
   @override
   Widget build(BuildContext context) {
     if (!context.glassEnabled) {
@@ -692,14 +689,18 @@ class GlassPanel extends StatelessWidget {
     final dark = context.colors.brightness == Brightness.dark;
     final effects = context.glassEffects;
     final tintedControl = control && context.lightGlass;
-    final rim = Colors.white.withValues(alpha: tintedControl ? .55 : dark ? .48 : .88);
+    final rim = Colors.white.withValues(alpha: overContent && effects
+        ? (dark ? .34 : .48) : tintedControl ? .55 : dark ? .48 : .88);
+    final tint = overContent && effects
+        ? anchored
+            ? (dark ? context.colors.surface.withValues(alpha: .58) : context.colors.surface.withValues(alpha: .73))
+            : (dark ? context.colors.surface.withValues(alpha: .65) : context.glassControlFill)
+        : control ? context.glassControlFill : context.colors.surface.withValues(
+            alpha: effects ? (anchored ? (dark ? .14 : .22) : (dark ? .18 : .20)) : 1,
+          );
     final corner = BorderRadius.circular(radius);
     final panel = ColoredBox(
-      color: control
-          ? context.glassControlFill
-          : context.colors.surface.withValues(
-              alpha: effects ? (dark ? .18 : .20) : 1,
-            ),
+      color: tint,
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: effects
@@ -707,16 +708,16 @@ class GlassPanel extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: tintedControl ? .16 : dark ? .21 : .44),
+                    Colors.white.withValues(alpha: overContent ? (dark ? .04 : .10) : anchored ? (dark ? .10 : .20) : tintedControl ? .16 : dark ? .21 : .44),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: tintedControl ? .06 : dark ? .08 : .16),
+                    Colors.white.withValues(alpha: overContent ? (dark ? .02 : .04) : anchored ? (dark ? .04 : .08) : tintedControl ? .06 : dark ? .08 : .16),
                   ],
                   stops: const [0, .34, 1],
                 )
               : null,
-          border: Border.all(
-            color: effects ? rim : context.colors.outlineVariant,
-          ),
+          border: anchored ? Border(top: BorderSide(
+            color: effects ? rim.withValues(alpha: .18) : context.colors.outlineVariant,
+          )) : Border.all(color: effects ? rim : context.colors.outlineVariant),
           borderRadius: corner,
         ),
         child: Material(type: MaterialType.transparency, child: child),
@@ -724,7 +725,7 @@ class GlassPanel extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: corner,
-      child: blur && context.liveGlassBlur
+      child: blur && context.liveGlassBlur && !overContent
           ? BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
               child: panel,
@@ -787,13 +788,14 @@ class GlassAction extends StatelessWidget {
 }
 
 class Heading extends StatelessWidget {
-  const Heading(this.text, {super.key, this.action, this.onTap});
+  const Heading(this.text, {super.key, this.action, this.onTap, this.topSpacing = 24});
   final String text;
   final String? action;
   final VoidCallback? onTap;
+  final double topSpacing;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(gutter, 24, 12, 10),
+    padding: EdgeInsets.fromLTRB(gutter, topSpacing, 12, 10),
     child: Row(
       children: [
         Expanded(child: Text(text, style: context.display(29))),

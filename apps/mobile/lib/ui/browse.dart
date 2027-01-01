@@ -36,7 +36,10 @@ String _mixNote(Mix mix, List<Song> songs) => [
 
 
 class _Home extends StatefulWidget {
-  const _Home();
+  const _Home({this.bottomInset = 0});
+  // The iPhone glass chrome overlays this list. Padding its scroll CONTENT
+  // rather than clipping the viewport keeps the final rows reachable.
+  final double bottomInset;
   @override
   State<_Home> createState() => _HomeState();
 }
@@ -55,6 +58,7 @@ class _HomeState extends State<_Home> {
         : recent;
     final albums = catalogue.albums.values.take(14).toList();
     final wide = MediaQuery.sizeOf(context).width > 620;
+    const albumSize = 146.0;
     final actions = mix == null
         ? null
         : Wrap(
@@ -80,7 +84,7 @@ class _HomeState extends State<_Home> {
     return ListView(
       key: const PageStorageKey('home'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + widget.bottomInset),
       children: [
         if (library.offline)
           _offline(context)
@@ -203,14 +207,16 @@ class _HomeState extends State<_Home> {
             onTap: () => context.open(const _Albums()),
           ),
           SizedBox(
-            height: 208,
+            height: albumSize + 62,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: albums.length,
               padding: const EdgeInsets.symmetric(horizontal: gutter),
               separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (context, index) =>
-                  _AlbumTile(albums[index].firstWhere((s) => s.art != null, orElse: () => albums[index].first), 146),
+              itemBuilder: (context, index) => KeyedSubtree(
+                  key: ValueKey('home-album-$index'),
+                  child: _AlbumTile(albums[index].firstWhere((s) => s.art != null, orElse: () => albums[index].first), albumSize),
+              ),
             ),
           ),
           Heading(

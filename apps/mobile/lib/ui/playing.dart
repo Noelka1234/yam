@@ -29,8 +29,8 @@ class _SongSwap extends StatelessWidget {
 
 // The transport floats above the docked navigation, never inside its panel.
 class _FloatingMiniPlayer extends StatelessWidget {
-  const _FloatingMiniPlayer({this.safe = true});
-  final bool safe;
+  const _FloatingMiniPlayer({this.safe = true, this.overContent = false});
+  final bool safe, overContent;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -41,6 +41,21 @@ class _FloatingMiniPlayer extends StatelessWidget {
             : const SizedBox.shrink();
       }
       const mini = _MiniPlayer(safe: false);
+      if (Theme.of(context).platform == TargetPlatform.iOS) {
+        // A thin glass strip stays flush with the content edges, while only
+        // the navigation capsule floats. The underlying artwork remains visible.
+        return SafeArea(
+          top: false,
+          bottom: safe,
+          child: GlassPanel(
+            key: const ValueKey('floating-mini-player'),
+            radius: 0,
+            anchored: true,
+            overContent: overContent,
+            child: mini,
+          ),
+        );
+      }
       return SafeArea(
         top: false,
         bottom: safe,
@@ -172,6 +187,10 @@ class _PlayButton extends StatelessWidget {
         ),
         child: GlassPanel(radius: 99, control: true, child: button),
       );
+    } else if (glass && Theme.of(context).platform == TargetPlatform.iOS) {
+      // The anchored strip already supplies blur. Keep the small lens tint
+      // separate from its highlight so light-mode icons retain contrast.
+      button = GlassPanel(radius: 99, control: true, blur: false, child: button);
     } else if (glass) {
       final dark = context.colors.brightness == Brightness.dark;
       button = DecoratedBox(

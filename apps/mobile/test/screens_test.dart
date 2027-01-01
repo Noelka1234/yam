@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,12 +22,18 @@ import 'package:yam/playback/output.dart';
 import 'package:just_audio/just_audio.dart' show AudioSource;
 
 import 'helpers.dart';
+import 'demo_artwork.dart';
 
 class _LocalStore extends Fake implements DeviceStore {
   @override
   Future<void> forget() async {}
   @override
   Future<void> setTransitions(String key, Json data) async {}
+  bool rememberedAutoplay = true;
+  @override
+  Future<void> setAutoplay(String profileKey, bool enabled) async {
+    rememberedAutoplay = enabled;
+  }
   bool rememberedGapless = false;
   @override
   Future<void> setGapless(String profileKey, bool enabled) async {
@@ -35,16 +42,17 @@ class _LocalStore extends Fake implements DeviceStore {
 }
 
 class _Files extends DeviceFiles {
-  _Files(String key, {this.demoArtwork = false})
+  _Files(String key, {this.demoArtwork = false, this.customArtwork = const {}})
     : super(Directory.systemTemp, key);
   final bool demoArtwork;
+  final Map<String, Uint8List> customArtwork;
   @override
   Future<Uint8List?> coverBytes(YamClient? api, String? art) async =>
-      demoArtwork && art != null
+      customArtwork[art] ?? (demoArtwork && art != null
       ? base64Decode(
           'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAIIElEQVR4nA3NsaqCYAAF4PsoDgkigQ7/oCARKAcHBRGhBoeCiCAHhwKRIId/UBARbHCwpaWlJTi09HK37wW+P0XhTKGmcK7QVCgUWgodhUuFnkJfYaAwUpgoXCtMFW4U7BQcFGQKcgUnBYWCi4JKgVRQK2gV9ApuCkYFk4I/ReVMpaZyrtJUKVRaKh2VS5WeSl9loDJSmahcq0xVblTsVBxUZCpyFScVhYqLikqFVFGraFX0Km4qRhWT+gt0znRqOuc6TZ1Cp6XT0bnU6en0dQY6I52JzrXOVOdGx07HQUemI9dx0lHouOiodEgdtY5WR6/jpmPUMem/wODMoGZwbtA0KAxaBh2DS4OeQd9gYDAymBhcG0wNbgzsDBwMZAZyAycDhYGLgcqANFAbaA30Bm4GRgOT8QsEZ4Ka4FzQFBSClqAjuBT0BH3BQDASTATXgqngRmAncBDIBHKBk0AhcBGoBKRALdAK9AI3gVFgEr/A5symZnNu07QpbFo2HZtLm55N32ZgM7KZ2FzbTG1ubOxsHGxkNnIbJxuFjYuNyoa0UdtobfQ2bjZGG5P9CxacLagtOF/QXFAsaC3oLLhc0FvQXzBYMFowWXC9YLrgZoHdAocFsgXyBU4LFAtcFqgWkAvUC7QL9AvcFhgXmBa/wOXMpeZy7tJ0KVxaLh2XS5eeS99l4DJymbhcu0xdblzsXBxcZC5yFycXhYuLi8qFdFG7aF30Lm4uRheT+wt8znxqPuc+TZ/Cp+XT8bn06fn0fQY+I5+Jz7XP1OfGx87HwUfmI/dx8lH4uPiofEgftY/WR+/j5mP0Mfm/IOQspBZyHtIMKUJaIZ2Qy5BeSD9kEDIKmYRch0xDbkLsQhxCZCHyEKcQRYhLiCqEDFGHaEP0IW4hxhBT+AtizmJqMecxzZgiphXTibmM6cX0YwYxo5hJzHXMNOYmxi7GIUYWI49xilHEuMSoYsgYdYw2Rh/jFmOMMcW/YMXZitqK8xXNFcWK1orOissVvRX9FYMVoxWTFdcrpituVtitcFghWyFf4bRCscJlhWoFuUK9QrtCv8JthXGFafULUs5SainnKc2UIqWV0km5TOml9FMGKaOUScp1yjTlJsUuxSFFliJPcUpRpLikqFLIFHWKNkWf4pZiTDGlv2DL2ZbalvMtzS3FltaWzpbLLb0t/S2DLaMtky3XW6ZbbrbYbXHYItsi3+K0RbHFZYtqC7lFvUW7Rb/FbYtxi2n7C/ac7antOd/T3FPsae3p7Lnc09vT3zPYM9oz2XO9Z7rnZo/dHoc9sj3yPU57FHtc9qj2kHvUe7R79Hvc9hj3mPa/4MjZkdqR8yPNI8WR1pHOkcsjvSP9I4MjoyOTI9dHpkdujtgdcTgiOyI/4nREccTliOoIeUR9RHtEf8TtiPGI6fgLcs5yajnnOc2cIqeV08m5zOnl9HMGOaOcSc51zjTnJscuxyFHliPPccpR5LjkqHLIHHWONkef45ZjzDHlv+DM2ZnamfMzzTPFmdaZzpnLM70z/TODM6MzkzPXZ6Znbs7YnXE4IzsjP+N0RnHG5YzqDHlGfUZ7Rn/G7YzxjOn8C0rOSmol5yXNkqKkVdIpuSzplfRLBiWjkknJdcm05KbErsShRFYiL3EqUZS4lKhKyBJ1ibZEX+JWYiwxlb/gytmV2pXzK80rxZXWlc6Vyyu9K/0rgyujK5Mr11emV26u2F1xuCK7Ir/idEVxxeWK6gp5RX1Fe0V/xe2K8Yrp+gskZ5Ka5FzSlBSSlqQjuZT0JH3JQDKSTCTXkqnkRmIncZDIJHKJk0QhcZGoJKRELdFK9BI3iVFikr+g4ayh1nDe0GwoGloNnYbLhl5Dv2HQMGqYNFw3TBtuGuwaHBpkDfIGpwZFg0uDqoFsUDdoG/QNbg3GBlPzCzrOOmod5x3NjqKj1dHpuOzodfQ7Bh2jjknHdce046bDrsOhQ9Yh73DqUHS4dKg6yA51h7ZD3+HWYewwdb9g4GygNnA+0BwoBloDnYHLgd5Af2AwMBqYDFwPTAduBuwGHAZkA/IBpwHFgMuAaoAcUA9oB/QDbgPGAdPwC0bORmoj5yPNkWKkNdIZuRzpjfRHBiOjkcnI9ch05GbEbsRhRDYiH3EaUYy4jKhGyBH1iHZEP+I2Yhwxjb/gztmd2p3zO807xZ3Wnc6dyzu9O/07gzujO5M713emd27u2N1xuCO7I7/jdEdxx+WO6g55R31He0d/x+2O8Y7p/gsenD2oPTh/0HxQPGg96Dy4fNB70H8weDB6MHlw/WD64OaB3QOHB7IH8gdODxQPXB6oHpAP1A+0D/QP3B4YH5gev+DJ2ZPak/MnzSfFk9aTzpPLJ70n/SeDJ6MnkyfXT6ZPbp7YPXF4Insif+L0RPHE5YnqCflE/UT7RP/E7Ynxien5C16cvai9OH/RfFG8aL3ovLh80XvRfzF4MXoxeXH9Yvri5oXdC4cXshfyF04vFC9cXqhekC/UL7Qv9C/cXhhfmF6/4M3Zm9qb8zfNN8Wb1pvOm8s3vTf9N4M3ozeTN9dvpm9u3ti9cXgjeyN/4/RG8cbljeoN+Ub9RvtG/8btjfGN6f0LPpx9qH04/9D8UHxofeh8uPzQ+9D/MPgw+jD5cP1h+uHmg90Hhw+yD/IPTh8UH1w+qD6QH9QftB/0H9w+GD+YPr/gy9mX2pfzL80vxZfWl86Xyy+9L/0vgy+jL5Mv11+mX26+2H1x+CL7Iv/i9EXxxeWL6gv5Rf1F+0X/xe2L8Yvpi3/4UyJMjMQlXgAAAABJRU5ErkJggg==',
         )
-      : null;
+      : null);
   @override
   Future<void> clear() async {
     saved.clear();
@@ -200,16 +208,16 @@ class _AppFixture {
   final api = _Client();
   late final player = YamPlayer(output);
   late final library = Library(_LocalStore(), player)..loading = false;
-  void connect({bool artwork = false}) {
-    final files = _Files(api.person.key, demoArtwork: artwork);
+  void connect({bool artwork = false, Map<String, Uint8List> covers = const {}}) {
+    final files = _Files(api.person.key, demoArtwork: artwork, customArtwork: covers);
     library
       ..api = api
       ..files = files
-      ..catalogue = artwork
+      ..catalogue = artwork || covers.isNotEmpty
           ? Catalogue(
               api.collection.songs.values.map(
                 (song) =>
-                    Song.fromJson({...song.toJson(), 'art': '${'a' * 64}.png'}),
+                    Song.fromJson({...song.toJson(), 'art': covers.isEmpty ? '${'a' * 64}.png' : '${song.id.toString().padLeft(64, '0')}.png'}),
               ),
             )
           : api.collection
@@ -243,6 +251,14 @@ Future<void> _fonts(WidgetTester tester) async {
             : '$folder/Roboto-Regular.ttf',
       ),
       ('MaterialIcons', '$folder/MaterialIcons-Regular.otf'),
+      // Linux widget tests don't have Apple's native system typeface. Use
+      // the bundled test font for legible geometry checks only; actual
+      // iOS simulator/production builds still use their native typography.
+      if (debugDefaultTargetPlatformOverride == TargetPlatform.iOS) ...[
+        ('.AppleSystemUIFont', '$folder/Roboto-Regular.ttf'),
+        ('CupertinoSystemText', '$folder/Roboto-Regular.ttf'),
+        ('CupertinoSystemDisplay', '$folder/Roboto-Regular.ttf'),
+      ],
     ]) {
       await ui.loadFontFromList(
         await File(path).readAsBytes(),
@@ -261,6 +277,22 @@ Future<void> _awaitArtwork(WidgetTester tester) async {
   });
   await tester.pumpAndSettle();
   expect(tester.widgetList<RawImage>(find.descendant(of: find.byType(Cover), matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
+}
+
+Future<void> _awaitSoftBackdrop(WidgetTester tester) async {
+  final ready = find.descendant(of: find.byType(SoftArtworkBackdrop), matching: find.byType(Image));
+  for (int attempt = 0; attempt < 20 && ready.evaluate().isEmpty; attempt++) {
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 50)); });
+    await tester.pumpAndSettle();
+  }
+  expect(ready, findsWidgets);
+  await tester.runAsync(() async {
+    await Future.wait(ready.evaluate().map((element) =>
+        precacheImage((element.widget as Image).image, element))).timeout(const Duration(seconds: 8));
+  });
+  await tester.pumpAndSettle();
+  expect(tester.widgetList<RawImage>(find.descendant(of: find.byType(SoftArtworkBackdrop),
+      matching: find.byType(RawImage))).any((raw) => raw.image != null), isTrue);
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -284,12 +316,18 @@ Future<_AppFixture> _start(
   bool artwork = false,
   bool gapless = false,
   bool smart = false,
+  bool simulatorArtwork = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final fixture = _AppFixture(gapless: gapless, smart: smart);
-  if (connected) fixture.connect(artwork: artwork);
+  if (connected) {
+    final covers = simulatorArtwork ? (await tester.runAsync(() async => {
+      for (int i = 0; i < 6; i++) '${i.toString().padLeft(64, '0')}.png': await demoCover(i),
+    }))! : <String, Uint8List>{};
+    fixture.connect(artwork: artwork, covers: covers);
+  }
   addTearDown(fixture.dispose);
   await _fonts(tester);
   await tester.pumpWidget(
@@ -631,34 +669,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('iPhone keeps search at the top and three icon-only tabs', (
-    tester,
-  ) async {
+  testWidgets('iPhone keeps search in the header across three named tabs', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final f = await _start(tester, const Size(402, 874), artwork: true);
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('ios-search-field'));
-    expect(search, findsOneWidget);
-    final logo = tester.getRect(find.byKey(const ValueKey('ios-header-mark')));
+    final logo = find.byKey(const ValueKey('ios-header-mark'));
     final field = tester.getRect(search);
+    final mark = tester.getRect(logo);
     final profile = tester.getRect(find.byTooltip('Settings'));
-    expect(field.left, greaterThan(logo.right));
+    expect(field.left, greaterThan(mark.right));
     expect(field.right, lessThanOrEqualTo(profile.left));
-    expect(field.center.dy, closeTo(logo.center.dy, 1));
+    expect(field.center.dy, closeTo(mark.center.dy, 1));
     expect(field.center.dy, closeTo(profile.center.dy, 1));
     expect(field.width, greaterThan(150));
-    expect(find.byKey(const ValueKey('nav-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-1')), findsOneWidget);
+    expect(field.height, greaterThanOrEqualTo(44));
+    for (final (index, label) in [(0, 'Home'), (1, 'Mixes'), (3, 'Library')]) {
+      expect(find.byKey(ValueKey('nav-$index')), findsOneWidget);
+      expect(find.text(label), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('nav-$index')));
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    }
     expect(find.byKey(const ValueKey('nav-2')), findsNothing);
-    expect(find.byKey(const ValueKey('nav-3')), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
-    final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
-    expect(dock.left, 0);
-    expect(dock.right, 402);
-    expect(dock.bottom, 874);
-    await _shot(tester, 'ios-layout-home');
     await tester.tap(search);
     await tester.enterText(search, 'First');
     await tester.pumpAndSettle();
@@ -668,6 +704,338 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
     expect(find.text('Liked songs'), findsOneWidget);
+    expect(search, findsOneWidget);
+  });
+
+  // Compare identical library, artwork, profile, viewport and playback state.
+  // Only actual OS safe insets vary; these are Flutter widget screenshots,
+  // not native simulator captures or depictions of status/home-indicator UI.
+  for (final (platform, top, bottom, name) in [
+    (TargetPlatform.android, 24.0, 24.0, 'android'),
+    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
+  ]) {
+    testWidgets('$name safe insets preserve shared navigation and album captions', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      final f = await _start(tester, const Size(402, 874), artwork: true);
+      await f.library.setTheme('glass-dark');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play mix'));
+      await tester.pumpAndSettle();
+      final dock = tester.getRect(find.byKey(const ValueKey('docked-navigation')));
+      final mini = tester.getRect(find.byKey(const ValueKey('floating-mini-player')));
+      final logo = tester.getRect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')));
+      final homeTab = tester.getRect(find.byKey(const ValueKey('nav-0')));
+      final album = find.byKey(const ValueKey('home-album-0'));
+      final artist = find.descendant(of: album, matching: find.text('June Ellis'));
+      expect(logo.top, greaterThanOrEqualTo(top));
+      if (platform == TargetPlatform.iOS) {
+        expect(dock.left, 18);
+        expect(dock.right, 384);
+        expect(dock.bottom, 874 - bottom - 6);
+        expect(mini.left, 0);
+        expect(mini.right, 402);
+        final glass = tester.widgetList<GlassPanel>(find.descendant(
+            of: find.byKey(const ValueKey('docked-navigation')),
+            matching: find.byType(GlassPanel))).single;
+        expect(glass.radius, 28);
+        expect(glass.control, isTrue);
+        final miniGlass = tester.widget<GlassPanel>(find.byKey(const ValueKey('floating-mini-player')));
+        expect(miniGlass.anchored, isTrue);
+        expect(miniGlass.radius, 0);
+        expect(miniGlass.overContent, isTrue);
+        expect(glass.overContent, isTrue);
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const ValueKey('floating-mini-player')),
+            matching: find.byType(BackdropFilter)), findsNothing);
+        expect(find.byKey(const ValueKey('nav-2')), findsNothing);
+      } else {
+        expect(dock.left, 0);
+        expect(dock.right, 402);
+        expect(dock.bottom, 874);
+        expect(find.byKey(const ValueKey('nav-2')), findsOneWidget);
+      }
+      expect(homeTab.height, greaterThanOrEqualTo(44));
+      expect(homeTab.bottom, lessThanOrEqualTo(874 - bottom));
+      expect(mini.bottom, lessThanOrEqualTo(dock.top));
+      expect(artist, findsOneWidget);
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-home-playing');
+      // The exact shared Home shelf may extend below the fold with real safe
+      // insets. Scroll the actual measured obstruction plus gesture slop;
+      // the larger iPhone chrome needs more travel than the Android dock.
+      final obscured = tester.getRect(artist).bottom - mini.top;
+      if (obscured > 0) {
+        await tester.drag(find.byKey(const PageStorageKey('home')), Offset(0, -(obscured + 42)));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getRect(artist).bottom, lessThanOrEqualTo(mini.top));
+      await tester.tap(find.text('First Light').last);
+      await tester.pumpAndSettle();
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-now-playing');
+      await tester.tap(find.byTooltip('Minimize'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'), findsOneWidget);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-insets-settings');
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(platform == TargetPlatform.iOS ? 'ios-header-mark' : 'header-mark')), findsOneWidget);
+    });
+  }
+
+  for (final (platform, top, bottom, name) in [
+    (TargetPlatform.android, 24.0, 24.0, 'android'),
+    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
+  ]) {
+    testWidgets('$name Home matched simulator artwork comparison', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      final f = await _start(tester, const Size(402, 874), simulatorArtwork: true);
+      await f.library.setTheme('glass-dark');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play mix'));
+      await tester.pumpAndSettle();
+      await _awaitArtwork(tester);
+      await _awaitSoftBackdrop(tester);
+      await _shot(tester, '$name-home-matched');
+      final home = find.byKey(const PageStorageKey('home'));
+      // Both platforms now use the same actual Android Home component metrics.
+      final title = tester.widget<Text>(find.descendant(of: home, matching: find.text('Daily mix 01')));
+      expect(title.style!.fontSize, 38);
+      final album = find.byKey(const ValueKey('home-album-0'));
+      expect(tester.getRect(album).width, 146);
+      final sleeve = find.descendant(of: home, matching: find.byType(Sleeve)).first;
+      expect(tester.getRect(sleeve).width, closeTo((402 - 2 * gutter) * .36, .1));
+      final scroll = tester.stateList<ScrollableState>(find.descendant(of: home, matching: find.byType(Scrollable)))
+          .firstWhere((state) => state.axisDirection == AxisDirection.down);
+      final miniFinder = find.byKey(const ValueKey('floating-mini-player'));
+      final dockFinder = find.byKey(const ValueKey('docked-navigation'));
+      Future<List<Color>> sampleChrome() async {
+        final mini = tester.getRect(miniFinder), dock = tester.getRect(dockFinder);
+        return (await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('capture')));
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+            Color pixel(double x, double y) {
+              final offset = (y.round() * image.width + x.round()) * 4;
+              return Color.fromARGB(data.getUint8(offset + 3), data.getUint8(offset),
+                  data.getUint8(offset + 1), data.getUint8(offset + 2));
+            }
+            // Fixed blank pixels within each real glass surface, not the
+            // bright icons/labels, unaffected by playback or scrolling text.
+            return [pixel(mini.left + mini.width * .60, mini.top + 13),
+              pixel(dock.left + 28, dock.center.dy)];
+          } finally { image.dispose(); }
+        }))!;
+      }
+      double difference(Color a, Color b) => (a.r-b.r).abs() + (a.g-b.g).abs() + (a.b-b.b).abs();
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance(), y = b.computeLuminance();
+        return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
+      }
+      final initial = platform == TargetPlatform.iOS ? await sampleChrome() : <Color>[];
+      scroll.position.jumpTo(120);
+      await tester.pumpAndSettle();
+      await _shot(tester, '$name-home-matched-scroll');
+      if (platform == TargetPlatform.iOS) {
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsOneWidget);
+        final moving = await sampleChrome();
+        // Same song/background, same controls, only actual library CONTENT
+        // moved beneath them. Both rendered background pixels must change.
+        expect(f.player.current?.id, 0);
+        expect(difference(initial[0], moving[0]), greaterThan(.025));
+        expect(difference(initial[1], moving[1]), greaterThan(.025));
+        final mini = tester.getRect(miniFinder);
+        final safePadding = tester.widget<ListView>(home).padding!.resolve(TextDirection.ltr).bottom;
+        expect(safePadding, greaterThanOrEqualTo(874 - mini.top));
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final last = find.text('Northern Trail');
+        expect(last.hitTestable(), findsOneWidget);
+        expect(tester.getRect(last).bottom, lessThan(mini.top));
+        // Dark and Light labels must stay legible over moving content, and
+        // the accessibility mode must switch back to opaque safe chrome.
+        for (final theme in ['glass-dark', 'glass-light']) {
+          await f.library.setTheme(theme);
+          await tester.pumpAndSettle();
+          await _awaitSoftBackdrop(tester);
+          for (final offset in [0.0, 120.0]) {
+            scroll.position.jumpTo(offset);
+            await tester.pumpAndSettle();
+            final samples = await sampleChrome();
+            final colors = Theme.of(tester.element(miniFinder)).colorScheme;
+            expect(contrast(samples[0], colors.onSurface), greaterThanOrEqualTo(4.5));
+            expect(contrast(samples[0], colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+            final light = colors.brightness == Brightness.light;
+            expect(contrast(samples[1], light ? Colors.white : colors.primary), greaterThanOrEqualTo(4.5));
+            expect(contrast(samples[1], light ? Color.alphaBlend(Colors.white70, samples[1]) : colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+          }
+        }
+        await _shot(tester, 'ios-home-matched-light-scroll');
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(highContrast: true);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('ios-home-glass-underlay')), findsNothing);
+        expect(tester.widget<GlassPanel>(miniFinder).overContent, isFalse);
+      }
+
+    });
+  }
+
+  testWidgets('iPhone grouped glass settings preserve all controls and appearance choices', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    final f = await _start(tester, const Size(402, 874), artwork: true, gapless: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final groups = find.byType(cupertino.CupertinoListSection);
+    expect(groups, findsWidgets);
+    expect(find.text('Paper'), findsNothing); // Appearance controls live on their own screen.
+    final playback = find.byKey(const ValueKey('ios-settings-group-Playback'));
+    expect((tester.widget<cupertino.CupertinoListSection>(playback).decoration!.color!).a, lessThan(.5));
+    final switches = find.descendant(of: playback, matching: find.byType(cupertino.CupertinoSwitch));
+    expect(switches, findsNWidgets(2));
+    final gapless = f.player.gapless;
+    final autoplay = f.player.autoplay;
+    await tester.tap(switches.first);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, !gapless);
+    await tester.tap(switches.last);
+    await tester.pumpAndSettle();
+    expect(f.player.autoplay, !autoplay);
+    await tester.tap(switches.first);
+    await tester.pumpAndSettle();
+    await tester.tap(switches.last);
+    await tester.pumpAndSettle();
+    expect(f.player.gapless, gapless);
+    expect(f.player.autoplay, autoplay);
+    await tester.ensureVisible(find.text('Appearance'));
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Transparent mode'), findsOneWidget);
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass-light');
+    await tester.ensureVisible(find.text('Paper'));
+    await tester.tap(find.text('Paper'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'paper');
+    expect(find.text('Transparent mode'), findsNothing);
+    await tester.tap(find.text('Transparent'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass');
+    await tester.ensureVisible(find.text('Dark'));
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(f.library.appearance, 'glass-dark');
+    await _awaitSoftBackdrop(tester);
+    await _shot(tester, 'ios-glass-appearance');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transparent · Dark'), findsOneWidget);
+    final settings = find.byKey(const ValueKey('ios-settings-list'));
+    for (final label in ['Equalizer', 'Music taste', 'Send to another device', 'Resume here',
+      'Scan library', 'Downloads', 'Sign out or change server', 'Open-source licenses']) {
+      await tester.scrollUntilVisible(find.text(label), 85,
+        scrollable: find.descendant(of: settings, matching: find.byType(Scrollable)));
+      await tester.pumpAndSettle();
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await _shot(tester, 'ios-glass-settings-bottom');
+    await tester.tap(find.text('Sign out or change server'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(f.library.connected, isTrue);
+  });
+
+  testWidgets('iPhone anchored transport shows artwork through glass in dark and light', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    final f = await _start(tester, const Size(402, 874), artwork: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final mini = find.byKey(const ValueKey('floating-mini-player'));
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
+    }
+    for (final theme in ['glass-dark', 'glass-light']) {
+      await f.library.setTheme(theme);
+      await tester.pumpAndSettle();
+      await _awaitSoftBackdrop(tester);
+      final strip = tester.widget<GlassPanel>(mini);
+      final rect = tester.getRect(mini);
+      final colors = Theme.of(tester.element(mini)).colorScheme;
+      expect(strip.anchored, isTrue);
+      expect(rect.left, 0);
+      expect(rect.right, 402);
+      expect(rect.bottom, lessThanOrEqualTo(840));
+      expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsOneWidget);
+      expect(tester.widgetList<ColoredBox>(find.descendant(of: mini, matching: find.byType(ColoredBox)))
+          .any((w) => w.color.a <= .23), isTrue);
+      // Render actual pixels in the blank center of the strip, away from
+      // artwork thumbnail, metadata, transport icons and the progress line.
+      final button = tester.getRect(find.byTooltip('Pause'));
+      final eq = tester.getRect(find.text('Equalizer'));
+      final samples = await tester.runAsync(() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('capture')));
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          Color pixel(double x, double y) {
+            final offset = (y.round() * image.width + x.round()) * 4;
+            return Color.fromARGB(data.getUint8(offset + 3), data.getUint8(offset),
+                data.getUint8(offset + 1), data.getUint8(offset + 2));
+          }
+          return [
+            pixel(rect.left + rect.width * .61, rect.center.dy),
+            pixel(button.center.dx + button.width * .31, button.center.dy),
+            pixel(eq.right - 28, eq.center.dy),
+          ];
+        } finally { image.dispose(); }
+      });
+      expect(samples, isNotNull);
+      final sample = samples![0];
+      expect(sample, isNot(colors.surface));
+      final channels = [sample.r, sample.g, sample.b]..sort();
+      expect(channels.last - channels.first, greaterThan(.025));
+      expect(contrast(sample, colors.onSurface), greaterThanOrEqualTo(4.5));
+      expect(contrast(sample, colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+      expect(contrast(samples[1], colors.brightness == Brightness.light ? Colors.white : colors.onSurface), greaterThanOrEqualTo(3));
+      expect(contrast(samples[2], colors.onSurface), greaterThanOrEqualTo(4.5));
+      expect(contrast(samples[2], colors.onSurfaceVariant), greaterThanOrEqualTo(4.5));
+      await _shot(tester, 'ios-glass-settings-${theme.endsWith('dark') ? 'dark' : 'light'}');
+    }
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsNothing);
   });
 
   testWidgets('First launch asks for a server before showing credentials', (

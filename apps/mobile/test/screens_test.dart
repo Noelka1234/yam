@@ -337,6 +337,16 @@ Future<_AppFixture> _start(
   return fixture;
 }
 
+Future<void> _selectTestTab(WidgetTester tester, int index) async {
+  final menu = find.byKey(const ValueKey('ios-menu'));
+  if (menu.evaluate().isNotEmpty) {
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(ValueKey('nav-$index')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('Crossfade artwork holds both covers then slides to the successor', (tester) async {
     final fixture = _AppFixture();
@@ -669,42 +679,134 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('iPhone keeps search in the header across three named tabs', (tester) async {
+  testWidgets('iPhone browser header keeps search, menu, create and profile accessible', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final f = await _start(tester, const Size(402, 874), artwork: true);
     await f.library.setTheme('glass-dark');
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('ios-search-field'));
-    final logo = find.byKey(const ValueKey('ios-header-mark'));
-    final field = tester.getRect(search);
-    final mark = tester.getRect(logo);
+    final menu = find.byKey(const ValueKey('ios-menu'));
+    final field = tester.getRect(search), navigation = tester.getRect(menu);
+    final create = tester.getRect(find.byTooltip('New playlist'));
     final profile = tester.getRect(find.byTooltip('Settings'));
-    expect(field.left, greaterThan(mark.right));
-    expect(field.right, lessThanOrEqualTo(profile.left));
-    expect(field.center.dy, closeTo(mark.center.dy, 1));
-    expect(field.center.dy, closeTo(profile.center.dy, 1));
-    expect(field.width, greaterThan(150));
-    expect(field.height, greaterThanOrEqualTo(44));
+    expect(field.left, greaterThan(navigation.right - 1));
+    expect(field.right, lessThanOrEqualTo(create.left));
+    expect(create.right, lessThanOrEqualTo(profile.left));
+    expect(field.center.dy, closeTo(navigation.center.dy, 2));
+    expect(field.height, greaterThanOrEqualTo(40));
+    expect(find.byKey(const ValueKey('docked-navigation')), findsNothing);
     for (final (index, label) in [(0, 'Home'), (1, 'Mixes'), (3, 'Library')]) {
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('nav-$index')), findsOneWidget);
-      expect(find.text(label), findsOneWidget);
+      expect(find.text(label), findsWidgets);
       await tester.tap(find.byKey(ValueKey('nav-$index')));
       await tester.pumpAndSettle();
       expect(search, findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
     }
-    expect(find.byKey(const ValueKey('nav-2')), findsNothing);
     await tester.tap(search);
     await tester.enterText(search, 'First');
     await tester.pumpAndSettle();
     expect(find.text('First Light'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
     await _shot(tester, 'ios-layout-search');
-    await tester.tap(find.byKey(const ValueKey('nav-3')));
-    await tester.pumpAndSettle();
+    await _selectTestTab(tester, 3);
     expect(find.text('Liked songs'), findsOneWidget);
-    expect(search, findsOneWidget);
+    await tester.tap(find.byTooltip('New playlist'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('iPhone browser floating full transport preserves safe areas, state and scroll', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    final f = await _start(tester, const Size(402, 874), simulatorArtwork: true);
+    await f.library.setTheme('glass-dark');
+    await tester.pumpAndSettle();
+    final home = find.byKey(const PageStorageKey('home'));
+    final title = tester.getRect(find.text('Daily mix 01'));
+    final sleeve = find.byKey(const ValueKey('ios-browser-sleeve'));
+    expect(tester.getRect(sleeve).left, greaterThan(title.left));
+    expect(tester.getRect(sleeve).height, greaterThan(tester.getRect(sleeve).width));
+    expect(tester.getRect(find.byKey(const ValueKey('ios-menu'))).top, greaterThanOrEqualTo(62));
+    final album = find.byKey(const ValueKey('home-album-0'));
+    expect(tester.getRect(album).width, 148);
+    await tester.tap(find.text('Play mix'));
+    await tester.pumpAndSettle();
+    final mini = find.byKey(const ValueKey('floating-mini-player'));
+    final rect = tester.getRect(mini);
+    expect(rect.left, 8);
+    expect(rect.right, 394);
+    expect(rect.bottom, lessThanOrEqualTo(840));
+    expect(rect.height, greaterThan(130));
+    expect(find.byKey(const ValueKey('docked-navigation')), findsNothing);
+    expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsOneWidget);
+    for (final tooltip in ['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat off', 'Equalizer', 'Play queue']) {
+      expect(find.descendant(of: mini, matching: find.byTooltip(tooltip)), findsOneWidget);
+    }
+    await _awaitArtwork(tester);
+    await _awaitSoftBackdrop(tester);
+    await _shot(tester, 'ios-home-matched');
+
+    await tester.tap(find.descendant(of: mini, matching: find.byTooltip('Pause')));
+    await tester.pumpAndSettle();
+    expect(f.player.playing, isFalse);
+    await tester.tap(find.descendant(of: mini, matching: find.byTooltip('Play')));
+    await tester.pumpAndSettle();
+    expect(f.player.playing, isTrue);
+    final seek = find.byKey(const ValueKey('ios-transport-seek'));
+    await tester.tap(seek);
+    await tester.pumpAndSettle();
+    expect(f.player.position.inSeconds, greaterThan(0));
+    final likedBefore = f.library.user.likes.contains(f.player.current!.id);
+    await tester.tap(find.byTooltip(likedBefore ? 'Unlike' : 'Like song'));
+    await tester.pumpAndSettle();
+    expect(f.library.user.likes.contains(f.player.current!.id), !likedBefore);
+    await tester.tap(find.byTooltip('Shuffle'));
+    await tester.pumpAndSettle();
+    expect(f.player.order.shuffled, isTrue);
+    await tester.tap(find.byTooltip('Repeat off'));
+    await tester.pumpAndSettle();
+    expect(f.player.order.repeat.name, isNot('off'));
+    final current = f.player.current!.id;
+    await tester.tap(find.byKey(const ValueKey('ios-queue-count')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Play queue ·'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Equalizer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Equalizer'), findsWidgets);
+    expect(f.player.current!.id, current);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(f.player.current!.id, current);
+
+    final scroll = tester.stateList<ScrollableState>(find.descendant(of: home, matching: find.byType(Scrollable)))
+        .firstWhere((state) => state.axisDirection == AxisDirection.down);
+    final before = tester.getRect(mini);
+    scroll.position.jumpTo(120);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(mini), before);
+    await _shot(tester, 'ios-home-matched-scroll');
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final last = find.text('Yam Replay');
+    expect(last.hitTestable(), findsOneWidget);
+    expect(tester.getRect(last).bottom, lessThan(tester.getRect(mini).top));
+    await f.library.setTheme('glass-light');
+    await tester.pumpAndSettle();
+    await _shot(tester, 'ios-home-matched-light-scroll');
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(highContrast: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: mini, matching: find.byType(BackdropFilter)), findsNothing);
+    expect(find.byKey(const ValueKey('ios-transport-seek')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   // Compare identical library, artwork, profile, viewport and playback state.
@@ -712,7 +814,6 @@ void main() {
   // not native simulator captures or depictions of status/home-indicator UI.
   for (final (platform, top, bottom, name) in [
     (TargetPlatform.android, 24.0, 24.0, 'android'),
-    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
   ]) {
     testWidgets('$name safe insets preserve shared navigation and album captions', (tester) async {
       debugDefaultTargetPlatformOverride = platform;
@@ -793,7 +894,6 @@ void main() {
 
   for (final (platform, top, bottom, name) in [
     (TargetPlatform.android, 24.0, 24.0, 'android'),
-    (TargetPlatform.iOS, 62.0, 34.0, 'ios'),
   ]) {
     testWidgets('$name Home matched simulator artwork comparison', (tester) async {
       debugDefaultTargetPlatformOverride = platform;
@@ -1135,7 +1235,7 @@ void main() {
       }
       expect(dj, findsNothing);
       expect(f.api.djRequests, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await _selectTestTab(tester, 1);
       await tester.pumpAndSettle();
       expect(find.byKey(const PageStorageKey('mixes')), findsOneWidget);
       expect(dj, findsOneWidget);
@@ -1148,12 +1248,12 @@ void main() {
       expect(f.player.djMood, isNotNull);
       final queue = f.player.order.songs.map((s) => s.id).toList();
       final calls = f.api.djRequests.length;
-      await tester.tap(find.byKey(const ValueKey('nav-0')));
+      await _selectTestTab(tester, 0);
       await tester.pumpAndSettle();
       expect(dj, findsNothing);
       expect(f.player.djMood, isNotNull);
       expect(f.player.order.songs.map((s) => s.id).toList(), queue);
-      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await _selectTestTab(tester, 1);
       await tester.pumpAndSettle();
       expect(find.text('In this session'), findsOneWidget);
       expect(f.player.order.songs.map((s) => s.id).toList(), queue);
@@ -1170,7 +1270,7 @@ void main() {
       final f = await _start(tester, const Size(390, 844));
       expect(find.text('Timed mix'), findsNothing);
       final before = f.player.order.songs.map((s) => s.id).toList();
-      await tester.tap(find.byKey(const ValueKey('nav-1')));
+      await _selectTestTab(tester, 1);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Timed mix'));
       await tester.pumpAndSettle();

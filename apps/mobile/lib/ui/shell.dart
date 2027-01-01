@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as cupertino;
 
 import '../data/models.dart';
@@ -15,6 +16,7 @@ import '../playback/smart_transition.dart';
 import 'design.dart';
 
 part 'browse.dart';
+part 'ios_browser_home.dart';
 part 'timed_mix.dart';
 part 'artist_page.dart';
 part 'tracks.dart';
@@ -76,6 +78,15 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final library = context.library;
     final iphone = Theme.of(context).platform == TargetPlatform.iOS;
+    if (iphone && library.connected) {
+      return _IPhoneBrowserShell(
+        tab: tab,
+        searchField: searchField,
+        searchFocus: searchFocus,
+        selectTab: selectTab,
+        onSearch: () => setState(() => tab = 2),
+      );
+    }
     // Let actual Home artwork and rows pass beneath the iPhone glass chrome.
     // Other tabs and Android retain their existing non-overlaid safe layout.
     final homeUnderlay = iphone && tab == 0 && context.glassEffects;

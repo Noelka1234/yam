@@ -209,10 +209,11 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
 
   GaplessOutput? get _gaplessOutput {
     final engine = output;
-    return engine is GaplessOutput && engine.supportsGapless ? engine : null;
+    return engine is GaplessOutput && (engine.supportsGapless ||
+        (_dj?.earlySections ?? false) && supportsDjSections) ? engine : null;
   }
 
-  bool get supportsGapless => _gaplessOutput != null;
+  bool get supportsGapless => output is GaplessOutput && (output as GaplessOutput).supportsGapless;
   bool get gapless => supportsGapless && _gapless;
   bool get supportsDjSections => output is DeckMixer && (output as DeckMixer).supportsDjSections;
   bool get djEarlySections => _dj?.earlySections ?? false;
@@ -336,7 +337,7 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
           candidate.to == song?.id && candidate.start > position + const Duration(seconds: 3) &&
           selected.preset == TransitionPreset.auto && !_local && !_converted
           ? candidate : null;
-      final useSmart = supportsSmartTransitions && engine is SmartOutput &&
+      final useSmart = (supportsSmartTransitions || section != null) && engine is SmartOutput &&
           selected.enabled && outgoing?.id != song?.id;
       final trimQuietOutro = useSmart && gapless && selected.preset == TransitionPreset.auto &&
           (!(_profile?.eq.enabled ?? false) || _localEqEnabled) && engine is DeckMixer;
@@ -592,9 +593,9 @@ class YamPlayer extends BaseAudioHandler with ChangeNotifier {
     order.replace(picks);
     _otherDevice = false;
     final session = _DjSession(mood, discovery, catalogue, client);
-    if (mixTransitions && supportsSmartTransitions) {
+    session.earlySections = earlyTransitions && supportsDjSections;
+    if (mixTransitions && supportsSmartTransitions || session.earlySections) {
       session.transition = const TransitionPolicy(TransitionPreset.auto);
-      session.earlySections = earlyTransitions && supportsDjSections;
     }
     _rememberDjReasons(session, result, picks);
     _dj = session;

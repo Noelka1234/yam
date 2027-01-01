@@ -9,7 +9,7 @@ abstract interface class PlaybackSession {
   Stream<void> get noisy;
 }
 
-class _AndroidPlaybackSession implements PlaybackSession {
+class _ManagedPlaybackSession implements PlaybackSession {
   final _session = AudioSession.instance;
   @override
   Future<bool> activate() async => (await _session).setActive(true);
@@ -80,7 +80,7 @@ class DeckMixer implements SmartOutput {
   Duration? _pcmStart, _pcmLength;
   Duration? get pcmOverlap => _pcmLength;
   bool _sectionReady = false, _lastSectionHandoff = false;
-  bool get supportsDjSections => enableSmart && enableDjSections &&
+  bool get supportsDjSections => enableDjSections &&
       _active is DjSectionSpliceDeck && (_active as DjSectionSpliceDeck).supportsPcmSplice;
   bool takeDjSectionHandoff() {
     final value = _lastSectionHandoff;
@@ -242,7 +242,7 @@ class DeckMixer implements SmartOutput {
 
   void _watchClock() {
     _clockTimer?.cancel();
-    if (enableSmart && !_closed && _wanted && !_clockFailed) {
+    if ((enableSmart || enableDjSections) && !_closed && _wanted && !_clockFailed) {
       _clockTimer = Timer.periodic(clockWatchInterval, (_) => _observePosition());
     }
   }
@@ -326,7 +326,7 @@ class DeckMixer implements SmartOutput {
   @override
   Future<bool> prepareSmart(AudioSource current, AudioSource? next, Duration overlap,
       {bool trimQuietOutro = false, DjSection? section}) async {
-    if (!enableSmart) return prepareNext(current, next);
+    if (!enableSmart && !(supportsDjSections && section != null)) return prepareNext(current, null);
     if (overlap <= Duration.zero || next == null) {
       // Repeat-one and other zero-overlap Smart joins use the independent
       // direct path, not a second item on an eager native source sequence.
@@ -348,6 +348,7 @@ class DeckMixer implements SmartOutput {
     final measured = supportsDjSections && section != null && duration != null &&
         section.validFor(duration) && section.start > active.position + const Duration(seconds: 3)
         ? section : null;
+    if (!enableSmart && measured == null) return false;
     _plan = _SmartPlan(next, Duration(milliseconds: overlap.inMilliseconds.clamp(1, 10000)), trimQuietOutro, measured);
     _tick();
     return true;
@@ -393,8 +394,13 @@ class DeckMixer implements SmartOutput {
             return;
           }
         }
-        // The early renderer was unavailable or late. Preserve standard
-        // full-track playback, reopening the standby rather than cutting.
+        // The early renderer was unavailable or late. On a section-only
+        // platform (iOS experiment) never fall into regular dual-deck fades.
+        if (!enableSmart) {
+          await _cancelPlan();
+          return;
+        }
+        // Android can keep its existing non-section Smart fallback.
         await spare.open(plan.source,Duration.zero);
         if (!_valid(generation,plan)) return;
         ready = spare.activeSource == plan.source && spare.state == ProcessingState.ready;
@@ -402,6 +408,10 @@ class DeckMixer implements SmartOutput {
           await _cancelPlan();
           return;
         }
+      }
+      if (!enableSmart) {
+        await _cancelPlan();
+        return;
       }
       if (_canPcm(plan) && spare is PcmSpliceDeck && spare.supportsPcmSplice &&
           (plan.section == null || (_remaining() ?? Duration.zero) <= plan.overlap + const Duration(seconds: 25))) {
@@ -665,6 +675,11 @@ class DeckMixer implements SmartOutput {
     if (left == null || left <= Duration.zero) return;
     if (!_starting && left < const Duration(milliseconds: 250)) return;
     final sectionLeft = plan.section == null ? null : plan.section!.start-_active.position;
+    if (!enableSmart && !_prepared && !_preloading &&
+        (sectionLeft == null || sectionLeft <= const Duration(seconds: 3))) {
+      unawaited(_cancelPlan());
+      return;
+    }
     final preloadSection = sectionLeft != null && sectionLeft > const Duration(seconds: 3) &&
         sectionLeft <= const Duration(seconds: 25);
     if (!_preloading && !_prepared &&

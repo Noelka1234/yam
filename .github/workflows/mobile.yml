@@ -110,6 +110,12 @@ jobs:
           path: apps/mobile/ios-*.png
           retention-days: 7
           if-no-files-found: error
+      - name: Verify finite AVFoundation section PCM
+        if: matrix.target == 'iOS'
+        run: |
+          flutter build ios --simulator --debug --no-pub --dart-define=YAM_PCM_TRANSITIONS=true --dart-define=YAM_DJ_SECTION_TRANSITIONS=true --dart-define=YAM_IOS_DJ_SECTION_TRANSITIONS=true
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "platform=iOS Simulator,id=$device" -only-testing:RunnerTests CODE_SIGNING_ALLOWED=NO
       - name: Verify production iOS startup
         if: matrix.target == 'iOS'
         run: |

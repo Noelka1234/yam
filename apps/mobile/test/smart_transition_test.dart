@@ -146,7 +146,9 @@ class _PcmDeck extends _Deck implements PcmSpliceDeck {
 class _SectionDeck extends _PcmDeck implements DjSectionSpliceDeck {
   _SectionDeck() : super(() {});
   int sectionRenders = 0;
-  bool rejectSection = false;
+  bool rejectSection = false, gaplessCapable = true;
+  @override
+  bool get supportsGapless => gaplessCapable;
   @override
   Future<bool> prepareDjSectionSplice(AudioSource outgoing,
       Duration outgoingDuration, AudioSource incoming, DjSection section) {
@@ -300,15 +302,16 @@ class _Fixture {
 }
 
 void main() {
+  for (final sectionOnly in [false,true]) {
   for(final mode in ['handoff','reject','seek']) {
-    test('Experimental native DJ uses measured PCM boundary with safe fallback: $mode', () async {
+    test('Experimental native DJ uses measured PCM boundary with safe fallback: $mode sectionOnly=$sectionOnly', () async {
       final decks = <_SectionDeck>[];
       final mixer = DeckMixer(() {
-        final deck = _SectionDeck()..duration=const Duration(seconds:220);
+        final deck = _SectionDeck()..duration=const Duration(seconds:220)..gaplessCapable=!sectionOnly;
         if (decks.isNotEmpty && mode=='reject') deck.rejectSection=true;
         decks.add(deck);
         return deck;
-      },enableSmart:true,enableDjSections:true);
+      },enableSmart:!sectionOnly,enableDjSections:true);
       final player = YamPlayer(mixer), api = _SectionApi();
       final dir = await Directory.systemTemp.createTemp('yam-section-test');
       final songs = List.generate(4,(i)=>_song(i+1,changes:{'duration':220}));
@@ -324,6 +327,8 @@ void main() {
       await player.startDj('auto',catalogue,mixTransitions:true,earlyTransitions:true);
       await settle();
       expect(player.djEarlySections,isTrue);
+      expect(player.supportsSmartTransitions,!sectionOnly);
+      expect(player.supportsGapless,!sectionOnly);
       expect(api.sent.any((r)=>r.$1=='dj/plan'&&r.$3['sections']==true),isTrue);
       final old=decks.first;
       old.at(77);
@@ -359,6 +364,7 @@ void main() {
         expect(api.sent.where((r)=>r.$2=='PUT'&&r.$3['outcome']!=null),isEmpty);
       }
     });
+  }
   }
 
   test('Finite PCM splice advances exactly once at native clip boundary', () async {

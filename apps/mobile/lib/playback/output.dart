@@ -279,7 +279,7 @@ class _NativeDeck implements DjSectionSpliceDeck {
       : _eq = eq, _owner = eq.newOwner(), _player = AudioPlayer(
           handleInterruptions: automaticFocus,
           handleAudioSessionActivation: automaticFocus,
-          useLazyPreparation: !(Platform.isAndroid && _experimentalPcm),
+          useLazyPreparation: !(Platform.isAndroid && _experimentalPcm || _iosSectionBuild),
         ) {
     _sessionChanges = _player.androidAudioSessionIdStream.listen((session) {
       if (!_closed && _eq.enabled && session != null && _opened) {
@@ -309,7 +309,7 @@ class _NativeDeck implements DjSectionSpliceDeck {
     return sequence.currentSource;
   }
   @override
-  bool get supportsPcmSplice => Platform.isAndroid && _experimentalPcm;
+  bool get supportsPcmSplice => (Platform.isAndroid && _experimentalPcm) || _iosSectionBuild;
   @override
   bool get isPcmMix => _splice != null && _rawSource == _splice!.mixed;
   @override
@@ -602,10 +602,10 @@ class _NativeDeck implements DjSectionSpliceDeck {
 class NativeOutput extends DeckMixer implements LocalEqOutput {
   factory NativeOutput() => NativeOutput._(LocalEqController());
   NativeOutput._(this._eq) : super(
-      () => _NativeDeck(automaticFocus: !Platform.isAndroid, eq: _eq),
+      () => _NativeDeck(automaticFocus: !Platform.isAndroid && !_iosSectionBuild, eq: _eq),
       enableSmart: Platform.isAndroid,
-      enableDjSections: Platform.isAndroid && _experimentalPcm && _experimentalDjSections,
-      session: Platform.isAndroid ? _AndroidPlaybackSession() : null,
+      enableDjSections: Platform.isAndroid && _experimentalPcm && _experimentalDjSections || _iosSectionBuild,
+      session: Platform.isAndroid || _iosSectionBuild ? _ManagedPlaybackSession() : null,
     );
   final LocalEqController _eq;
   @override

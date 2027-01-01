@@ -5,6 +5,9 @@ const _experimentalPcm = bool.fromEnvironment('YAM_PCM_TRANSITIONS');
 // A second independent build-only gate: section splices use the existing
 // Android renderer, but require physical seam/decoder validation before release.
 const _experimentalDjSections = bool.fromEnvironment('YAM_DJ_SECTION_TRANSITIONS');
+const _experimentalIosDjSections = bool.fromEnvironment('YAM_IOS_DJ_SECTION_TRANSITIONS');
+bool get _iosSectionBuild => Platform.isIOS && _experimentalPcm &&
+    _experimentalDjSections && _experimentalIosDjSections;
 
 class DjSection {
   const DjSection(this.from,this.to,this.start,this.end,this.sourceVersion,
@@ -157,7 +160,15 @@ class PcmSourceStager {
       final root = Directory('${base.path}/yam-transition-originals');
       await root.create(recursive: true);
       folder = await root.createTemp('run-');
-      final file = File('${folder.path}/original.audio');
+      final suffix = switch (response.contentType) {
+        'audio/mpeg' => 'mp3',
+        'audio/mp4' => 'm4a',
+        'audio/flac' => 'flac',
+        'audio/wav' => 'wav',
+        'audio/ogg' => 'ogg',
+        _ => 'audio',
+      };
+      final file = File('${folder.path}/original.$suffix');
       sink = await file.open(mode: FileMode.writeOnly);
       var count = 0;
       while (await _cancellation.race(iterator.moveNext())) {
@@ -189,7 +200,7 @@ class PcmSourceStager {
   }
 }
 
-/// Only the Android renderer can produce the private clip. Cancelling the
+/// The platform renderer produces a private clip. Cancelling the
 /// owner invalidates the response immediately, while worker cleanup finishes
 /// independently of playback. No server session or network is involved.
 class _PcmRender {
